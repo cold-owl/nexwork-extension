@@ -1,3 +1,5 @@
+import type { ToolchainStatus } from "../execution/types.js";
+
 export type EnvironmentPlatform = "windows" | "linux" | "macos";
 
 export type EnvironmentCategory =
@@ -46,6 +48,7 @@ export type EnvironmentGuideStep =
       probeId: string;
       description: string;
       minimumVersion?: string;
+      platforms?: readonly EnvironmentPlatform[];
     }
   | {
       id: string;
@@ -120,7 +123,7 @@ export interface EnvironmentProbeResult {
   entryId: string;
   entryName: string;
   probeId: string;
-  status: string;
+  status: ToolchainStatus;
   version?: string;
   resolvedExecutable?: string;
   error?: string;

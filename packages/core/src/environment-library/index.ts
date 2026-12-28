@@ -1,4 +1,4 @@
-export { ENVIRONMENT_CATALOG, findCatalogEntry } from "./catalog.js";
+export { ENVIRONMENT_CATALOG, findCatalogEntry, matchesCatalogProjectFile, matchesProjectFileMarker } from "./catalog.js";
 export {
   EnvironmentLibrary,
   buildEnvironmentInventory,

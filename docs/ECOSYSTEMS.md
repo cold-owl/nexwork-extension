@@ -5,6 +5,9 @@
 The core includes a deterministic, bundled catalogue covering more than 100 entries across languages, runtimes, package managers, compilers, build systems, SDKs, native libraries, frameworks, databases, services and developer tools.
 
 - Matching uses aliases, executable names, project markers, dependency names, detected languages/frameworks and environment-variable names.
+- Project-marker discovery is driven by the catalogue itself; markers without a dedicated parser are still surfaced as evidence.
+- Probe steps are platform-scoped. Windows-only tools are not probed on Linux/macOS; Linux package managers are not probed on Windows.
+- Shared read-only probes retain their association with every catalogue entry that references them.
 - Unknown and ambiguous evidence is retained in the inventory; it is never guessed into a known tool.
 - Platform guides exist for Windows, Linux and macOS. They contain read-only probe references, references to existing typed Nexwork operations, and manual instructions. They never carry arbitrary shell commands.
 - PATH discovery is bounded and read-only. It records executable names and paths, not file contents. Environment-variable names are recorded, never values.

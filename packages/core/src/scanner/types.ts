@@ -76,6 +76,7 @@ export interface WorkspaceMetadata {
   ciWorkflows: string[];
   documentationDirs: string[];
   environmentVariableNames?: string[];
+  environmentMarkers?: string[];
 }
 
 export interface ScanReport {

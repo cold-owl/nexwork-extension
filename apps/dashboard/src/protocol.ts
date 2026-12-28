@@ -62,6 +62,8 @@ export interface WorkspaceMetadata {
   typescriptConfigs: string[];
   ciWorkflows: string[];
   documentationDirs: string[];
+  environmentVariableNames?: string[];
+  environmentMarkers?: string[];
 }
 
 export interface ScanReport {
@@ -506,7 +508,9 @@ function isWorkspaceMetadata(value: unknown): value is WorkspaceMetadata {
   return isRecord(value) &&
     isStringArray(value.typescriptConfigs) &&
     isStringArray(value.ciWorkflows) &&
-    isStringArray(value.documentationDirs);
+    isStringArray(value.documentationDirs) &&
+    (value.environmentVariableNames === undefined || isStringArray(value.environmentVariableNames)) &&
+    (value.environmentMarkers === undefined || isStringArray(value.environmentMarkers));
 }
 
 function isProject(value: unknown): boolean {

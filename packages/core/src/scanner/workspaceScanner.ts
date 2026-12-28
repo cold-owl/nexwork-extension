@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { readUtf8FileBounded } from "../readUtf8FileBounded.js";
+import { matchesCatalogProjectFile } from "../environment-library/catalog.js";
 import type { DetectedProject, Language, ProjectManifest, ScanReport, ScanWarning } from "./types.js";
 
 export interface ScannerOptions {
@@ -165,6 +166,7 @@ export class WorkspaceScanner {
     const ciWorkflows = new Set<string>();
     const documentationDirs = new Set<string>();
     const environmentVariableNames = new Set<string>();
+    const environmentMarkers = new Set<string>();
     let filesScanned = 0;
     let directoriesScanned = 0;
     let truncated = false;
@@ -235,6 +237,7 @@ export class WorkspaceScanner {
         }
         const extension = path.extname(entry.name).toLowerCase();
         const language = LANGUAGE_EXTENSIONS[extension];
+        if (!language && matchesCatalogProjectFile(lowerFileName)) environmentMarkers.add(entryPath);
         if (language) {
           languages.add(language);
           addLanguage(projects, directory, language);
@@ -270,6 +273,8 @@ export class WorkspaceScanner {
 
     await visit(root, 0);
     const projectList = mergeNestedProjects(projects);
+    const manifestPaths = new Set(projectList.flatMap((project) => project.manifests.map((manifest) => manifest.path)));
+    const discoveredEnvironmentMarkers = [...environmentMarkers].filter((markerPath) => !manifestPaths.has(markerPath)).sort();
     const confirmedLanguages = [...languages].sort();
     const inferredLanguages = [...new Set(
       projectList.flatMap((project) => project.inferredLanguages ?? [])
@@ -280,7 +285,8 @@ export class WorkspaceScanner {
       projectList,
       confirmedLanguages,
       warnings,
-      [...environmentVariableNames].sort()
+      [...environmentVariableNames].sort(),
+      discoveredEnvironmentMarkers
     );
 
     return {
@@ -299,7 +305,8 @@ export class WorkspaceScanner {
         typescriptConfigs: [...typescriptConfigs].sort(),
         ciWorkflows: [...ciWorkflows].sort(),
         documentationDirs: [...documentationDirs].sort(),
-        environmentVariableNames: [...environmentVariableNames].sort()
+        environmentVariableNames: [...environmentVariableNames].sort(),
+        environmentMarkers: discoveredEnvironmentMarkers
       }
     };
   }
@@ -323,6 +330,7 @@ function extractEnvironmentVariableNames(content: string): string[] {
 function isProjectManifestName(name: string): boolean {
   const lower = name.toLowerCase();
   return PROJECT_MANIFEST_NAMES.has(lower) ||
+    matchesCatalogProjectFile(lower) ||
     /\.(?:csproj|fsproj|vbproj|sln|tf|cabal)$/u.test(lower) ||
     /^dockerfile(?:\..+)?$/u.test(lower);
 }
@@ -556,7 +564,8 @@ function createWorkspaceStateFingerprint(
     projects: readonly DetectedProject[],
     languages: readonly Language[],
     warnings: readonly ScanWarning[],
-    environmentVariableNames: readonly string[] = []
+    environmentVariableNames: readonly string[] = [],
+    environmentMarkers: readonly string[] = []
   ): string {
     const state = {
       projects: projects.map((project) => ({
@@ -573,7 +582,8 @@ function createWorkspaceStateFingerprint(
       })),
       languages,
       warnings,
-      environmentVariableNames
+      environmentVariableNames,
+      environmentMarkers
     };
     return createHash("sha256").update(JSON.stringify(state)).digest("hex");
 }

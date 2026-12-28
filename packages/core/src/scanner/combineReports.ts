@@ -30,7 +30,9 @@ export function combineScanReports(reports: readonly ScanReport[]): ScanReport {
     metadata: {
       typescriptConfigs: [...new Set(reports.flatMap((report) => report.metadata?.typescriptConfigs ?? []))].sort(),
       ciWorkflows: [...new Set(reports.flatMap((report) => report.metadata?.ciWorkflows ?? []))].sort(),
-      documentationDirs: [...new Set(reports.flatMap((report) => report.metadata?.documentationDirs ?? []))].sort()
+      documentationDirs: [...new Set(reports.flatMap((report) => report.metadata?.documentationDirs ?? []))].sort(),
+      environmentVariableNames: [...new Set(reports.flatMap((report) => report.metadata?.environmentVariableNames ?? []))].sort(),
+      environmentMarkers: [...new Set(reports.flatMap((report) => report.metadata?.environmentMarkers ?? []))].sort()
     }
   };
 }

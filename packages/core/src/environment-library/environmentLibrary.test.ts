@@ -83,6 +83,8 @@ describe("EnvironmentLibrary", () => {
     )).toBe(true);
     expect(guide?.requiresManualOrApprovedSetup).toBe(true);
     expect(library.resolveGuide("not-in-catalogue", "linux")).toBeUndefined();
+    const aptOnWindows = library.resolveGuide("package-manager.apt", "windows");
+    expect(aptOnWindows?.steps.some((item) => item.step.kind === "probe" && item.step.probeId === "apt" && item.executableProbeAvailable)).toBe(false);
   });
 
   it("rejects duplicate catalogue identifiers", () => {
@@ -92,6 +94,20 @@ describe("EnvironmentLibrary", () => {
 
     expect(validation.valid).toBe(false);
     expect(validation.errors.some((error) => error.includes("Duplicate catalogue id"))).toBe(true);
+  });
+
+  it("rejects probe guide steps that contain arbitrary command fields", () => {
+    const entry = ENVIRONMENT_CATALOG.find((item) => item.id === "runtime.node")!;
+    const invalid = {
+      ...entry,
+      guides: {
+        ...entry.guides,
+        windows: { ...entry.guides.windows, steps: [{ id: "unsafe", kind: "probe", probeId: "node", description: "Probe", command: "arbitrary" }] }
+      }
+    };
+    const result = validateEnvironmentCatalog([invalid]);
+    expect(result.valid).toBe(false);
+    expect(result.errors.some((error) => error.includes("invalid probe step"))).toBe(true);
   });
 
   it("normalizes executable names without losing package names", () => {
@@ -179,6 +195,18 @@ describe("EnvironmentLibrary", () => {
     expect(enriched.matches.some((match) => match.guide !== undefined)).toBe(true);
     expect(enriched.probes.map((item) => item.probeId)).toContain("cargo");
     expect(enriched.probes.every((item) => item.status === "available")).toBe(true);
+    expect(enriched.probes.filter((item) => item.probeId === "cargo").map((item) => item.entryId))
+      .toEqual(expect.arrayContaining(["runtime.rust", "package-manager.cargo"]));
+  });
+
+  it("includes multiple alternative compilers when C++ source requires a toolchain", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "main.cpp"), "int main() { return 0; }\\n");
+    const scan = await new WorkspaceScanner().scan(root);
+    const inventory = buildEnvironmentInventory(scan);
+    const compilerIds = inventory.matches.filter((match) => match.category === "compiler").map((match) => match.entryId);
+    expect(compilerIds).toEqual(expect.arrayContaining(["compiler.gcc", "compiler.gxx", "compiler.clang", "compiler.msvc"]));
+    expect(inventory.ambiguous).toEqual([]);
   });
 
   it("combines workspace requirements and machine executables into one inventory", async () => {

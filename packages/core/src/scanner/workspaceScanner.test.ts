@@ -210,8 +210,22 @@ describe("WorkspaceScanner", () => {
       ],
       ciWorkflows: [path.join(root, ".github", "workflows", "ci.yml")],
       documentationDirs: [path.join(root, "docs")],
-      environmentVariableNames: []
+      environmentVariableNames: [],
+      environmentMarkers: [path.join(root, "tsconfig.json")]
     });
+  });
+
+  it("discovers markers declared by the environment catalogue", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "MODULE.bazel"), "module(name = \"sample\")\\n");
+    await writeFile(path.join(root, "kustomization.yaml"), "resources: []\\n");
+    await writeFile(path.join(root, "terraform.tfvars"), "region = \"test\"\\n");
+    const report = await new WorkspaceScanner().scan(root);
+    expect(report.metadata?.environmentMarkers).toEqual([
+      path.join(root, "MODULE.bazel"),
+      path.join(root, "kustomization.yaml"),
+      path.join(root, "terraform.tfvars")
+    ]);
   });
 
   it("infers JavaScript from package.json without claiming confirmed source files", async () => {

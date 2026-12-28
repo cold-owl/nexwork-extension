@@ -4,7 +4,7 @@ import path from "node:path";
 import type { DependencyAnalysisReport } from "../dependencies/types.js";
 import type { ScanReport } from "../scanner/types.js";
 import { TOOLCHAIN_DEFINITIONS, ToolchainProbe } from "../execution/toolchainProbe.js";
-import { ENVIRONMENT_CATALOG } from "./catalog.js";
+import { ENVIRONMENT_CATALOG, matchesProjectFileMarker } from "./catalog.js";
 import type {
   AmbiguousEnvironmentMatch,
   EnvironmentCatalogEntry,
@@ -28,85 +28,70 @@ const VALID_CATEGORIES = new Set<EnvironmentCategory>([
 
 export function validateEnvironmentCatalog(value: unknown): EnvironmentCatalogValidation {
   const errors: string[] = [];
-  if (!Array.isArray(value)) {
-    return { valid: false, errors: ["The environment catalogue must be an array."] };
-  }
+  if (!Array.isArray(value)) return { valid: false, errors: ["The environment catalogue must be an array."] };
   const ids = new Set<string>();
-  for (const [index, candidate] of value.entries()) {
-    if (!isRecord(candidate)) {
-      errors.push(`Entry ${index} must be an object.`);
-      continue;
-    }
-    const id = candidate.id;
-    const name = candidate.name;
-    if (typeof id !== "string" || !id.trim()) {
-      errors.push(`Entry ${index} has no valid id.`);
-    } else if (ids.has(id)) {
-      errors.push(`Duplicate catalogue id: ${id}.`);
-    } else {
-      ids.add(id);
-    }
-    if (typeof name !== "string" || !name.trim()) {
-      errors.push(`Entry ${index} has no valid name.`);
-    }
-    if (typeof candidate.category !== "string" ||
-        !VALID_CATEGORIES.has(candidate.category as EnvironmentCategory)) {
-      errors.push(`Entry ${String(id)} has an unsupported category.`);
-    }
-    if (!Array.isArray(candidate.aliases) ||
-        !Array.isArray(candidate.executables) ||
-        !Array.isArray(candidate.projectFiles) ||
-        !Array.isArray(candidate.dependencyNames) ||
-        !Array.isArray(candidate.languageNames) ||
-        !Array.isArray(candidate.frameworkNames) ||
-        !Array.isArray(candidate.environmentVariables) ||
-        !Array.isArray(candidate.probeIds)) {
-      errors.push(`Entry ${String(id)} is missing a detection list.`);
-    }
-    if (!isRecord(candidate.guides)) {
-      errors.push(`Entry ${String(id)} is missing platform guides.`);
-      continue;
-    }
-    for (const probeId of Array.isArray(candidate.probeIds) ? candidate.probeIds : []) {
-      if (typeof probeId !== "string" ||
-          !Object.prototype.hasOwnProperty.call(TOOLCHAIN_DEFINITIONS, probeId)) {
-        errors.push(`Entry ${String(id)} references an unregistered read-only probe: ${String(probeId)}.`);
-      }
+  const lifecycles = new Set(["supported", "partial", "catalog-only"]);
+  const scopes = new Set(["project", "user", "machine", "manual"]);
+  const platforms = new Set(["windows", "linux", "macos"]);
+  const operations = new Set(["dependency-install", "python-virtual-environment", "cmake-configure", "build-validation", "workspace-bootstrap"]);
+  const lists = ["aliases", "executables", "projectFiles", "dependencyNames", "languageNames", "frameworkNames", "environmentVariables", "probeIds"] as const;
+  for (const [index, item] of value.entries()) {
+    if (!isRecord(item)) { errors.push(`Entry ${index} must be an object.`); continue; }
+    const id = item.id;
+    const label = typeof id === "string" && id.trim() ? id : `entry ${index}`;
+    if (typeof id !== "string" || !id.trim()) errors.push(`Entry ${index} has no valid id.`);
+    else if (ids.has(id)) errors.push(`Duplicate catalogue id: ${id}.`);
+    else ids.add(id);
+    if (typeof item.name !== "string" || !item.name.trim()) errors.push(`Entry ${label} has no valid name.`);
+    if (typeof item.description !== "string" || !item.description.trim()) errors.push(`Entry ${label} has no valid description.`);
+    if (typeof item.category !== "string" || !VALID_CATEGORIES.has(item.category as EnvironmentCategory)) errors.push(`Entry ${label} has an unsupported category.`);
+    if (typeof item.lifecycle !== "string" || !lifecycles.has(item.lifecycle)) errors.push(`Entry ${label} has an unsupported lifecycle.`);
+    for (const key of lists) if (!isStringArray(item[key]) || (item[key] as string[]).some((entry) => !entry.trim())) errors.push(`Entry ${label} has an invalid ${key} list.`);
+    if (item.evidenceCaveat !== undefined && (typeof item.evidenceCaveat !== "string" || !item.evidenceCaveat.trim())) errors.push(`Entry ${label} has an invalid evidence caveat.`);
+    if (!isRecord(item.guides)) { errors.push(`Entry ${label} is missing platform guides.`); continue; }
+    for (const probeId of isStringArray(item.probeIds) ? item.probeIds : []) {
+      if (!Object.prototype.hasOwnProperty.call(TOOLCHAIN_DEFINITIONS, probeId)) errors.push(`Entry ${label} references an unregistered read-only probe: ${probeId}.`);
     }
     for (const platform of ["windows", "linux", "macos"] as const) {
-      const guide = candidate.guides[platform];
-      if (!isRecord(guide) || typeof guide.title !== "string" ||
-          typeof guide.summary !== "string" ||
-          typeof guide.platformNote !== "string" ||
-          !Array.isArray(guide.steps)) {
-        errors.push(`Entry ${String(id)} has no valid ${platform} guide.`);
-        continue;
+      const guide = item.guides[platform];
+      if (!isRecord(guide) || typeof guide.title !== "string" || !guide.title.trim() ||
+          typeof guide.summary !== "string" || !guide.summary.trim() ||
+          typeof guide.platformNote !== "string" || !guide.platformNote.trim() ||
+          typeof guide.setupScope !== "string" || !scopes.has(guide.setupScope) || !Array.isArray(guide.steps)) {
+        errors.push(`Entry ${label} has no valid ${platform} guide.`); continue;
       }
+      const stepIds = new Set<string>();
       for (const [stepIndex, step] of guide.steps.entries()) {
-        if (!isRecord(step) || typeof step.id !== "string" ||
-            typeof step.description !== "string" && step.kind !== "manual") {
-          errors.push(`Entry ${String(id)} has an invalid ${platform} guide step at index ${stepIndex}.`);
-          continue;
+        if (!isRecord(step) || typeof step.id !== "string" || !step.id.trim()) {
+          errors.push(`Entry ${label} has an invalid ${platform} guide step at index ${stepIndex}.`); continue;
         }
-        if (step.kind === "probe" &&
-            (typeof step.probeId !== "string" ||
-             !Object.prototype.hasOwnProperty.call(TOOLCHAIN_DEFINITIONS, step.probeId))) {
-          errors.push(`Entry ${String(id)} has an unregistered probe step in its ${platform} guide.`);
-        } else if (step.kind === "manual" && typeof step.instruction !== "string") {
-          errors.push(`Entry ${String(id)} has an invalid manual step in its ${platform} guide.`);
-        } else if (step.kind === "existing-operation" &&
-            !["dependency-install", "python-virtual-environment", "cmake-configure", "build-validation", "workspace-bootstrap"].includes(String(step.operation))) {
-          errors.push(`Entry ${String(id)} has an unsupported operation step in its ${platform} guide.`);
-        } else if (step.kind !== "probe" && step.kind !== "manual" && step.kind !== "existing-operation") {
-          errors.push(`Entry ${String(id)} has an unknown guide step kind in its ${platform} guide.`);
-        }
+        if (stepIds.has(step.id)) errors.push(`Entry ${label} has duplicate step id ${step.id} in its ${platform} guide.`);
+        stepIds.add(step.id);
+        if (step.kind === "probe") {
+          const allowed = new Set(["id", "kind", "probeId", "description", "minimumVersion", "platforms"]);
+          if (Object.keys(step).some((key) => !allowed.has(key)) || typeof step.probeId !== "string" ||
+              !Object.prototype.hasOwnProperty.call(TOOLCHAIN_DEFINITIONS, step.probeId) ||
+              typeof step.description !== "string" || !step.description.trim() ||
+              (step.minimumVersion !== undefined && (typeof step.minimumVersion !== "string" || !step.minimumVersion.trim())) ||
+              (step.platforms !== undefined && (!isStringArray(step.platforms) || step.platforms.length === 0 ||
+                step.platforms.some((candidate) => !platforms.has(candidate))))) {
+            errors.push(`Entry ${label} has an invalid probe step in its ${platform} guide.`);
+          }
+        } else if (step.kind === "manual") {
+          if (Object.keys(step).some((key) => !new Set(["id", "kind", "instruction"]).has(key)) ||
+              typeof step.instruction !== "string" || !step.instruction.trim()) errors.push(`Entry ${label} has an invalid manual step in its ${platform} guide.`);
+        } else if (step.kind === "existing-operation") {
+          if (Object.keys(step).some((key) => !new Set(["id", "kind", "operation", "description"]).has(key)) ||
+              typeof step.operation !== "string" || !operations.has(step.operation) ||
+              typeof step.description !== "string" || !step.description.trim()) errors.push(`Entry ${label} has an invalid existing-operation step in its ${platform} guide.`);
+        } else errors.push(`Entry ${label} has an unknown guide step kind in its ${platform} guide.`);
       }
     }
   }
   return { valid: errors.length === 0, errors };
 }
 
-export function normalizeEnvironmentName(value: string): string {
+export function normalizeEnvironmentName(value: string): string {export function normalizeEnvironmentName(value: string): string {
   const trimmed = value.trim().replaceAll("\\", "/");
   const baseName = (trimmed.startsWith("@") ? trimmed : trimmed.split("/").pop() ?? trimmed).toLowerCase();
   return baseName
@@ -150,8 +135,10 @@ export class EnvironmentLibrary {
       for (const entry of candidateEntries) {
         categoryCounts.set(entry.category, (categoryCounts.get(entry.category) ?? 0) + 1);
       }
+      const multiProviderLanguage = observation.source === "language" && ["c", "cpp", "c++"].includes(observed);
       const ambiguousEntries = candidateEntries.filter((entry) =>
-        (categoryCounts.get(entry.category) ?? 0) > 1
+        (categoryCounts.get(entry.category) ?? 0) > 1 &&
+        !(multiProviderLanguage && entry.category === "compiler")
       );
       if (ambiguousEntries.length > 0) {
         ambiguous.push({
@@ -188,11 +175,15 @@ export class EnvironmentLibrary {
       if (step.kind !== "probe") {
         return { step, executableProbeAvailable: false };
       }
-      const supported = Object.prototype.hasOwnProperty.call(TOOLCHAIN_DEFINITIONS, step.probeId);
+      const registered = Object.prototype.hasOwnProperty.call(TOOLCHAIN_DEFINITIONS, step.probeId);
+      const platformAllowed = !step.platforms || step.platforms.includes(platform);
+      const supported = registered && platformAllowed;
       return {
         step,
         executableProbeAvailable: supported,
-        ...(!supported ? { note: "No read-only probe is registered for this tool yet; this step remains informational." } : {})
+        ...(!registered
+          ? { note: "No read-only probe is registered for this tool yet; this step remains informational." }
+          : !platformAllowed ? { note: `This probe is not applicable on ${platform}.` } : {})
       };
     });
     return {
@@ -228,15 +219,7 @@ function entryMatchesObservation(
   const environmentVariables = entry.environmentVariables.map((item) => item.toLowerCase());
   switch (observation.source) {
     case "project-file": {
-      const normalizedPath = observation.name.replaceAll("\\", "/");
-      const fileName = (normalizedPath.split("/").pop() ?? normalizedPath).toLowerCase();
-      return entry.projectFiles.some((candidate) => {
-        const marker = candidate.toLowerCase();
-        return marker === fileName ||
-          (marker.startsWith("*.") && fileName.endsWith(marker.slice(1))) ||
-          (marker.startsWith(".") && fileName.endsWith(marker)) ||
-          (marker.endsWith("*") && fileName.startsWith(marker.slice(0, -1)));
-      });
+      return entry.projectFiles.some((candidate) => matchesProjectFileMarker(observation.name, candidate));
     }
     case "executable":
       return executables.includes(observed) || aliases.includes(observed);
@@ -372,6 +355,9 @@ export function createProjectEnvironmentObservations(
       observations.push({ name: packageManager, source: "package-manager", location: project.root });
     }
   }
+  for (const markerPath of scanReport.metadata?.environmentMarkers ?? []) {
+    observations.push({ name: path.basename(markerPath), source: "project-file", location: markerPath });
+  }
   for (const name of scanReport.metadata?.environmentVariableNames ?? []) {
     observations.push({
       name,
@@ -399,7 +385,12 @@ export function createProjectEnvironmentObservations(
       });
     }
   }
-  return observations;
+  const unique = new Map<string, EnvironmentObservation>();
+  for (const observation of observations) {
+    const key = [observation.source, observation.name.toLowerCase(), observation.location ?? "", observation.version ?? ""].join("\\0");
+    unique.set(key, observation);
+  }
+  return [...unique.values()];
 }
 
 export function buildEnvironmentInventory(
@@ -456,32 +447,35 @@ export async function probeEnvironmentInventory(
   signal?: AbortSignal,
   maxProbes = 64
 ): Promise<EnvironmentInventoryReport> {
-  const selected = new Map<string, EnvironmentCatalogEntry>();
+  const selected = new Map<string, EnvironmentCatalogEntry[]>();
   for (const match of inventory.matches) {
     const entry = library.find(match.entryId);
     if (!entry) continue;
     const guide = library.resolveGuide(entry.id, platform);
     if (!guide) continue;
     for (const item of guide.steps) {
-      if (item.step.kind === "probe" && item.executableProbeAvailable) {
-        selected.set(item.step.probeId, entry);
-      }
+      if (item.step.kind !== "probe" || !item.executableProbeAvailable) continue;
+      const related = selected.get(item.step.probeId) ?? [];
+      if (!related.some((candidate) => candidate.id === entry.id)) related.push(entry);
+      selected.set(item.step.probeId, related);
     }
   }
-  const selectedProbes = [...selected.entries()].slice(0, Math.max(0, maxProbes));
-  const probes: EnvironmentProbeResult[] = await Promise.all(selectedProbes.map(async ([probeId, entry]) => {
+  const limit = Number.isFinite(maxProbes) ? Math.max(0, Math.floor(maxProbes)) : 64;
+  const selectedProbes = [...selected.entries()].slice(0, limit);
+  const results = await Promise.all(selectedProbes.map(async ([probeId, entries]) => {
     const result = await probe.probeTool(probeId, inventory.workspaceRoot, undefined, signal);
-    return {
-      entryId: entry.id,
-      entryName: entry.name,
-      probeId,
-      status: result.status,
+    return entries.map((entry) => ({
+      entryId: entry.id, entryName: entry.name, probeId, status: result.status,
       ...(result.version ? { version: result.version } : {}),
       ...(result.resolvedExecutable ? { resolvedExecutable: result.resolvedExecutable } : {}),
       ...(result.error ? { error: result.error } : {})
-    };
+    }));
   }));
-  return { ...inventory, probes };
+  const warnings = [...inventory.warnings];
+  if (selectedProbes.length < selected.size) warnings.push(
+    `The read-only probe limit (${limit}) was reached; ${selected.size - selectedProbes.length} distinct probes were not run.`
+  );
+  return { ...inventory, probes: results.flat(), warnings };
 }
 
 export async function runReadOnlyGuideProbes(
@@ -507,6 +501,10 @@ export async function runReadOnlyGuideProbes(
       signal
     )
   })));
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
