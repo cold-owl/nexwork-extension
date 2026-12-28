@@ -183,7 +183,11 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       }
     );
     if (!selected?.length) return;
-    const requirements = selected.map((item) => ({ entryId: item.description! }));
+    const requirements = await Promise.all(selected.map(async (item) => {
+      const entryId = item.description!;
+      const version = await detectRuntimeVersionConstraint(state.report, entryId);
+      return { entryId, ...(version ? { version } : {}) };
+    }));
     const installedEntryIds = state.environmentInventory.probes
       .filter((probe) => probe.status === "available")
       .map((probe) => probe.entryId);
@@ -573,6 +577,82 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
 </body>
 </html>`;
   }
+}
+
+
+async function detectRuntimeVersionConstraint(
+  report: ScanReport,
+  entryId: string
+): Promise<string | undefined> {
+  const relevantKinds: Readonly<Record<string, readonly string[]>> = {
+    "runtime.node": ["node-version", "package-json"],
+    "runtime.python": ["python-version", "pyproject"],
+    "runtime.rust": ["rust-toolchain"],
+    "runtime.go": ["go-mod"],
+    "runtime.dotnet": ["global-json"],
+    "runtime.java": ["maven", "gradle"]
+  };
+  const kinds = relevantKinds[entryId];
+  if (!kinds) return undefined;
+  for (const project of report.projects) {
+    for (const manifest of project.manifests) {
+      if (!kinds.includes(manifest.kind)) continue;
+      const target = path.resolve(project.root, manifest.path);
+      const relative = path.relative(path.resolve(project.root), target);
+      if (relative.startsWith("..") || path.isAbsolute(relative)) continue;
+      let content: string;
+      try {
+        content = new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.file(target)));
+      } catch {
+        continue;
+      }
+      if (manifest.kind === "node-version" || manifest.kind === "python-version") {
+        const value = content.trim();
+        if (value) return value;
+      }
+      if (manifest.kind === "package-json") {
+        try {
+          const parsed: unknown = JSON.parse(content);
+          if (typeof parsed === "object" && parsed !== null &&
+              "engines" in parsed && typeof parsed.engines === "object" &&
+              parsed.engines !== null && "node" in parsed.engines &&
+              typeof parsed.engines.node === "string" && parsed.engines.node.trim()) {
+            return parsed.engines.node.trim();
+          }
+        } catch {
+          // Invalid manifests are handled by the existing scanner/planner diagnostics.
+        }
+      }
+      if (manifest.kind === "pyproject") {
+        const match = /requires-python\\s*=\\s*["']([^"']+)["']/u.exec(content);
+        if (match?.[1]) return match[1];
+      }
+      if (manifest.kind === "rust-toolchain") {
+        const match = /channel\\s*=\\s*["']([^"']+)["']/u.exec(content);
+        if (match?.[1]) return match[1];
+      }
+      if (manifest.kind === "go-mod") {
+        const match = /^\\s*go\\s+([0-9.]+)/mu.exec(content);
+        if (match?.[1]) return match[1];
+      }
+      if (manifest.kind === "global-json") {
+        try {
+          const parsed: unknown = JSON.parse(content);
+          if (typeof parsed === "object" && parsed !== null &&
+              "sdk" in parsed && typeof parsed.sdk === "object" &&
+              parsed.sdk !== null && "version" in parsed.sdk &&
+              typeof parsed.sdk.version === "string") return parsed.sdk.version;
+        } catch {
+          // Invalid manifests are handled by the existing scanner/planner diagnostics.
+        }
+      }
+      if (manifest.kind === "maven" || manifest.kind === "gradle") {
+        const match = /(?:JavaLanguageVersion\\.of|<maven\\.compiler\\.(?:release|source|target)>)[(>\\s]*["']?([0-9.]+)/u.exec(content);
+        if (match?.[1]) return match[1];
+      }
+    }
+  }
+  return undefined;
 }
 
 function createNonce(): string {
