@@ -47,6 +47,10 @@
       {
         "command": "nexwork.inspectHistory",
         "title": "Nexwork: Inspect History"
+      },
+      {
+        "command": "nexwork.provisionEnvironment",
+        "title": "Nexwork: Provision Missing Environment Tools"
       }
     ],
     "viewsContainers": {
