@@ -266,25 +266,37 @@ export class EnvironmentProvisioner {
     const results: ProvisioningResult[] = [];
     const failed = new Set<string>();
     for (const layer of graph.parallelGroups) {
-      const layerResults = await Promise.all(layer.map(async (id): Promise<ProvisioningResult> => {
+      const layerResults: ProvisioningResult[] = [];
+      // Package managers commonly share global locks (dpkg, RPM, Homebrew).
+      // Keep each layer deterministic and serial even when the dependency graph exposes parallel work.
+      for (const id of layer) {
         const action = byId.get(id)!;
-        if (options.signal?.aborted) return blocked(action, "cancelled", "Provisioning was cancelled.");
+        if (options.signal?.aborted) {
+          layerResults.push(blocked(action, "cancelled", "Provisioning was cancelled."));
+          continue;
+        }
         if (action.prerequisites.some((dependency) => failed.has(dependency))) {
-          return blocked(action, "blocked", "A prerequisite provisioning action failed.");
+          layerResults.push(blocked(action, "blocked", "A prerequisite provisioning action failed."));
+          continue;
         }
         if (action.requiresElevation && !options.elevatedHostConfirmed) {
-          return blocked(action, "blocked", "This package requires administrator/root privileges. Nexwork will not invoke sudo, UAC, or an elevation prompt. Start the host with the required privileges only if you explicitly choose to do so.");
+          layerResults.push(blocked(action, "blocked", "This package requires administrator/root privileges. Nexwork will not invoke sudo, UAC, or an elevation prompt. Start the host with the required privileges only if you explicitly choose to do so."));
+          continue;
         }
         const approved = await options.approve({
           action,
-          summary: `Install ${action.displayName} (${action.packageId}) using ${action.manager} on ${action.platform}. Network access and third-party installer code are involved. ${action.securityDisclosure}`
+          summary: `Install ${action.displayName} (${action.packageId}) using ${action.manager} on ${action.platform}. Risk: ${action.risk}. Network access and third-party installer code are involved. ${action.securityDisclosure}`
         });
-        if (!approved) return blocked(action, "awaiting-approval", "Explicit approval was not granted.");
+        if (!approved) {
+          layerResults.push(blocked(action, "awaiting-approval", "Explicit approval was not granted."));
+          continue;
+        }
         let command: { executable: ProvisioningManager; args: string[] };
         try {
           command = buildPackageCommand(action, this.catalog);
         } catch (error) {
-          return blocked(action, "blocked", error instanceof Error ? error.message : "Provisioning action failed catalogue validation.");
+          layerResults.push(blocked(action, "blocked", error instanceof Error ? error.message : "Provisioning action failed catalogue validation."));
+          continue;
         }
         const process = await this.processRunner.run({
           executable: command.executable, args: command.args,
@@ -292,12 +304,13 @@ export class EnvironmentProvisioner {
           ...(options.signal ? { signal: options.signal } : {})
         });
         if (process.status !== "succeeded") {
-          return {
+          layerResults.push({
             actionId: action.id,
             status: process.status === "cancelled" ? "cancelled" : "failed",
             packageId: action.packageId, manager: action.manager, process,
             details: process.error ?? (process.stderr || `Package manager exited with status ${process.status}.`)
-          };
+          });
+          continue;
         }
         let verification: { verified: boolean; details: string };
         try {
@@ -308,15 +321,15 @@ export class EnvironmentProvisioner {
             details: error instanceof Error ? error.message : "Post-install verification failed."
           };
         }
-        return {
+        layerResults.push({
           actionId: action.id,
           status: verification.verified ? "succeeded" : "failed",
           packageId: action.packageId, manager: action.manager, process,
           details: verification.verified
             ? `Installed ${action.packageId}; post-install verification passed: ${verification.details}`
             : `Package manager completed, but post-install verification did not pass: ${verification.details}`
-        };
-      }));
+        });
+      }
       for (const result of layerResults) {
         results.push(result);
         if (result.status !== "succeeded") failed.add(result.actionId);
