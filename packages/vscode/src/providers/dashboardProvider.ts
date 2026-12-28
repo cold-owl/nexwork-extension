@@ -27,6 +27,7 @@ import {
 import {
   isWebviewMessage
 } from "../messaging/webviewProtocol.js";
+import { mergeTrustedExecutableRoots } from "../security/trustedExecutableRoots.js";
 
 export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   static readonly viewType = "nexwork.dashboard";
@@ -44,7 +45,10 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     private readonly dependencyAnalyzer: DependencyAnalyzer = new DependencyAnalyzer(),
     private readonly setupPlanner: SetupPlanner = new SetupPlanner(),
     private readonly processRunner: ProcessRunner = new ProcessRunner({
-      trustedExecutableRoots: defaultTrustedExecutableRoots(),
+      trustedExecutableRoots: mergeTrustedExecutableRoots(
+        defaultTrustedExecutableRoots(),
+        vscode.workspace.getConfiguration("nexwork").get<unknown>("trustedExecutableRoots")
+      ),
       allowedExecutableRoots: [],
       allowedExecutableValidator: (resolvedPath) =>
         isWorkspaceVenvPython(

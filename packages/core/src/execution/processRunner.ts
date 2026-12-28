@@ -111,7 +111,7 @@ export class UntrustedExecutableError extends Error {
     super(
       `Blocked by security policy: executable ${resolvedExecutable} was found, but its directory is outside Nexwork's trusted executable roots. ` +
       "Nexwork does not automatically trust %APPDATA%, %LOCALAPPDATA%, MSYS2, or arbitrary workspace executables. " +
-      "No VS Code setting exists yet to override trusted roots; programmatic callers may explicitly pass trustedExecutableRoots or allowedExecutableRoots to ProcessRunner."
+      "To trust this tool, add its containing directory to the user-level VS Code setting `nexwork.trustedExecutableRoots` after verifying the directory contents. This setting is machine-scoped and cannot be supplied by a workspace."
     );
     this.name = "UntrustedExecutableError";
   }

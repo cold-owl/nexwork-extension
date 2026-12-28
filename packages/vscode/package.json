@@ -72,7 +72,21 @@
         "view": "nexwork.dashboard",
         "contents": "Nexwork performs a read-only workspace scan first.\n[Scan Workspace](command:nexwork.scanWorkspace)\n[Open Full Dashboard](command:nexwork.openDashboard)"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Nexwork",
+      "properties": {
+        "nexwork.trustedExecutableRoots": {
+          "type": "array",
+          "default": [],
+          "scope": "machine",
+          "markdownDescription": "Additional executable directories Nexwork may trust when resolving development tools from PATH. Add only specific directories you control (for example, a directory containing a package-manager shim). **Every executable under each listed directory becomes eligible for Nexwork's normal execution checks.** Do not add your workspace, broad user-profile folders, Downloads, or temporary directories. This is a user-level machine setting and cannot be set in workspace configuration.",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
   },
   "scripts": {
     "build": "node build.mjs",
