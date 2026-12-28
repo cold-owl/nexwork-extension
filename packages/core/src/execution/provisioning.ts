@@ -66,7 +66,6 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     macos: { manager: "brew", packageId: "cmake" }
   } },
   { entryId: "compiler.gcc", displayName: "GCC", packages: {
-    windows: { manager: "winget", packageId: "MSYS2.MSYS2" },
     linux: { manager: "apt-get", packageId: "build-essential", requiresElevation: true },
     macos: { manager: "brew", packageId: "gcc" }
   } },
@@ -81,7 +80,6 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     macos: { manager: "brew", packageId: "ninja" }
   } },
   { entryId: "build.make", displayName: "GNU Make", packages: {
-    windows: { manager: "winget", packageId: "GnuWin32.Make" },
     linux: { manager: "apt-get", packageId: "make", requiresElevation: true },
     macos: { manager: "brew", packageId: "make" }
   } },
