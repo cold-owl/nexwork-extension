@@ -3,6 +3,11 @@ import { randomBytes } from "node:crypto";
 import path from "node:path";
 import {
   ApprovalManager,
+  EnvironmentProvisioner,
+  PROVISIONING_CATALOG,
+  ENVIRONMENT_CATALOG,
+  buildPackageCommand,
+  resolveEnvironmentPlatform,
   buildEnvironmentInventory,
   combineScanReports,
   probeEnvironmentInventory,
@@ -141,6 +146,144 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
         }
       }
     );
+  }
+
+
+  async provisionMissingEnvironment(): Promise<void> {
+    if (!await this.ensureWorkspaceTrusted()) return;
+    const state = this.lastScanState;
+    if (!state) {
+      await this.postError("Scan the workspace before provisioning missing tools.");
+      return;
+    }
+    const platform = resolveEnvironmentPlatform();
+    const provisionable = PROVISIONING_CATALOG.filter((definition) => {
+      const match = state.environmentInventory.matches.find((item) => item.entryId === definition.entryId);
+      if (!match) return false;
+      const probes = state.environmentInventory.probes.filter((probe) => probe.entryId === definition.entryId);
+      return probes.some((probe) => probe.status === "unavailable");
+    });
+    if (provisionable.length === 0) {
+      await vscode.window.showInformationMessage(
+        "Nexwork found no confirmed missing, provisionable tools. Unknown or policy-blocked probes are not treated as missing."
+      );
+      return;
+    }
+    const selected = await vscode.window.showQuickPick(
+      provisionable.map((item) => ({
+        label: item.displayName,
+        description: item.entryId,
+        detail: "Confirmed missing by a read-only toolchain probe"
+      })),
+      {
+        canPickMany: true,
+        ignoreFocusOut: true,
+        title: "Nexwork: Select missing environment requirements",
+        placeHolder: "Only tools confirmed missing by a registered probe are listed"
+      }
+    );
+    if (!selected?.length) return;
+    const requirements = selected.map((item) => ({ entryId: item.description! }));
+    const installedEntryIds = state.environmentInventory.probes
+      .filter((probe) => probe.status === "available")
+      .map((probe) => probe.entryId);
+    const provisioner = new EnvironmentProvisioner({ processRunner: this.processRunner });
+    const graph = provisioner.resolve(requirements, platform, installedEntryIds);
+    if (!graph.valid) {
+      const details = graph.unresolved.map((item) => `${item.entryId}: ${item.reason}`).join("\\n");
+      await vscode.window.showWarningMessage(
+        `Nexwork cannot safely provision this selection. ${details}`,
+        { modal: true }
+      );
+      return;
+    }
+    const results = await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: "Nexwork: provisioning environment",
+        cancellable: true
+      },
+      async (_progress, token) => {
+        const controller = new AbortController();
+        const cancellation = token.onCancellationRequested(() => controller.abort());
+        try {
+          return await provisioner.execute(graph, {
+            workspaceRoot: state.report.workspaceRoot,
+            elevatedHostConfirmed: process.platform === "linux" && process.getuid?.() === 0,
+            signal: controller.signal,
+            approve: async ({ action, summary }) => {
+              const choice = await vscode.window.showWarningMessage(
+                `Install ${action.displayName}?`,
+                { modal: true, detail: summary },
+                "Approve installation"
+              );
+              return choice === "Approve installation";
+            },
+            verify: async (action) => {
+              const entry = ENVIRONMENT_CATALOG.find((candidate) => candidate.id === action.entryId);
+              const probes = entry?.probeIds ?? [];
+              if (probes.length === 0) {
+                return { verified: false, details: "No registered read-only verification probe exists for this catalogue entry." };
+              }
+              const checks = await Promise.all(probes.map((probeId) =>
+                this.toolchainProbe.probeTool(probeId, state.report.workspaceRoot, undefined, controller.signal)
+              ));
+              const verified = checks.every((check) => check.status === "available");
+              return {
+                verified,
+                details: checks.map((check) => `${check.tool}: ${check.status}`).join("; ")
+              };
+            },
+            onResult: async (result) => {
+              const action = graph.actions.find((candidate) => candidate.id === result.actionId);
+              if (!action) return;
+              const processResult = result.process;
+              const startedAt = processResult?.startedAt ?? new Date().toISOString();
+              const finishedAt = processResult?.finishedAt ?? new Date().toISOString();
+              const command = buildPackageCommand(action);
+              const record: OperationJournalRecord = {
+                schemaVersion: 1,
+                operationId: `environment-${result.actionId}-${Date.now()}`,
+                planId: state.plan.id,
+                actionId: result.actionId,
+                workspaceId: createWorkspaceIdentity(state.report.workspaceRoot),
+                operationType: "environment-provisioning",
+                startedAt,
+                finishedAt,
+                executable: processResult?.resolvedExecutable ?? command.executable,
+                args: command.args,
+                cwd: state.report.workspaceRoot,
+                status: result.status === "succeeded" ? "succeeded" :
+                  result.status === "failed" ? "failed" :
+                    result.status === "cancelled" ? "cancelled" :
+                      result.status === "awaiting-approval" ? "awaiting-approval" : "blocked",
+                ...(processResult?.exitCode !== undefined ? { exitCode: processResult.exitCode } : {}),
+                ...(processResult ? { durationMs: processResult.durationMs } : {}),
+                commandCompleted: processResult?.status === "succeeded",
+                setupOperationCompleted: result.status === "succeeded",
+                verificationStatus: result.status === "succeeded" ? "verified" :
+                  processResult?.status === "succeeded" ? "failed" : "unavailable",
+                verificationDetails: result.details,
+                stdout: processResult?.stdout ?? "",
+                stderr: processResult?.stderr ?? "",
+                ...(result.status !== "succeeded" ? { error: result.details } : {}),
+                affectedFiles: [],
+                reversibility: "irreversible"
+              };
+              await this.journal.append(record);
+            }
+          });
+        } finally {
+          cancellation.dispose();
+        }
+      }
+    );
+    const succeeded = results.filter((result) => result.status === "succeeded").length;
+    const failed = results.length - succeeded;
+    await vscode.window.showInformationMessage(
+      `Nexwork provisioning finished: ${succeeded} verified, ${failed} not completed. The environment inventory will now be refreshed.`
+    );
+    await this.scanWorkspace();
   }
 
   private enqueueWebviewMessage(message: unknown, source: vscode.Webview): void {
