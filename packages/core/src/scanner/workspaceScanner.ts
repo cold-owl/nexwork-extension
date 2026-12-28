@@ -461,7 +461,6 @@ async function inspectManifest(
       "pubspec.lock": "pub",
       "deno.json": "deno",
       "deno.jsonc": "deno",
-      "go.sum": "go",
       "package.swift": "swift",
       "package.resolved": "swift",
       "build.sbt": "sbt",
