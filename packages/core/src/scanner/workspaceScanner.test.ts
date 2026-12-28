@@ -196,4 +196,69 @@ describe("WorkspaceScanner", () => {
       documentationDirs: [path.join(root, "docs")]
     });
   });
+
+  it("infers JavaScript from package.json without claiming confirmed source files", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "package.json"), JSON.stringify({ name: "js-only" }));
+
+    const report = await new WorkspaceScanner().scan(root);
+
+    expect(report.languages).toEqual([]);
+    expect(report.inferredLanguages).toEqual(["javascript"]);
+    expect(report.projects[0]?.languages).toEqual([]);
+    expect(report.projects[0]?.inferredLanguages).toEqual(["javascript"]);
+  });
+
+  it("infers Python from requirements.txt without claiming confirmed source files", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "requirements.txt"), "requests>=2.31\n");
+
+    const report = await new WorkspaceScanner().scan(root);
+
+    expect(report.languages).toEqual([]);
+    expect(report.inferredLanguages).toEqual(["python"]);
+    expect(report.projects[0]?.languages).toEqual([]);
+    expect(report.projects[0]?.inferredLanguages).toEqual(["python"]);
+  });
+
+  it("distinguishes inferred languages for a mixed manifest-only JavaScript and Python project", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "package.json"), JSON.stringify({ name: "mixed-manifests" }));
+    await writeFile(path.join(root, "requirements.txt"), "flask>=3.0\n");
+
+    const report = await new WorkspaceScanner().scan(root);
+
+    expect(report.languages).toEqual([]);
+    expect(report.inferredLanguages).toEqual(["javascript", "python"]);
+    expect(report.projects[0]?.languages).toEqual([]);
+    expect(report.projects[0]?.inferredLanguages).toEqual(["javascript", "python"]);
+  });
+
+  it("marks languages as confirmed and not inferred when actual source files exist", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "package.json"), JSON.stringify({ name: "ts-app" }));
+    await writeFile(path.join(root, "index.ts"), "export const ok = true;\n");
+    await writeFile(path.join(root, "requirements.txt"), "pytest>=8\n");
+    await writeFile(path.join(root, "main.py"), "print('ok')\n");
+
+    const report = await new WorkspaceScanner().scan(root);
+
+    expect(report.languages).toEqual(["python", "typescript"]);
+    expect(report.inferredLanguages).toEqual([]);
+    expect(report.projects[0]?.languages).toEqual(["python", "typescript"]);
+    expect(report.projects[0]?.inferredLanguages).toEqual([]);
+  });
+
+  it("does not infer languages for an unknown project with no useful language evidence", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "Makefile"), "all:\n\t@echo ok\n");
+
+    const report = await new WorkspaceScanner().scan(root);
+
+    expect(report.projects).toHaveLength(1);
+    expect(report.languages).toEqual([]);
+    expect(report.inferredLanguages).toEqual([]);
+    expect(report.projects[0]?.languages).toEqual([]);
+    expect(report.projects[0]?.inferredLanguages).toEqual([]);
+  });
 });

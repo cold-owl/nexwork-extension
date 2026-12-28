@@ -28,6 +28,7 @@ export interface ProjectManifest {
 export interface DetectedProject {
   root: string;
   languages: Language[];
+  inferredLanguages?: Language[];
   manifests: ProjectManifest[];
   frameworks: string[];
   packageManagers: string[];
@@ -50,6 +51,7 @@ export interface ScanReport {
   scannedAt: string;
   projects: DetectedProject[];
   languages: Language[];
+  inferredLanguages?: Language[];
   warnings: ScanWarning[];
   filesScanned: number;
   directoriesScanned: number;

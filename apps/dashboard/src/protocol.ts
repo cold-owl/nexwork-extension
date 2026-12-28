@@ -12,11 +12,13 @@ export interface ScanReport {
   projects: Array<{
     root: string;
     languages: string[];
+    inferredLanguages?: string[];
     manifests: Array<{ kind: string; path: string; name?: string; contentFingerprint?: string }>;
     frameworks: string[];
     packageManagers: string[];
   }>;
   languages: string[];
+  inferredLanguages?: string[];
   warnings: Array<{ path: string; message: string }>;
   filesScanned: number;
   directoriesScanned: number;
@@ -349,6 +351,7 @@ function isScanReport(value: unknown): value is ScanReport {
     typeof value.scannedAt === "string" &&
     typeof value.workspaceStateFingerprint === "string" &&
     isStringArray(value.languages) &&
+    (value.inferredLanguages === undefined || isStringArray(value.inferredLanguages)) &&
     Array.isArray(value.projects) && value.projects.every(isProject) &&
     Array.isArray(value.warnings) && value.warnings.every(isWarning) &&
     typeof value.filesScanned === "number" &&
@@ -368,6 +371,7 @@ function isProject(value: unknown): boolean {
   return isRecord(value) &&
     typeof value.root === "string" &&
     isStringArray(value.languages) &&
+    (value.inferredLanguages === undefined || isStringArray(value.inferredLanguages)) &&
     Array.isArray(value.manifests) && value.manifests.every(isManifest) &&
     isStringArray(value.frameworks) &&
     isStringArray(value.packageManagers);

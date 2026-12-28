@@ -12,7 +12,7 @@ const temporaryDirectories: string[] = [];
 
 afterEach(async () => {
   await Promise.all(temporaryDirectories.splice(0).map((directory) =>
-    rm(directory, { recursive: true, force: true })
+    rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
   ));
 });
 

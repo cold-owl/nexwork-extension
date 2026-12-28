@@ -76,6 +76,12 @@ const dependencies = {
 describe("dashboard messaging protocol", () => {
   it("accepts a valid scan result with dependency analysis", () => {
     expect(isIncomingMessage({ type: "scan-result", report, dependencies, plan })).toBe(true);
+    expect(isIncomingMessage({
+      type: "scan-result",
+      report: { ...report, inferredLanguages: ["javascript", "python"] },
+      dependencies,
+      plan
+    })).toBe(true);
   });
 
   it("accepts a plan update", () => {

@@ -56,6 +56,7 @@ function Dashboard(): ReactElement {
         setReport(message.report);
         setDependencies(message.dependencies);
         setPlan(message.plan);
+        setExecutionRun((current) => (current?.planId === message.plan.id ? current : null));
         setApprovals((current) => {
           const next: Record<string, ApprovalRecord> = {};
           for (const [id, record] of Object.entries(current)) {
@@ -162,7 +163,11 @@ function Dashboard(): ReactElement {
   };
 
   const activeApprovalList = Object.values(approvals);
-  const workspaceName = report ? baseName(report.workspaceRoot) : "";
+  const workspaceName = report
+    ? report.workspaceRoots.length > 1
+      ? `${baseName(report.workspaceRoot)} (+${report.workspaceRoots.length - 1} ${report.workspaceRoots.length - 1 === 1 ? "folder" : "folders"})`
+      : baseName(report.workspaceRoot)
+    : "";
   const allFrameworks = report
     ? [...new Set([
         ...report.projects.flatMap((project) => project.frameworks),
@@ -182,7 +187,22 @@ function Dashboard(): ReactElement {
       dependencies.summary.conflicts +
       dependencies.summary.invalidRanges
     : 0;
-  const overallStatus = computeOverallStatus(plan, importantWarningCount, dependencyProblemCount);
+  const activeExecutionRun = executionRun && plan && executionRun.planId === plan.id
+    ? executionRun
+    : null;
+  const overallStatus = computeOverallStatus(
+    plan,
+    importantWarningCount,
+    dependencyProblemCount,
+    activeExecutionRun
+  );
+  const sortedProjects = report
+    ? [...report.projects].sort((a, b) => {
+        const aIsRoot = a.root.toLowerCase() === report.workspaceRoot.toLowerCase() ? 0 : 1;
+        const bIsRoot = b.root.toLowerCase() === report.workspaceRoot.toLowerCase() ? 0 : 1;
+        return aIsRoot !== bIsRoot ? aIsRoot - bIsRoot : a.root.localeCompare(b.root);
+      })
+    : [];
   const metadata = report?.metadata;
 
   return (
@@ -263,9 +283,21 @@ function Dashboard(): ReactElement {
               <article>
                 <span>Languages</span>
                 <div className="chips compact-chips">
-                  {report.languages.length > 0
-                    ? report.languages.map((language) => <span key={language}>{language}</span>)
-                    : <span className="muted">None</span>}
+                  {report.languages.map((language) => (
+                    <span key={language} title="Confirmed by scanned source files">{language}</span>
+                  ))}
+                  {(report.inferredLanguages ?? []).map((language) => (
+                    <span
+                      key={`inferred-${language}`}
+                      className="chip-inferred"
+                      title="Inferred from project manifests; no matching source files were detected yet"
+                    >
+                      {language} (manifest)
+                    </span>
+                  ))}
+                  {report.languages.length === 0 && (report.inferredLanguages?.length ?? 0) === 0 && (
+                    <span className="muted">None detected</span>
+                  )}
                 </div>
               </article>
               <article>
@@ -311,7 +343,8 @@ function Dashboard(): ReactElement {
               <h2>Projects ({report.projects.length})</h2>
               {dependencies && (
                 <span className="muted-summary">
-                  {dependencies.summary.total} dependencies · {dependencyProblemCount} problems
+                  {dependencies.summary.total} {dependencies.summary.total === 1 ? "dependency" : "dependencies"} ·{" "}
+                  {dependencyProblemCount} {dependencyProblemCount === 1 ? "problem" : "problems"}
                 </span>
               )}
             </div>
@@ -319,7 +352,7 @@ function Dashboard(): ReactElement {
               <p>No project manifests or source files were found.</p>
             ) : (
               <div className="project-cards">
-                {report.projects.map((project) => {
+                {sortedProjects.map((project) => {
                   const depProject = dependencies?.projects.find((item) => item.root === project.root);
                   return (
                     <ProjectCard
@@ -586,18 +619,36 @@ function ProjectCard(props: {
           {pkgName && <span className="muted-summary">{pkgName}</span>}
         </div>
         <div className="project-card-meta">
-          {project.languages.map((language) => <span className="mini-chip" key={language}>{language}</span>)}
+          {project.languages.map((language) => (
+            <span className="mini-chip" key={language} title="Confirmed by scanned source files">{language}</span>
+          ))}
+          {(project.inferredLanguages ?? []).map((language) => (
+            <span
+              className="mini-chip chip-inferred"
+              key={`inferred-${language}`}
+              title="Inferred from project manifests; no matching source files were detected yet"
+            >
+              {language} (manifest)
+            </span>
+          ))}
           {project.frameworks.map((framework) => <span className="mini-chip" key={framework}>{framework}</span>)}
           {dependencyProject && <span className="mini-chip">{dependencyProject.packageManager}</span>}
           {dependencyProject && (
             <span className={`mini-chip ${issueCount > 0 ? "chip-issue" : "chip-ok"}`}>
-              {issueCount > 0 ? `${issueCount} issues` : `${dependencyProject.dependencies.length} deps ok`}
+              {issueCount > 0
+                ? `${issueCount} ${issueCount === 1 ? "issue" : "issues"}`
+                : `${dependencyProject.dependencies.length} ${dependencyProject.dependencies.length === 1 ? "dep" : "deps"} ok`}
             </span>
           )}
         </div>
       </summary>
       <div className="project-card-body">
         <p>Path: <code>{project.root}</code></p>
+        {project.languages.length === 0 && (project.inferredLanguages?.length ?? 0) > 0 && (
+          <p className="muted-summary">
+            Languages inferred from manifests ({(project.inferredLanguages ?? []).join(", ")}); no matching source files have been detected yet.
+          </p>
+        )}
         {dependencyProject?.runtimeRequirement && (
           <p>Runtime requirement: <code>{dependencyProject.runtimeRequirement}</code></p>
         )}
@@ -790,12 +841,19 @@ function resolveWorkspacePackageManager(
 function computeOverallStatus(
   plan: SetupPlan | null,
   warningCount: number,
-  dependencyProblems: number
+  dependencyProblems: number,
+  executionRun: ExecutionRun | null
 ): { label: string; tone: string } {
-  if (plan?.summary.readiness === "blocked") {
+  if (executionRun?.operations.some((operation) => operation.probeStatus === "blocked-by-policy")) {
+    return { label: "Blocked by policy", tone: "blocked" };
+  }
+  if (plan?.summary.readiness === "blocked" || executionRun?.status === "blocked") {
     return { label: "Blocked", tone: "blocked" };
   }
-  if (dependencyProblems > 0 || (plan?.summary.confirmedProblems ?? 0) > 0 || warningCount > 0) {
+  if (executionRun?.status === "failed" ||
+      dependencyProblems > 0 ||
+      (plan?.summary.confirmedProblems ?? 0) > 0 ||
+      warningCount > 0) {
     return { label: "Needs attention", tone: "warning" };
   }
   if (plan?.summary.readiness === "ready") {

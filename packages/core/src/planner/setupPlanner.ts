@@ -215,11 +215,24 @@ function generateActions(
     }
   };
 
-  for (const project of scanReport.projects) {
+  const runtimeIdsByProject = new Map<string, Map<"node" | "python", string>>();
+  const pmIdsByProject = new Map<string, { manager: PackageManager; id: string }>();
+  const orderedProjects = [...scanReport.projects].sort((a, b) => {
+    const aIsRoot = a.root === scanReport.workspaceRoot ? 0 : 1;
+    const bIsRoot = b.root === scanReport.workspaceRoot ? 0 : 1;
+    if (aIsRoot !== bIsRoot) {
+      return aIsRoot - bIsRoot;
+    }
+    return a.root.localeCompare(b.root);
+  });
+
+  for (const project of orderedProjects) {
     const dependencyProject = dependencyAnalysis.projects.find((candidate) =>
       candidate.root === project.root
     );
     const ecosystem = ecosystemForProject(project);
+    const wsRoot = dependencyProject?.workspaceRoot;
+    const wsRuntimeIds = wsRoot ? runtimeIdsByProject.get(wsRoot) : undefined;
     const runtimeKinds: Array<"node" | "python"> = [];
     if (project.languages.some((language) => language === "javascript" || language === "typescript") ||
         project.manifests.some((manifest) => manifest.kind === "package-json")) {
@@ -236,6 +249,14 @@ function generateActions(
     }
     const runtimeIds = new Map<"node" | "python", string>();
     for (const runtimeKind of runtimeKinds) {
+      const inheritedRuntimeId =
+        runtimeKind === "node" && !dependencyProject?.runtimeRequirement
+          ? wsRuntimeIds?.get(runtimeKind)
+          : undefined;
+      if (inheritedRuntimeId) {
+        runtimeIds.set(runtimeKind, inheritedRuntimeId);
+        continue;
+      }
       const runtimeId = createStableActionId(
         scanReport.workspaceRoot,
         project.root,
@@ -252,25 +273,38 @@ function generateActions(
         runtimeId
       ));
     }
+    runtimeIdsByProject.set(project.root, runtimeIds);
 
     const packageManager = dependencyProject?.packageManager ?? "unknown";
-    const packageManagerId = createStableActionId(
+    const wsPm = wsRoot ? pmIdsByProject.get(wsRoot) : undefined;
+    const inheritedPmId =
+      wsPm &&
+      wsPm.manager === packageManager &&
+      (packageManager === "npm" || packageManager === "pnpm" ||
+       packageManager === "yarn" || packageManager === "bun")
+        ? wsPm.id
+        : undefined;
+    const packageManagerId = inheritedPmId ?? createStableActionId(
       scanReport.workspaceRoot,
       project.root,
       "verify-package-manager",
       packageManager
     );
-    const packageManagerAction = createPackageManagerAction(
-      scanReport.workspaceRoot,
-      project,
-      dependencyProject,
-      ecosystem,
-      packageManagerId,
-      [...runtimeIds.values()]
-    );
+    const packageManagerAction = inheritedPmId
+      ? undefined
+      : createPackageManagerAction(
+          scanReport.workspaceRoot,
+          project,
+          dependencyProject,
+          ecosystem,
+          packageManagerId,
+          [...runtimeIds.values()]
+        );
     if (packageManagerAction) {
       add(packageManagerAction);
-   }
+      pmIdsByProject.set(project.root, { manager: packageManager, id: packageManagerId });
+    }
+    const effectivePmId = packageManagerAction || inheritedPmId ? packageManagerId : undefined;
 
     const missingDependencies = dependencyProject?.dependencies.filter(
       (dependency) => dependency.status === "missing"
@@ -290,7 +324,7 @@ function generateActions(
         packageManager,
         missingDependencies,
         [...runtimeIds.values()],
-        packageManagerAction ? packageManagerId : undefined
+        effectivePmId
       ));
     }
 
@@ -300,7 +334,7 @@ function generateActions(
       dependencyProject,
       ecosystem,
       packageManager,
-      packageManagerAction ? packageManagerId : undefined
+      effectivePmId
     );
     if (lockAction) {
       add(lockAction);
@@ -312,7 +346,7 @@ function generateActions(
       project,
       dependencyProject,
       ecosystem,
-      packageManagerAction ? packageManagerId : undefined
+      effectivePmId
     );
 
     const pythonVenvId = addPythonActions(
@@ -348,7 +382,7 @@ function generateActions(
       dependencyAnalysis.projects,
       ecosystem,
       [...runtimeIds.values()],
-      packageManagerAction ? packageManagerId : undefined
+      effectivePmId
     );
 
     addScriptActions(
@@ -358,7 +392,7 @@ function generateActions(
       dependencyProject,
       ecosystem,
       packageManager,
-      packageManagerAction ? packageManagerId : undefined,
+      effectivePmId,
       missingDependencies.length > 0
     );
 

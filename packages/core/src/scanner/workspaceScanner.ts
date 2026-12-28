@@ -183,9 +183,15 @@ export class WorkspaceScanner {
 
     await visit(root, 0);
     const projectList = mergeNestedProjects(projects);
+    const confirmedLanguages = [...languages].sort();
+    const inferredLanguages = [...new Set(
+      projectList.flatMap((project) => project.inferredLanguages ?? [])
+    )]
+      .filter((language) => !languages.has(language))
+      .sort();
     const workspaceStateFingerprint = createWorkspaceStateFingerprint(
       projectList,
-      [...languages],
+      confirmedLanguages,
       warnings
     );
 
@@ -194,7 +200,8 @@ export class WorkspaceScanner {
       workspaceRoots: [root],
       scannedAt: new Date().toISOString(),
       projects: projectList,
-      languages: [...languages].sort(),
+      languages: confirmedLanguages,
+      inferredLanguages,
       warnings,
       filesScanned,
       directoriesScanned,
@@ -391,15 +398,52 @@ function mergeNestedProjects(projects: Map<string, DetectedProject>): DetectedPr
     target.packageManagers.push(...project.packageManagers);
   }
 
-  return [...merged.values()].map((project) => ({
-    ...project,
-    languages: [...new Set(project.languages)].sort(),
-    manifests: project.manifests
+  return [...merged.values()].map((project) => {
+    const confirmedLanguages = [...new Set(project.languages)].sort();
+    const manifests = project.manifests
       .filter((manifest, index, all) => all.findIndex((candidate) => candidate.path === manifest.path) === index)
-      .sort((a, b) => a.path.localeCompare(b.path)),
-    frameworks: [...new Set(project.frameworks)].sort(),
-    packageManagers: [...new Set(project.packageManagers)].sort()
-  }));
+      .sort((a, b) => a.path.localeCompare(b.path));
+    const inferredLanguages = inferLanguagesFromManifests(manifests, confirmedLanguages);
+    return {
+      ...project,
+      languages: confirmedLanguages,
+      inferredLanguages,
+      manifests,
+      frameworks: [...new Set(project.frameworks)].sort(),
+      packageManagers: [...new Set(project.packageManagers)].sort()
+    };
+  });
+}
+
+function inferLanguagesFromManifests(
+  manifests: readonly ProjectManifest[],
+  confirmedLanguages: readonly Language[]
+): Language[] {
+  const confirmed = new Set(confirmedLanguages);
+  const inferred = new Set<Language>();
+  const hasNodeManifest = manifests.some((manifest) =>
+    manifest.kind === "package-json" ||
+    manifest.kind === "npm-lock" ||
+    manifest.kind === "pnpm-lock" ||
+    manifest.kind === "yarn-lock" ||
+    manifest.kind === "bun-lock" ||
+    manifest.kind === "pnpm-workspace"
+  );
+  if (hasNodeManifest && !confirmed.has("javascript") && !confirmed.has("typescript")) {
+    inferred.add("javascript");
+  }
+  const hasPythonManifest = manifests.some((manifest) =>
+    manifest.kind === "pyproject" ||
+    manifest.kind === "requirements" ||
+    manifest.kind === "pipfile" ||
+    manifest.kind === "python-version" ||
+    manifest.kind === "uv-lock" ||
+    manifest.kind === "poetry-lock"
+  );
+  if (hasPythonManifest && !confirmed.has("python")) {
+    inferred.add("python");
+  }
+  return [...inferred].sort();
 }
 
 function findNearestManifestRoot(directory: string, manifestRoots: readonly string[]): string | undefined {

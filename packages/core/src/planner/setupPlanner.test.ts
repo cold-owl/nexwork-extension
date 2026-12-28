@@ -494,4 +494,40 @@ describe("SetupPlanner", () => {
     expect(plan.summary.probableProblems).toBe(0);
     expect(plan.summary.readiness).toBe("ready");
   });
+
+  it("reuses workspace-root runtime and package-manager probes for matching monorepo members", async () => {
+    const root = await fixture();
+    await writeJson(path.join(root, "package.json"), {
+      name: "monorepo",
+      packageManager: "pnpm@10",
+      engines: { node: ">=22" }
+    });
+    await writeFile(path.join(root, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n");
+    await writeFile(path.join(root, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\npackages:\n");
+    await writeFile(path.join(root, "index.ts"), "export {};\n");
+    await writeJson(path.join(root, "packages", "core", "package.json"), {
+      name: "@nexwork/core",
+      scripts: { build: "tsc" }
+    });
+    await writeFile(path.join(root, "packages", "core", "index.ts"), "export {};\n");
+    await writeJson(path.join(root, "packages", "app", "package.json"), {
+      name: "@nexwork/app",
+      scripts: { build: "tsc" }
+    });
+    await writeFile(path.join(root, "packages", "app", "index.ts"), "export {};\n");
+
+    const { plan } = await createPlan(root);
+    const runtimeActions = plan.actions.filter((item) => item.type === "verify-runtime");
+    const pmActions = plan.actions.filter((item) => item.type === "verify-package-manager");
+    const memberBuild = plan.actions.find(
+      (item) => item.type === "validate-build" && item.targetProject === path.join(root, "packages", "core")
+    );
+
+    expect(runtimeActions).toHaveLength(1);
+    expect(runtimeActions[0]?.targetProject).toBe(root);
+    expect(pmActions).toHaveLength(1);
+    expect(pmActions[0]?.targetProject).toBe(root);
+    expect(memberBuild?.prerequisites).toContain(pmActions[0]?.id);
+    expect(plan.graphValidation.valid).toBe(true);
+  });
 });

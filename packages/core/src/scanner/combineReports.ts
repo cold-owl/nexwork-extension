@@ -6,12 +6,20 @@ export function combineScanReports(reports: readonly ScanReport[]): ScanReport {
     throw new Error("At least one scan report is required.");
   }
   const first = reports[0]!;
+  const confirmedLanguages = [...new Set(reports.flatMap((report) => report.languages))].sort();
+  const confirmedSet = new Set(confirmedLanguages);
+  const inferredLanguages = [...new Set(
+    reports.flatMap((report) => report.inferredLanguages ?? [])
+  )]
+    .filter((language) => !confirmedSet.has(language))
+    .sort();
   return {
     workspaceRoot: first.workspaceRoot,
     workspaceRoots: reports.flatMap((report) => report.workspaceRoots),
     scannedAt: new Date().toISOString(),
     projects: reports.flatMap((report) => report.projects),
-    languages: [...new Set(reports.flatMap((report) => report.languages))].sort(),
+    languages: confirmedLanguages,
+    inferredLanguages,
     warnings: reports.flatMap((report) => report.warnings),
     filesScanned: reports.reduce((sum, report) => sum + report.filesScanned, 0),
     directoriesScanned: reports.reduce((sum, report) => sum + report.directoriesScanned, 0),
