@@ -68,7 +68,7 @@ describe("actual tool availability", () => {
           workspaceRoot: root
         });
 
-        expect(result.status).toBe("succeeded");
+        expect(result.status, `${tool} probe failed: ${result.error ?? result.status}`).toBe("succeeded");
         expect(result.exitCode).toBe(0);
       }
     );

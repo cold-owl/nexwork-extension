@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, readFile, realpathSync, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -83,7 +83,7 @@ function runner(root: string, commandDir: string, names: string[]): ProcessRunne
   return new ProcessRunner({
     allowedExecutableNames: names,
     allowedExecutablePaths: [process.execPath],
-    allowedExecutableRoots: [root],
+    allowedExecutableRoots: [realpathSync(root)],
     pathEnv: commandDir
   });
 }
