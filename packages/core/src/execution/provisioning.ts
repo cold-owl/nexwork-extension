@@ -291,7 +291,7 @@ export class EnvironmentProvisioner {
           packageId: action.packageId, manager: action.manager, process,
           details: process.status === "succeeded"
             ? `Package manager completed installation of ${action.packageId}. A separate post-install probe is still required.`
-            : process.error ?? process.stderr || `Package manager exited with status ${process.status}.`
+            : process.error ?? (process.stderr || `Package manager exited with status ${process.status}.`)
         };
         return result;
       }));
