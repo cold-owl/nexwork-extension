@@ -119,19 +119,23 @@ export class FileOperationJournal implements OperationJournal {
       for (let index = 0; index < lines.length; index += 1) {
         const line = lines[index] ?? "";
         if (!line.trim()) continue;
+        let value: unknown;
         try {
-          const value: unknown = JSON.parse(line);
-          if (!isJournalRecord(value)) {
-            throw new Error("Operation journal contains an invalid record.");
-          }
-          this.records.set(value.operationId, value);
-          validLines.push(JSON.stringify(value));
+          value = JSON.parse(line);
         } catch (error) {
-          const hasLaterRecords = lines.slice(index + 1).some((remaining) => remaining.trim().length > 0);
-          if (hasLaterRecords) throw error;
+          const isUnterminatedFinalLine =
+            index === lines.length - 1 && !text.endsWith("\n");
+          if (!isUnterminatedFinalLine) throw error;
+          // appendFile writes each record atomically at the application level,
+          // but a process crash can leave only the last JSONL row incomplete.
           discardedTruncatedTail = true;
           break;
         }
+        if (!isJournalRecord(value)) {
+          throw new Error("Operation journal contains an invalid record.");
+        }
+        this.records.set(value.operationId, value);
+        validLines.push(JSON.stringify(value));
       }
       const repairedText = validLines.length > 0 ? validLines.join("\n") + "\n" : "";
       if (discardedTruncatedTail || repairedText !== text) {
