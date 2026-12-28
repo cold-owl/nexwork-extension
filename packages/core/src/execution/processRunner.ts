@@ -200,6 +200,11 @@ export async function resolveExecutablePath(
     defaultTrustedExecutableRoots();
   const platform = options.platform ?? process.platform;
   const nodeExecutable = options.nodeExecutable ?? process.execPath;
+  const [canonicalAllowedPaths, canonicalAllowedRoots, canonicalTrustedRoots] = await Promise.all([
+    canonicalizeConfiguredPaths(allowedPaths),
+    canonicalizeConfiguredPaths(allowedRoots),
+    canonicalizeConfiguredPaths(trustedRoots)
+  ]);
 
   if (path.isAbsolute(executable)) {
     let resolved: string;
@@ -215,14 +220,14 @@ export async function resolveExecutablePath(
     if (!stat.isFile()) {
       throw new Error("Executable path is not a file.");
     }
-    const allowed = allowedPaths.some((allowedPath) =>
-      pathsEqual(path.resolve(allowedPath), resolved, platform)
-    ) || allowedRoots.some((root) => isWithinRoot(root, resolved)) ||
+    const allowed = canonicalAllowedPaths.some((allowedPath) =>
+      pathsEqual(allowedPath, resolved, platform)
+    ) || canonicalAllowedRoots.some((root) => isWithinRoot(root, resolved)) ||
       (options.allowedExecutableValidator?.(resolved) ?? false);
     if (!allowed) {
       throw new Error("Executable path is not in the allowed executable set.");
     }
-    return resolveExecutableFile(resolved, nodeExecutable, trustedRoots);
+    return resolveExecutableFile(resolved, nodeExecutable, canonicalTrustedRoots);
   }
 
   if (!allowedNames.includes(executable)) {
@@ -236,13 +241,25 @@ export async function resolveExecutablePath(
   if (!candidate) {
     throw new Error(`Executable ${executable} was not found.`);
   }
-  const trusted = allowedPaths.some((allowedPath) =>
-    pathsEqual(path.resolve(allowedPath), candidate, platform)
-  ) || trustedRoots.some((root) => isWithinRoot(root, candidate));
+  const trusted = canonicalAllowedPaths.some((allowedPath) =>
+    pathsEqual(allowedPath, candidate, platform)
+  ) || canonicalTrustedRoots.some((root) => isWithinRoot(root, candidate));
   if (!trusted) {
     throw new UntrustedExecutableError(candidate);
   }
-  return resolveExecutableFile(candidate, nodeExecutable, trustedRoots);
+  return resolveExecutableFile(candidate, nodeExecutable, canonicalTrustedRoots);
+}
+
+async function canonicalizeConfiguredPaths(paths: readonly string[]): Promise<string[]> {
+  return Promise.all(paths.map(async (candidate) => {
+    try {
+      return await fs.realpath(candidate);
+    } catch {
+      // Nonexistent configured roots cannot authorize a resolved executable,
+      // but retaining their normalized path keeps the check deterministic.
+      return path.resolve(candidate);
+    }
+  }));
 }
 
 export async function validateWorkingDirectory(
