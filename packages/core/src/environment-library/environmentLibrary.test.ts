@@ -138,6 +138,11 @@ describe("EnvironmentLibrary", () => {
     expect(variableNames).toContain("SECRET_TOKEN");
     expect(variableNames).toContain("JAVA_HOME");
     expect(JSON.stringify(result)).not.toContain("this-value-must-never-be-recorded");
+
+    const matches = new EnvironmentLibrary().match(result.environmentVariables ?? []);
+    expect(matches.matches.some((match) => match.entryId === "infrastructure.environment-variables" &&
+      match.observations.some((observation) => observation.name === "JAVA_HOME"))).toBe(true);
+    expect(matches.unmatched.some((observation) => observation.name === "SECRET_TOKEN")).toBe(true);
   });
 
 
