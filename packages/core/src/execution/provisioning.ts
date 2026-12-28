@@ -37,7 +37,7 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     macos: { manager: "brew", packageId: "node" }
   } },
   { entryId: "runtime.python", displayName: "Python 3", packages: {
-    windows: { manager: "winget", packageId: "Python.Python.3.13" },
+    windows: { manager: "winget", packageId: "Python.Python.3.14" },
     linux: { manager: "apt-get", packageId: "python3", requiresElevation: true },
     macos: { manager: "brew", packageId: "python" }
   } },
@@ -55,7 +55,7 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     macos: { manager: "brew", packageId: "go" }
   } },
   { entryId: "runtime.dotnet", displayName: ".NET SDK", packages: {
-    windows: { manager: "winget", packageId: "Microsoft.DotNet.SDK.8" },
+    windows: { manager: "winget", packageId: "Microsoft.DotNet.SDK.10" },
     macos: { manager: "brew", packageId: "dotnet-sdk" }
   } },
   { entryId: "build.cmake", displayName: "CMake", packages: {
