@@ -188,9 +188,12 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       const version = await detectRuntimeVersionConstraint(state.report, entryId);
       return { entryId, ...(version ? { version } : {}) };
     }));
-    const installedEntryIds = state.environmentInventory.probes
-      .filter((probe) => probe.status === "available")
-      .map((probe) => probe.entryId);
+    const installedEntryIds = state.environmentInventory.matches
+      .map((match) => match.entryId)
+      .filter((entryId) => {
+        const probes = state.environmentInventory.probes.filter((probe) => probe.entryId === entryId);
+        return probes.length > 0 && probes.every((probe) => probe.status === "available");
+      });
     const provisioner = new EnvironmentProvisioner({ processRunner: this.processRunner });
     const graph = provisioner.resolve(requirements, platform, installedEntryIds);
     if (!graph.valid) {
