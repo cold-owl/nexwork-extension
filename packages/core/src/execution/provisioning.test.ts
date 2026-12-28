@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ProcessRunner } from "./processRunner.js";
 import {
   EnvironmentProvisioner,
   buildPackageCommand,
@@ -64,5 +65,34 @@ describe("EnvironmentProvisioner", () => {
     ], "windows");
     expect(graph.valid).toBe(false);
     expect(graph.cycles).toHaveLength(1);
+  });
+});
+
+describe("EnvironmentProvisioner approval gates", () => {
+  it("does not invoke an installer when explicit approval is declined", async () => {
+    const runner = { run: async () => { throw new Error("installer must not run"); } } as unknown as ProcessRunner;
+    const provisioner = new EnvironmentProvisioner({ processRunner: runner });
+    const graph = provisioner.resolve([{ entryId: "runtime.node" }], "windows");
+    const result = await provisioner.execute(graph, {
+      workspaceRoot: process.cwd(),
+      approve: async () => false,
+      verify: async () => ({ verified: true, details: "not expected to run" })
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0]?.status).toBe("awaiting-approval");
+  });
+
+  it("does not invoke privileged Linux installation from an unprivileged host", async () => {
+    const runner = { run: async () => { throw new Error("installer must not run"); } } as unknown as ProcessRunner;
+    const provisioner = new EnvironmentProvisioner({ processRunner: runner });
+    const graph = provisioner.resolve([{ entryId: "runtime.node" }], "linux");
+    let approvalRequested = false;
+    const result = await provisioner.execute(graph, {
+      workspaceRoot: process.cwd(),
+      approve: async () => { approvalRequested = true; return true; },
+      verify: async () => ({ verified: true, details: "not expected to run" })
+    });
+    expect(result[0]?.status).toBe("blocked");
+    expect(approvalRequested).toBe(false);
   });
 });
