@@ -222,7 +222,7 @@ export async function resolveExecutablePath(
     if (!allowed) {
       throw new Error("Executable path is not in the allowed executable set.");
     }
-    return resolveExecutableFile(resolved, nodeExecutable);
+    return resolveExecutableFile(resolved, nodeExecutable, trustedRoots);
   }
 
   if (!allowedNames.includes(executable)) {
@@ -242,7 +242,7 @@ export async function resolveExecutablePath(
   if (!trusted) {
     throw new UntrustedExecutableError(candidate);
   }
-  return resolveExecutableFile(candidate, nodeExecutable);
+  return resolveExecutableFile(candidate, nodeExecutable, trustedRoots);
 }
 
 export async function validateWorkingDirectory(
@@ -309,14 +309,15 @@ function validateProcessRequest(request: ProcessRequest): void {
 
 async function resolveExecutableFile(
   executablePath: string,
-  nodeExecutable: string
+  nodeExecutable: string,
+  trustedExecutableRoots: readonly string[]
 ): Promise<ResolvedExecutable> {
   const extension = path.extname(executablePath).toLowerCase();
   if (extension === ".cmd" || extension === ".bat") {
     if (extension === ".bat") {
       throw new Error("Batch executables are unsupported without a shell.");
     }
-    return parseCmdExecutable(executablePath, nodeExecutable);
+    return parseCmdExecutable(executablePath, nodeExecutable, trustedExecutableRoots);
   }
   if (extension === ".ps1") {
     throw new Error("PowerShell scripts are unsupported.");
@@ -335,7 +336,8 @@ async function resolveExecutableFile(
 
 async function parseCmdExecutable(
   executablePath: string,
-  nodeExecutable: string
+  nodeExecutable: string,
+  trustedExecutableRoots: readonly string[]
 ): Promise<ResolvedExecutable> {
   const text = await fs.readFile(executablePath, "utf8");
   const matches = [...text.matchAll(
@@ -349,9 +351,8 @@ async function parseCmdExecutable(
   }
   const scriptPath = path.resolve(path.dirname(executablePath), match[1]?.replace(/\\/gu, path.sep) ?? "");
   const realPath = await fs.realpath(scriptPath);
-  const realExecutableDirectory = await fs.realpath(path.dirname(executablePath));
-  if (!isWithinRoot(realExecutableDirectory, realPath)) {
-    throw new Error("The .cmd script path is outside the executable directory.");
+  if (!trustedExecutableRoots.some((root) => isWithinRoot(root, realPath))) {
+    throw new UntrustedExecutableError(realPath);
   }
   const stat = await fs.stat(realPath);
   if (!stat.isFile()) {

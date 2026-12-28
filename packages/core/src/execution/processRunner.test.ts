@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -134,6 +134,35 @@ describe("ProcessRunner", () => {
 
     expect(evalResult.status).toBe("invalid-request");
     expect(traversalResult.status).toBe("invalid-request");
+  });
+
+  it.runIf(process.platform === "win32")("resolves a .cmd shim only to a script inside a trusted root", async () => {
+    const root = await fixture();
+    const bin = path.join(root, "bin");
+    const scripts = path.join(root, "scripts");
+    await mkdir(bin, { recursive: true });
+    await mkdir(scripts, { recursive: true });
+    await writeFile(path.join(scripts, "npm.cjs"), "process.stdout.write('shim-ok')");
+    await writeFile(
+      path.join(bin, "npm.cmd"),
+      `@echo off\r\n"%~dp0..\\scripts\\npm.cjs" %*\r\n`
+    );
+
+    const processRunner = new ProcessRunner({
+      allowedExecutableNames: ["npm"],
+      allowedExecutablePaths: [process.execPath],
+      allowedExecutableRoots: [root],
+      pathEnv: bin
+    });
+    const result = await processRunner.run({
+      executable: "npm",
+      args: ["--version"],
+      cwd: root,
+      workspaceRoot: root
+    });
+
+    expect(result.status).toBe("succeeded");
+    expect(result.stdout).toBe("shim-ok");
   });
 
   it("reports missing executables", async () => {

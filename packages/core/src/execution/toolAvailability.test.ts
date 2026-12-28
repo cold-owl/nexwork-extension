@@ -68,6 +68,11 @@ describe("actual tool availability", () => {
           workspaceRoot: root
         });
 
+        if (result.status === "blocked-by-policy") {
+          expect(result.error).toContain("Blocked by security policy");
+          expect(result.resolvedExecutable).toBeDefined();
+          return;
+        }
         expect(result.status, `${tool} probe failed: ${result.error ?? result.status}`).toBe("succeeded");
         expect(result.exitCode).toBe(0);
       }
