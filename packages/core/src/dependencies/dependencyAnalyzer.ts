@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
+import { readUtf8FileBounded } from "../readUtf8FileBounded.js";
 import semver from "semver";
 import type { ScanReport, DetectedProject, ProjectManifest } from "../scanner/types.js";
 import {
@@ -36,6 +37,7 @@ import type {
 
 export interface DependencyAnalyzerOptions {
   now?: () => Date;
+  maxMetadataFileBytes?: number;
 }
 
 interface ParsedDeclaration {
@@ -152,10 +154,10 @@ export class DependencyAnalyzer {
       .filter((workspacePackage) => workspacePackage.workspaceRoot === project.root)
       .map((workspacePackage) => workspacePackage.root)
       .sort();
-    const nodeInstalled = await readInstalledNodePackages(project.root, input.declarations);
+    const nodeInstalled = await readInstalledNodePackages(project.root, input.declarations, this.options.maxMetadataFileBytes);
     input.warnings.push(...nodeInstalled.warnings);
     const nodeMetadata = nodeInstalled.packages;
-    const pythonInstalled = await readInstalledPythonPackages(project.root, input.declarations);
+    const pythonInstalled = await readInstalledPythonPackages(project.root, input.declarations, this.options.maxMetadataFileBytes);
     input.warnings.push(...pythonInstalled.warnings);
     const pythonMetadata = pythonInstalled.packages;
     input.pythonEnvironmentStatus = pythonInstalled.environmentStatus;
@@ -322,7 +324,7 @@ export class DependencyAnalyzer {
 
     for (const manifest of project.manifests) {
       try {
-        const text = await fs.readFile(manifest.path, "utf8");
+        const text = await readUtf8FileBounded(manifest.path, this.options.maxMetadataFileBytes);
         if (manifest.kind === "package-json") {
           packageJson = parseJson(text);
           const packageManager = readString(packageJson.packageManager)?.split("@")[0];
@@ -468,7 +470,7 @@ export class DependencyAnalyzer {
         continue;
       }
       try {
-        const packageJson = parseJson(await fs.readFile(packageManifest.path, "utf8"));
+        const packageJson = parseJson(await readUtf8FileBounded(packageManifest.path, this.options.maxMetadataFileBytes));
         packageProjects.push({ project, packageJson });
         const workspaces = getWorkspacePatterns(packageJson);
         if (workspaces.length > 0) {
@@ -489,7 +491,7 @@ export class DependencyAnalyzer {
         continue;
       }
       try {
-        const text = await fs.readFile(pnpmWorkspace.path, "utf8");
+        const text = await readUtf8FileBounded(pnpmWorkspace.path, this.options.maxMetadataFileBytes);
         workspacePatterns.set(project.root, parsePnpmWorkspace(text));
       } catch (error) {
         warnings.push({
@@ -508,7 +510,7 @@ export class DependencyAnalyzer {
         continue;
       }
       try {
-        const packageJson = parseJson(await fs.readFile(packageManifest.path, "utf8"));
+        const packageJson = parseJson(await readUtf8FileBounded(packageManifest.path, this.options.maxMetadataFileBytes));
         const field = readString(packageJson.packageManager)?.split("@")[0];
         if (isPackageManager(field)) {
           packageManagers.set(project.root, field);
@@ -565,7 +567,7 @@ export class DependencyAnalyzer {
           continue;
         }
         try {
-          const text = await fs.readFile(manifest.path, "utf8");
+          const text = await readUtf8FileBounded(manifest.path, this.options.maxMetadataFileBytes);
           const parsed = manifest.kind === "npm-lock"
             ? parsePackageLock(text)
             : manifest.kind === "pnpm-lock"
@@ -1264,7 +1266,8 @@ function compareVersions(left: string, right: string): number {
 
 async function readInstalledNodePackages(
   root: string,
-  declarations: readonly ParsedDeclaration[]
+  declarations: readonly ParsedDeclaration[],
+  maxMetadataFileBytes?: number
 ): Promise<{
   packages: Map<string, InstalledNodePackage>;
   warnings: DependencyWarning[];
@@ -1274,7 +1277,7 @@ async function readInstalledNodePackages(
   for (const name of new Set(declarations.map((item) => normalizePackageName(item.name)))) {
     const packagePath = path.join(root, "node_modules", ...name.split("/"), "package.json");
     try {
-      const packageJson = parseJson(await fs.readFile(packagePath, "utf8"));
+      const packageJson = parseJson(await readUtf8FileBounded(packagePath, maxMetadataFileBytes));
       const engines = isRecord(packageJson.engines) ? readString(packageJson.engines.node) : undefined;
       const peerDependencies = readStringRecord(packageJson.peerDependencies);
       const version = readString(packageJson.version);
@@ -1300,7 +1303,8 @@ async function readInstalledNodePackages(
 
 async function readInstalledPythonPackages(
   root: string,
-  declarations: readonly ParsedDeclaration[]
+  declarations: readonly ParsedDeclaration[],
+  maxMetadataFileBytes?: number
 ): Promise<{
   packages: Map<string, InstalledPythonPackage>;
   environmentStatus: "available" | "missing" | "unknown";
@@ -1323,7 +1327,7 @@ async function readInstalledPythonPackages(
     const entries = await fs.readdir(environment.sitePackages, { withFileTypes: true });
     for (const entry of entries.filter((item) => item.isDirectory() && item.name.endsWith(".dist-info"))) {
       try {
-        const metadata = await fs.readFile(path.join(environment.sitePackages, entry.name, "METADATA"), "utf8");
+        const metadata = await readUtf8FileBounded(path.join(environment.sitePackages, entry.name, "METADATA"), maxMetadataFileBytes);
         const fields = parseMetadata(metadata);
         const name = fields.get("Name");
         if (!name) {

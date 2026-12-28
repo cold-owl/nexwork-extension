@@ -78,6 +78,22 @@ describe("WorkspaceScanner", () => {
     expect(report.warnings[0]?.path).toBe(path.join(root, "package.json"));
   });
 
+  it("skips oversized manifests without reading their contents", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "package.json"), JSON.stringify({
+      name: "oversized",
+      dependencies: { react: "^19" }
+    }) + " ".repeat(128));
+
+    const report = await new WorkspaceScanner({ maxMetadataFileBytes: 32 }).scan(root);
+    const manifest = report.projects[0]?.manifests[0];
+
+    expect(manifest?.contentFingerprint).toBeUndefined();
+    expect(report.projects[0]?.frameworks).toEqual([]);
+    expect(report.warnings).toHaveLength(1);
+    expect(report.warnings[0]?.message).toContain("configured limit of 32 bytes");
+  });
+
   it("stops at configured limits instead of scanning indefinitely", async () => {
     const root = await fixture();
     await mkdir(path.join(root, "nested"));

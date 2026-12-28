@@ -109,6 +109,33 @@ describe("DependencyAnalyzer", () => {
     });
   });
 
+  it("bounds lockfile reads independently from workspace scanning", async () => {
+    const root = await fixture();
+    await writeJson(path.join(root, "package.json"), {
+      packageManager: "npm@10",
+      dependencies: { foo: "^1" }
+    });
+    const lockfilePath = path.join(root, "package-lock.json");
+    await writeFile(lockfilePath, JSON.stringify({
+      lockfileVersion: 3,
+      packages: {
+        "": { dependencies: { foo: "^1" } },
+        "node_modules/foo": { version: "1.2.0", resolved: "https://example.invalid/foo.tgz" }
+      }
+    }));
+
+    const scanReport = await new WorkspaceScanner().scan(root);
+    const report = await new DependencyAnalyzer({
+      maxMetadataFileBytes: 64,
+      now: () => new Date("2026-01-01T00:00:00Z")
+    }).analyze(scanReport);
+
+    expect(report.warnings.some((warning) =>
+      warning.path === lockfilePath &&
+      warning.message.includes("configured limit of 64 bytes")
+    )).toBe(true);
+  });
+
   it("checks framework peer compatibility from installed package metadata", async () => {
     const root = await fixture();
     await writeJson(path.join(root, "package.json"), {

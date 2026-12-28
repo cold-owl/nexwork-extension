@@ -1,12 +1,14 @@
 import { promises as fs } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
+import { readUtf8FileBounded } from "../readUtf8FileBounded.js";
 import type { DetectedProject, Language, ProjectManifest, ScanReport, ScanWarning } from "./types.js";
 
 export interface ScannerOptions {
   exclude?: readonly string[];
   maxFiles?: number;
   maxDepth?: number;
+  maxMetadataFileBytes?: number;
 }
 
 const DEFAULT_EXCLUDES = new Set([
@@ -33,6 +35,7 @@ const PROJECT_MANIFEST_NAMES = new Set([
   "pyproject.toml",
   "requirements.txt",
   "pipfile",
+  "cmakepresets.json",
   "cmakelists.txt",
   "makefile",
   "pnpm-workspace.yaml",
@@ -177,7 +180,7 @@ export class WorkspaceScanner {
           }
           return false;
         }
-        await inspectManifest(entryPath, entry.name, directory, projects, warnings);
+        await inspectManifest(entryPath, entry.name, directory, projects, warnings, this.options.maxMetadataFileBytes);
       }
     };
 
@@ -244,7 +247,8 @@ async function inspectManifest(
   name: string,
   directory: string,
   projects: Map<string, DetectedProject>,
-  warnings: ScanWarning[]
+  warnings: ScanWarning[],
+  maxMetadataFileBytes?: number
 ): Promise<void> {
   const lowerName = name.toLowerCase();
   if (lowerName === "package.json") {
@@ -256,7 +260,7 @@ async function inspectManifest(
     };
     project.manifests.push(manifest);
     try {
-      const text = await fs.readFile(filePath, "utf8");
+      const text = await readUtf8FileBounded(filePath, maxMetadataFileBytes);
       manifest.contentFingerprint = fingerprint(text);
       const parsed = JSON.parse(text) as {
         name?: unknown;
@@ -305,7 +309,7 @@ async function inspectManifest(
       path: filePath,
       confidence: "high"
     };
-    const contentFingerprint = await readManifestFingerprint(filePath, warnings);
+    const contentFingerprint = await readManifestFingerprint(filePath, warnings, maxMetadataFileBytes);
     if (contentFingerprint) {
       manifest.contentFingerprint = contentFingerprint;
     }
@@ -331,7 +335,7 @@ async function inspectManifest(
       path: filePath,
       confidence: "high"
     };
-    const contentFingerprint = await readManifestFingerprint(filePath, warnings);
+    const contentFingerprint = await readManifestFingerprint(filePath, warnings, maxMetadataFileBytes);
     if (contentFingerprint) {
       manifest.contentFingerprint = contentFingerprint;
     }
@@ -341,11 +345,12 @@ async function inspectManifest(
 }
 
 async function readManifestFingerprint(
-    filePath: string,
-    warnings: ScanWarning[]
-  ): Promise<string | undefined> {
+  filePath: string,
+  warnings: ScanWarning[],
+  maxMetadataFileBytes?: number
+): Promise<string | undefined> {
     try {
-      return fingerprint(await fs.readFile(filePath, "utf8"));
+      return fingerprint(await readUtf8FileBounded(filePath, maxMetadataFileBytes));
     } catch (error) {
       warnings.push({
         path: filePath,
