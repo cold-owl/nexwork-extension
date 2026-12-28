@@ -5,6 +5,7 @@ Nexwork uses a strict TypeScript monorepo with a VS Code-independent core.
 ## Packages
 
 - `packages/core` contains the filesystem scanner and shared result types. It does not depend on VS Code APIs.
+- `packages/core/src/environment-library` contains the static, typed Environment Knowledge Library, cross-platform guide metadata, inventory matching and bounded PATH/environment-variable discovery.
 - `packages/core/src/dependencies` contains normalized dependency analysis. It consumes scan reports and reads manifests, lockfiles, local `node_modules`, and local Python virtual-environment metadata without executing project code.
 - `packages/core/src/planner` converts scan and dependency results into a deterministic setup DAG. It performs no filesystem writes, command execution, or package installation.
 - `packages/core/src/execution` provides structured process execution, toolchain probes, approval binding, plan coordination, persistent journaling, and recovery snapshots. It remains editor-independent and does not import VS Code APIs.
@@ -18,7 +19,18 @@ Nexwork uses a strict TypeScript monorepo with a VS Code-independent core.
 3. Dependency directories, generated directories, and symlinks are skipped.
 4. Source extensions and manifests are classified.
 5. Nested source folders are attached to the nearest manifest root.
-6. A structured `ScanReport` is posted to the dashboard.
+6. A structured `ScanReport` is combined with dependency analysis.
+7. A bounded PATH inventory records executable names and paths without running binaries; environment-variable names are collected without reading values.
+8. The Environment Library matches project manifests, languages, dependencies, package managers and machine observations. Unknown and ambiguous names are retained.
+9. The extension runs only registered read-only probes for matched catalogue entries and posts the inventory and results to the dashboard.
+
+## Environment library flow
+
+1. The library validates catalogue IDs, detection lists, platform guides and registered probe identifiers at construction time.
+2. Inventory combines project manifests, languages, frameworks, dependencies, package managers, PATH executable names and environment-variable names.
+3. Matching is deterministic and category-aware. Multiple candidates in the same category remain explicitly ambiguous; unmatched evidence is preserved.
+4. Guide resolution selects Windows, Linux or macOS reference data. Probe steps must resolve to a registered read-only `ToolchainProbe`; other steps are manual or references to existing typed Nexwork operations.
+5. Catalogue entries do not contain arbitrary shell commands or dynamic installer scripts. A catalogue match does not authorize execution or imply that an item can be installed.
 
 ## Dependency flow
 
@@ -72,4 +84,6 @@ Validation never invents a result. Missing tools, unavailable evidence, and skip
 - The extension does not provide OS-level isolation.
 - The dashboard cannot supply unrestricted executable paths or arbitrary shell commands.
 
-The scanner never executes project code or writes to the workspace.
+The scanner and environment inventory never execute project code or write to the workspace. PATH discovery is bounded by directory, file and observation limits. Environment-variable values are deliberately excluded. The library is deterministic and does not require an AI provider.
+
+Global OS package installation, PATH editing, driver/SDK replacement and service provisioning are still outside the supported executor. Catalogue-only and partial entries provide discovery and guidance, not a promise of automatic repair.

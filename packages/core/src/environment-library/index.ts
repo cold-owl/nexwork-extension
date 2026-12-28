@@ -1,0 +1,33 @@
+export { ENVIRONMENT_CATALOG, findCatalogEntry } from "./catalog.js";
+export {
+  EnvironmentLibrary,
+  buildEnvironmentInventory,
+  createProjectEnvironmentObservations,
+  discoverPathExecutables,
+  normalizeEnvironmentName,
+  probeEnvironmentInventory,
+  resolveEnvironmentPlatform,
+  runReadOnlyGuideProbes,
+  validateEnvironmentCatalog
+} from "./environmentLibrary.js";
+export type {
+  AmbiguousEnvironmentMatch,
+  EnvironmentCatalogEntry,
+  EnvironmentCatalogValidation,
+  EnvironmentCategory,
+  EnvironmentGuide,
+  EnvironmentGuideStep,
+  EnvironmentInventoryReport,
+  EnvironmentInventorySummary,
+  EnvironmentLifecycle,
+  EnvironmentMatchGroup,
+  EnvironmentObservation,
+  EnvironmentObservationSource,
+  EnvironmentPlatform,
+  EnvironmentProbeResult,
+  ExistingOperationKind,
+  PathExecutableInventory,
+  ResolvedEnvironmentGuide,
+  ResolvedGuideStep
+} from "./types.js";
+export type { PathInventoryOptions } from "./environmentLibrary.js";

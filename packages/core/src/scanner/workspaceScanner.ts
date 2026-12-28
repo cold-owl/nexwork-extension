@@ -49,7 +49,50 @@ const PROJECT_MANIFEST_NAMES = new Set([
   "bun.lockb",
   "uv.lock",
   "poetry.lock",
-  "conan.lock"
+  "conan.lock",
+  "cargo.toml",
+  "cargo.lock",
+  "go.mod",
+  "go.sum",
+  "go.work",
+  "composer.json",
+  "composer.lock",
+  "gemfile",
+  "gemfile.lock",
+  ".ruby-version",
+  "global.json",
+  "pom.xml",
+  "build.gradle",
+  "build.gradle.kts",
+  "settings.gradle",
+  "settings.gradle.kts",
+  "gradle-wrapper.properties",
+  "pubspec.yaml",
+  "pubspec.lock",
+  "deno.json",
+  "deno.jsonc",
+  "deno.lock",
+  "vcpkg.json",
+  "vcpkg-configuration.json",
+  "rust-toolchain",
+  "rust-toolchain.toml",
+  ".nvmrc",
+  ".node-version",
+  "cmakeuserpresets.json",
+  "dockerfile",
+  "compose.yaml",
+  "compose.yml",
+  "docker-compose.yml",
+  "containerfile",
+  "local.properties",
+  "terraform.tf",
+  "buf.yaml",
+  "buf.gen.yaml",
+  "build.sbt",
+  "mix.exs",
+  "stack.yaml",
+  "package.swift",
+  "package.resolved"
 ]);
 
 const LANGUAGE_EXTENSIONS: Readonly<Record<string, Language>> = {
@@ -68,7 +111,31 @@ const LANGUAGE_EXTENSIONS: Readonly<Record<string, Language>> = {
   ".cpp": "cpp",
   ".cxx": "cpp",
   ".hpp": "cpp",
-  ".hh": "cpp"
+  ".hh": "cpp",
+  ".java": "java",
+  ".rs": "rust",
+  ".go": "go",
+  ".cs": "csharp",
+  ".php": "php",
+  ".rb": "ruby",
+  ".dart": "dart",
+  ".kt": "kotlin",
+  ".kts": "kotlin",
+  ".swift": "swift",
+  ".scala": "scala",
+  ".sc": "scala",
+  ".ex": "elixir",
+  ".exs": "elixir",
+  ".hs": "haskell",
+  ".lua": "lua",
+  ".pl": "perl",
+  ".pm": "perl",
+  ".r": "r",
+  ".sql": "sql",
+  ".sh": "shell",
+  ".bash": "shell",
+  ".ps1": "powershell",
+  ".psm1": "powershell"
 };
 
 const FRAMEWORK_PACKAGES: Readonly<Record<string, string>> = {
@@ -159,7 +226,7 @@ export class WorkspaceScanner {
         async function containsNestedProject(directory: string): Promise<boolean> {
           try {
             const entries = await fs.readdir(directory, { withFileTypes: true });
-            if (entries.some((entry) => entry.isFile() && PROJECT_MANIFEST_NAMES.has(entry.name.toLowerCase()))) {
+            if (entries.some((entry) => entry.isFile() && isProjectManifestName(entry.name))) {
               return true;
             }
             let checkedDirectories = 0;
@@ -170,7 +237,7 @@ export class WorkspaceScanner {
               checkedDirectories += 1;
               const childEntries = await fs.readdir(path.join(directory, entry.name), { withFileTypes: true });
               if (childEntries.some((child) =>
-                child.isFile() && PROJECT_MANIFEST_NAMES.has(child.name.toLowerCase())
+                child.isFile() && isProjectManifestName(child.name)
               )) {
                 return true;
               }
@@ -217,6 +284,13 @@ export class WorkspaceScanner {
       }
     };
   }
+}
+
+function isProjectManifestName(name: string): boolean {
+  const lower = name.toLowerCase();
+  return PROJECT_MANIFEST_NAMES.has(lower) ||
+    /\.(?:csproj|fsproj|vbproj|sln|tf|cabal)$/u.test(lower) ||
+    /^dockerfile(?:\..+)?$/u.test(lower);
 }
 
 function addLanguage(projects: Map<string, DetectedProject>, root: string, language: Language): void {
@@ -300,9 +374,64 @@ async function inspectManifest(
     "pnpm-workspace.yaml": "pnpm-workspace",
     ".python-version": "python-version",
     "conanfile.txt": "conan",
-    "conanfile.py": "conan"
+    "conanfile.py": "conan",
+    "cargo.toml": "cargo",
+    "cargo.lock": "cargo",
+    "go.mod": "go-mod",
+    "go.sum": "go-mod",
+    "go.work": "go-work",
+    "composer.json": "composer",
+    "composer.lock": "composer-lock",
+    "gemfile": "gemfile",
+    "gemfile.lock": "gemfile-lock",
+    ".ruby-version": "ruby-version",
+    "global.json": "global-json",
+    "pom.xml": "maven",
+    "build.gradle": "gradle",
+    "build.gradle.kts": "gradle",
+    "settings.gradle": "gradle",
+    "settings.gradle.kts": "gradle",
+    "gradle-wrapper.properties": "gradle",
+    "pubspec.yaml": "pubspec",
+    "pubspec.lock": "pubspec-lock",
+    "deno.json": "deno",
+    "deno.jsonc": "deno",
+    "deno.lock": "deno-lock",
+    "vcpkg.json": "vcpkg",
+    "vcpkg-configuration.json": "vcpkg-config",
+    "rust-toolchain": "rust-toolchain",
+    "rust-toolchain.toml": "rust-toolchain",
+    ".nvmrc": "node-version",
+    ".node-version": "node-version",
+    "cmakeuserpresets.json": "cmake-user-presets",
+    "dockerfile": "dockerfile",
+    "compose.yaml": "compose",
+    "compose.yml": "compose",
+    "docker-compose.yml": "compose",
+    "containerfile": "containerfile",
+    "local.properties": "local-properties",
+    "terraform.tf": "terraform",
+    "buf.yaml": "protobuf",
+    "buf.gen.yaml": "protobuf",
+    "build.sbt": "sbt",
+    "mix.exs": "mix",
+    "stack.yaml": "stack",
+    "package.swift": "swift-package",
+    "package.resolved": "swift-package"
   };
-  const kind = manifestKinds[lowerName];
+  const dynamicKind: ProjectManifest["kind"] | undefined =
+    lowerName.endsWith(".csproj") || lowerName.endsWith(".fsproj") || lowerName.endsWith(".vbproj")
+      ? "dotnet-project"
+      : lowerName.endsWith(".sln")
+        ? "dotnet-solution"
+        : lowerName.endsWith(".tf")
+          ? "terraform"
+          : lowerName.endsWith(".cabal")
+            ? "stack"
+            : /^dockerfile(?:\..+)?$/u.test(lowerName)
+              ? "dockerfile"
+              : undefined;
+  const kind = manifestKinds[lowerName] ?? dynamicKind;
   if (kind) {
     const manifest: ProjectManifest = {
       kind,
@@ -313,7 +442,32 @@ async function inspectManifest(
     if (contentFingerprint) {
       manifest.contentFingerprint = contentFingerprint;
     }
-    getProject(projects, directory).manifests.push(manifest);
+    const project = getProject(projects, directory);
+    project.manifests.push(manifest);
+    const managerByManifest: Readonly<Record<string, string>> = {
+      "cargo.toml": "cargo",
+      "cargo.lock": "cargo",
+      "go.mod": "go",
+      "go.work": "go",
+      "composer.json": "composer",
+      "composer.lock": "composer",
+      "gemfile": "bundler",
+      "gemfile.lock": "bundler",
+      "pom.xml": "maven",
+      "build.gradle": "gradle",
+      "build.gradle.kts": "gradle",
+      "pubspec.yaml": "pub",
+      "pubspec.lock": "pub",
+      "deno.json": "deno",
+      "deno.jsonc": "deno",
+      "go.sum": "go",
+      "package.swift": "swift",
+      "package.resolved": "swift",
+      "build.sbt": "sbt",
+      "mix.exs": "mix"
+    };
+    const manager = managerByManifest[lowerName];
+    if (manager) project.packageManagers.push(manager);
     return;
   }
 
@@ -432,7 +586,9 @@ function inferLanguagesFromManifests(
     manifest.kind === "pnpm-lock" ||
     manifest.kind === "yarn-lock" ||
     manifest.kind === "bun-lock" ||
-    manifest.kind === "pnpm-workspace"
+    manifest.kind === "pnpm-workspace" ||
+    manifest.kind === "node-version" ||
+    manifest.kind === "deno"
   );
   if (hasNodeManifest && !confirmed.has("javascript") && !confirmed.has("typescript")) {
     inferred.add("javascript");
@@ -447,6 +603,29 @@ function inferLanguagesFromManifests(
   );
   if (hasPythonManifest && !confirmed.has("python")) {
     inferred.add("python");
+  }
+  const manifestLanguageRules: ReadonlyArray<{
+    kinds: readonly ProjectManifest["kind"][];
+    language: Language;
+  }> = [
+    { kinds: ["maven", "gradle"], language: "java" },
+    { kinds: ["cargo", "rust-toolchain"], language: "rust" },
+    { kinds: ["go-mod", "go-work"], language: "go" },
+    { kinds: ["dotnet-project", "dotnet-solution", "global-json"], language: "csharp" },
+    { kinds: ["composer", "composer-lock"], language: "php" },
+    { kinds: ["gemfile", "gemfile-lock", "ruby-version"], language: "ruby" },
+    { kinds: ["pubspec", "pubspec-lock"], language: "dart" },
+    { kinds: ["sbt"], language: "scala" },
+    { kinds: ["mix"], language: "elixir" },
+    { kinds: ["stack"], language: "haskell" },
+    { kinds: ["swift-package"], language: "swift" },
+    { kinds: ["vcpkg"], language: "cpp" }
+  ];
+  for (const rule of manifestLanguageRules) {
+    if (manifests.some((manifest) => rule.kinds.includes(manifest.kind)) &&
+        !confirmed.has(rule.language)) {
+      inferred.add(rule.language);
+    }
   }
   return [...inferred].sort();
 }

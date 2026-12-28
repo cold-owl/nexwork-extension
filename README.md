@@ -11,7 +11,11 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - React dashboard bundled with esbuild
 - VS Code activity bar webview and commands
 - Read-only filesystem scanning with exclusions, depth/file limits, malformed-manifest warnings, and symlink skipping
-- JavaScript/TypeScript, Python, C, and C++ detection
+- Source and manifest detection for JavaScript/TypeScript, Python, C/C++, Java, Rust, Go, C#, PHP, Ruby, Dart, Kotlin, Swift, Scala, Elixir, Haskell, Lua, Perl, R, SQL, shell and PowerShell
+- Deterministic Environment Knowledge Library with 100+ catalogue entries across runtimes, package managers, compilers, build systems, SDKs, libraries, frameworks, databases, services and developer tools
+- Bounded, read-only PATH executable inventory and environment-variable-name inventory (values are never collected)
+- Alias, executable, project-marker, dependency, language, framework and environment-variable matching with explicit unknown and ambiguous observations
+- Per-platform structured setup guides with typed read-only probe references and existing Nexwork operation references; no arbitrary guide shell commands
 - Package manager detection from package manager metadata and lockfiles
 - Editor-independent dependency intelligence with normalized production/development declarations
 - npm, pnpm, Yarn, Bun, pip/uv/Poetry, CMake, and Conan manifest/lockfile correlation
@@ -22,7 +26,7 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - Setup Center with real plan generation, action details, stale warnings, and optional exclusion controls
 - Plan stale detection tied to scanner and dependency state fingerprints
 - Secure editor-independent process runner with structured arguments, allowlisted environment, timeouts and cancellation
-- Read-only Node, npm, pnpm, Yarn, Bun, Python, pip, uv, Poetry, GCC, Clang, CMake, Ninja, Make and Conan probes
+- Read-only version probes for supported runtimes, package managers, compilers, build tools, SDK utilities, databases and developer tools
 - Policy-bound approvals, execution coordinator, persistent redacted operation journal, and recovery snapshots
 - Setup Center execution status, preflight, approval, cancellation, and history controls
 - Fixture-based scanner tests
@@ -65,7 +69,7 @@ The debug configuration uses `.vscode/launch.json` and the extension entry point
 - `Nexwork: Cancel Execution`
 - `Nexwork: Inspect History`
 
-The command `Nexwork: Scan Workspace` also works from the Command Palette. It is read-only and does not install packages or edit files. Dependency analysis reads manifests, lockfiles, local `node_modules`, and local Python virtual-environment metadata only.
+The command `Nexwork: Scan Workspace` also works from the Command Palette. It is read-only and does not install packages or edit files. Environment inventory records executable names and paths from PATH plus environment-variable names only; it never reads environment-variable values or executes unknown commands.
 
 ## Package VSIX
 
@@ -78,6 +82,7 @@ This creates `nexwork-devsetup.vsix` at the repository root.
 ## Architecture
 
 - `packages/core`: editor-independent scanner and shared types
+- `packages/core/src/environment-library`: typed environment catalogue, deterministic matching, bounded machine inventory and platform guide resolution
 - `packages/core/src/dependencies`: editor-independent dependency analysis
 - `packages/core/src/planner`: editor-independent setup planning and graph validation
 - `packages/core/src/execution`: process runner, probes, policy, approvals, coordinator, journal, and recovery
@@ -92,7 +97,7 @@ This creates `nexwork-devsetup.vsix` at the repository root.
 - **Extension Host tests require VS Code binary access**: `pnpm test:extension` uses `@vscode/test-electron` to launch an isolated VS Code instance. In offline or headless Linux environments without a display server (`xvfb-run`), the test may be blocked.
 - **Restart behavior**: Operation history persists in `operations.jsonl` under extension global storage and reloads automatically when the dashboard opens. In-memory approvals are intentionally invalidated across extension-host restarts.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ECOSYSTEMS.md](docs/ECOSYSTEMS.md), [docs/SECURITY.md](docs/SECURITY.md), and [CHANGELOG.md](CHANGELOG.md).
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ECOSYSTEMS.md](docs/ECOSYSTEMS.md), [docs/ENVIRONMENT_LIBRARY.md](docs/ENVIRONMENT_LIBRARY.md), [docs/SECURITY.md](docs/SECURITY.md), and [CHANGELOG.md](CHANGELOG.md).
 
 ## Release metadata checklist (owner action required before public Marketplace publishing)
 
@@ -105,4 +110,4 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ECOSYSTEMS.md](docs/ECOS
 
 Nexwork does not provide OS-level sandboxing. CMake configuration/build and project scripts can execute repository-controlled code. Python package installation can execute third-party build backends. JavaScript installs require an existing lockfile, use immutable modes, and disable lifecycle scripts.
 
-A process exit code is not treated as project readiness. Setup completion and verification are reported separately. Package installation and CMake partial output recovery are limited; external side effects are not rolled back.
+A process exit code is not treated as project readiness. Setup completion and verification are reported separately. Package installation and CMake partial output recovery are limited; external side effects are not rolled back. The Environment Knowledge Library is deterministic and bundled; its platform guides are structured reference data, not executable shell scripts. Global OS package/toolchain installation is still unsupported, and catalogue-only/partial entries must not be presented as automatically repairable.

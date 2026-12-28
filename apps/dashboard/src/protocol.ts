@@ -1,3 +1,63 @@
+export interface EnvironmentObservation {
+  name: string;
+  source: string;
+  location?: string;
+  version?: string;
+}
+
+export interface EnvironmentInventoryReport {
+  generatedAt: string;
+  workspaceRoot: string;
+  observations: EnvironmentObservation[];
+  probes: Array<{
+    entryId: string;
+    entryName: string;
+    probeId: string;
+    status: string;
+    version?: string;
+    resolvedExecutable?: string;
+    error?: string;
+  }>;
+  matches: Array<{
+    entryId: string;
+    name: string;
+    category: string;
+    lifecycle: string;
+    observations: EnvironmentObservation[];
+    guide?: {
+      entryId: string;
+      entryName: string;
+      platform: string;
+      lifecycle: string;
+      title: string;
+      summary: string;
+      setupScope: string;
+      platformNote: string;
+      steps: Array<{
+        step: { id: string; kind: string; description?: string; instruction?: string; probeId?: string; operation?: string };
+        executableProbeAvailable: boolean;
+        note?: string;
+      }>;
+      canRunReadOnlyProbes: boolean;
+      requiresManualOrApprovedSetup: boolean;
+    };
+  }>;
+  unmatched: EnvironmentObservation[];
+  ambiguous: Array<{
+    observation: EnvironmentObservation;
+    candidateEntryIds: string[];
+  }>;
+  warnings: string[];
+  truncated: boolean;
+  summary: {
+    observedNames: number;
+    recognizedObservations: number;
+    unrecognizedObservations: number;
+    ambiguousObservations: number;
+    matchedEntries: number;
+  };
+}
+
 export interface WorkspaceMetadata {
   typescriptConfigs: string[];
   ciWorkflows: string[];
@@ -303,6 +363,7 @@ export type IncomingMessage =
       report: ScanReport;
       dependencies: DependencyAnalysisReport;
       plan: SetupPlan;
+      environmentInventory?: EnvironmentInventoryReport;
     }
   | { type: "plan-updated"; plan: SetupPlan }
   | { type: "execution-result"; run: ExecutionRun }
@@ -322,7 +383,8 @@ export function isIncomingMessage(value: unknown): value is IncomingMessage {
   if (value.type === "scan-result") {
     return isScanReport(value.report) &&
       isDependencyAnalysisReport(value.dependencies) &&
-      isSetupPlan(value.plan);
+      isSetupPlan(value.plan) &&
+      (value.environmentInventory === undefined || isEnvironmentInventoryReport(value.environmentInventory));
   }
   if (value.type === "plan-updated") {
     return isSetupPlan(value.plan);
@@ -340,6 +402,81 @@ export function isIncomingMessage(value: unknown): value is IncomingMessage {
     return isApprovalRecord(value.approval);
   }
   return value.type === "execution-cancelled";
+}
+
+
+function isEnvironmentObservation(value: unknown): value is EnvironmentObservation {
+  return isRecord(value) &&
+    typeof value.name === "string" &&
+    typeof value.source === "string" &&
+    (value.location === undefined || typeof value.location === "string") &&
+    (value.version === undefined || typeof value.version === "string");
+}
+
+
+function isEnvironmentGuide(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.entryId === "string" &&
+    typeof value.entryName === "string" &&
+    typeof value.platform === "string" &&
+    typeof value.lifecycle === "string" &&
+    typeof value.title === "string" &&
+    typeof value.summary === "string" &&
+    typeof value.setupScope === "string" &&
+    typeof value.platformNote === "string" &&
+    Array.isArray(value.steps) && value.steps.every((item) =>
+      isRecord(item) &&
+      typeof item.executableProbeAvailable === "boolean" &&
+      isRecord(item.step) &&
+      typeof item.step.id === "string" &&
+      typeof item.step.kind === "string" &&
+      (item.note === undefined || typeof item.note === "string")
+    ) &&
+    typeof value.canRunReadOnlyProbes === "boolean" &&
+    typeof value.requiresManualOrApprovedSetup === "boolean";
+}
+
+function isEnvironmentInventoryReport(value: unknown): value is EnvironmentInventoryReport {
+  if (!isRecord(value) || typeof value.generatedAt !== "string" ||
+      typeof value.workspaceRoot !== "string" ||
+      !Array.isArray(value.observations) || !value.observations.every(isEnvironmentObservation) ||
+      !Array.isArray(value.probes) || !value.probes.every((probe) =>
+        isRecord(probe) &&
+        typeof probe.entryId === "string" &&
+        typeof probe.entryName === "string" &&
+        typeof probe.probeId === "string" &&
+        typeof probe.status === "string" &&
+        (probe.version === undefined || typeof probe.version === "string") &&
+        (probe.resolvedExecutable === undefined || typeof probe.resolvedExecutable === "string") &&
+        (probe.error === undefined || typeof probe.error === "string")
+      ) ||
+      !Array.isArray(value.matches) || !value.matches.every((match) =>
+        isRecord(match) &&
+        typeof match.entryId === "string" &&
+        typeof match.name === "string" &&
+        typeof match.category === "string" &&
+        typeof match.lifecycle === "string" &&
+        Array.isArray(match.observations) &&
+        match.observations.every(isEnvironmentObservation) &&
+        (match.guide === undefined || isEnvironmentGuide(match.guide))
+      ) ||
+      !Array.isArray(value.unmatched) || !value.unmatched.every(isEnvironmentObservation) ||
+      !Array.isArray(value.ambiguous) || !value.ambiguous.every((item) =>
+        isRecord(item) &&
+        isEnvironmentObservation(item.observation) &&
+        isStringArray(item.candidateEntryIds)
+      ) ||
+      !isStringArray(value.warnings) ||
+      typeof value.truncated !== "boolean" ||
+      !isRecord(value.summary)) {
+    return false;
+  }
+  return ["observedNames", "recognizedObservations", "unrecognizedObservations",
+    "ambiguousObservations", "matchedEntries"].every((key) =>
+      typeof value.summary[key] === "number" &&
+      Number.isFinite(value.summary[key]) &&
+      value.summary[key] >= 0
+    );
 }
 
 function isScanReport(value: unknown): value is ScanReport {

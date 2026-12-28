@@ -1,0 +1,202 @@
+import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { ENVIRONMENT_CATALOG } from "./catalog.js";
+import {
+  buildEnvironmentInventory,
+  discoverPathExecutables,
+  EnvironmentLibrary,
+  normalizeEnvironmentName,
+  probeEnvironmentInventory,
+  validateEnvironmentCatalog
+} from "./environmentLibrary.js";
+import { WorkspaceScanner } from "../scanner/workspaceScanner.js";
+import { ProcessRunner } from "../execution/processRunner.js";
+import { ToolchainProbe } from "../execution/toolchainProbe.js";
+
+const temporaryDirectories: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(temporaryDirectories.splice(0).map((directory) =>
+    rm(directory, { recursive: true, force: true })
+  ));
+});
+
+async function fixture(): Promise<string> {
+  const directory = await mkdtemp(path.join(tmpdir(), "nexwork-environment-library-"));
+  temporaryDirectories.push(directory);
+  return directory;
+}
+
+describe("EnvironmentLibrary", () => {
+  it("ships a valid catalogue with broad ecosystem coverage", () => {
+    const validation = validateEnvironmentCatalog(ENVIRONMENT_CATALOG);
+
+    expect(validation.valid).toBe(true);
+    expect(validation.errors).toEqual([]);
+    expect(ENVIRONMENT_CATALOG.length).toBeGreaterThanOrEqual(100);
+    expect(new Set(ENVIRONMENT_CATALOG.map((entry) => entry.id)).size)
+      .toBe(ENVIRONMENT_CATALOG.length);
+  });
+
+  it("matches executable aliases, project markers, languages and dependencies", () => {
+    const library = new EnvironmentLibrary();
+    const result = library.match([
+      { name: "node.exe", source: "executable", location: "C:/Tools/node.exe" },
+      { name: "CMakeLists.txt", source: "project-file", location: "project/CMakeLists.txt" },
+      { name: "C++", source: "language" },
+      { name: "openssl", source: "dependency" },
+      { name: "unknown-compiler", source: "executable" }
+    ]);
+    const ids = result.matches.map((entry) => entry.entryId);
+
+    expect(ids).toContain("runtime.node");
+    expect(ids).toContain("build.cmake");
+    expect(ids).toContain("language.cpp");
+    expect(ids).toContain("library.openssl");
+    expect(result.unmatched).toHaveLength(1);
+    expect(result.unmatched[0]?.name).toBe("unknown-compiler");
+    expect(result.ambiguous).toEqual([]);
+  });
+
+  it("keeps matches from different categories instead of treating related evidence as ambiguous", () => {
+    const result = new EnvironmentLibrary().match([
+      { name: "Cargo.toml", source: "project-file" },
+      { name: "Cargo.lock", source: "project-file" }
+    ]);
+    const ids = result.matches.map((entry) => entry.entryId);
+
+    expect(ids).toContain("language.rust");
+    expect(ids).toContain("package-manager.cargo");
+    expect(result.ambiguous).toEqual([]);
+  });
+
+  it("resolves platform-specific guides and only advertises registered read-only probes", () => {
+    const library = new EnvironmentLibrary();
+    const guide = library.resolveGuide("runtime.node", "windows");
+
+    expect(guide?.platform).toBe("windows");
+    expect(guide?.canRunReadOnlyProbes).toBe(true);
+    expect(guide?.steps.some((item) =>
+      item.step.kind === "probe" && item.step.probeId === "node" && item.executableProbeAvailable
+    )).toBe(true);
+    expect(guide?.requiresManualOrApprovedSetup).toBe(true);
+    expect(library.resolveGuide("not-in-catalogue", "linux")).toBeUndefined();
+  });
+
+  it("rejects duplicate catalogue identifiers", () => {
+    const entry = ENVIRONMENT_CATALOG[0];
+    expect(entry).toBeDefined();
+    const validation = validateEnvironmentCatalog([entry, entry]);
+
+    expect(validation.valid).toBe(false);
+    expect(validation.errors.some((error) => error.includes("Duplicate catalogue id"))).toBe(true);
+  });
+
+  it("normalizes executable names without losing package names", () => {
+    expect(normalizeEnvironmentName("C:/Dev/Node.EXE")).toBe("node");
+    expect(normalizeEnvironmentName("C++")).toBe("c++");
+    expect(normalizeEnvironmentName("@scope/package")).toBe("@scope/package");
+  });
+
+  it("discovers PATH executable names without executing them", async () => {
+    const root = await fixture();
+    const executableName = process.platform === "win32" ? "nexwork-library-probe.exe" : "nexwork-library-probe";
+    const executablePath = path.join(root, executableName);
+    await writeFile(executablePath, "not executed");
+    if (process.platform !== "win32") {
+      await chmod(executablePath, 0o755);
+    }
+
+    const result = await discoverPathExecutables({
+      environment: {
+        PATH: root,
+        PATHEXT: ".COM;.EXE;.BAT;.CMD"
+      },
+      platform: process.platform,
+      maxDirectories: 5
+    });
+
+    expect(result.observations.some((observation) =>
+      observation.name === "nexwork-library-probe" && observation.source === "executable"
+    )).toBe(true);
+    expect(result.scannedDirectories).toBe(1);
+  });
+
+  it("collects environment variable names without collecting values", async () => {
+    const result = await discoverPathExecutables({
+      environment: {
+        PATH: "",
+        SECRET_TOKEN: "this-value-must-never-be-recorded",
+        JAVA_HOME: "C:/Java"
+      },
+      platform: "win32"
+    });
+    const variableNames = result.environmentVariables?.map((item) => item.name) ?? [];
+
+    expect(variableNames).toContain("SECRET_TOKEN");
+    expect(variableNames).toContain("JAVA_HOME");
+    expect(JSON.stringify(result)).not.toContain("this-value-must-never-be-recorded");
+  });
+
+
+  it("resolves platform guides and probes only registered tools from matched entries", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "Cargo.toml"), '[package]\\nname = "sample"\\nversion = "0.1.0"\\n');
+    const scan = await new WorkspaceScanner().scan(root);
+    const inventory = buildEnvironmentInventory(scan);
+    const runner = {
+      run: async (request: { executable: string }) => ({
+        status: "succeeded" as const,
+        exitCode: 0,
+        stdout: `${request.executable} 1.80.0`,
+        stderr: "",
+        resolvedExecutable: `/usr/bin/${request.executable}`,
+        durationMs: 1,
+        startedAt: new Date(0).toISOString(),
+        finishedAt: new Date(1).toISOString(),
+        timedOut: false,
+        cancelled: false,
+        stdoutTruncated: false,
+        stderrTruncated: false
+      })
+    } as unknown as ProcessRunner;
+    const enriched = await probeEnvironmentInventory(
+      inventory,
+      new EnvironmentLibrary(),
+      new ToolchainProbe({ processRunner: runner }),
+      "linux",
+      undefined,
+      8
+    );
+
+    expect(enriched.matches.some((match) => match.guide?.platform === "linux")).toBe(true);
+    expect(enriched.probes.map((item) => item.probeId)).toContain("cargo");
+    expect(enriched.probes.every((item) => item.status === "available")).toBe(true);
+  });
+
+  it("combines workspace requirements and machine executables into one inventory", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "Cargo.toml"), '[package]\nname = "sample"\nversion = "0.1.0"\n');
+    await writeFile(path.join(root, "Cargo.lock"), "# generated lockfile\n");
+
+    const scan = await new WorkspaceScanner().scan(root);
+    const inventory = buildEnvironmentInventory(scan, undefined, {
+      scannedDirectories: 0,
+      scannedFiles: 0,
+      truncated: false,
+      observations: [{ name: "cargo", source: "executable", location: "/usr/bin/cargo" }],
+      warnings: []
+    });
+    const ids = inventory.matches.map((entry) => entry.entryId);
+
+    expect(scan.projects.some((project) =>
+      project.inferredLanguages?.includes("rust") &&
+      project.manifests.some((manifest) => manifest.kind === "cargo")
+    )).toBe(true);
+    expect(ids).toContain("language.rust");
+    expect(ids).toContain("package-manager.cargo");
+    expect(inventory.summary.unrecognizedObservations).toBeGreaterThanOrEqual(0);
+  });
+});

@@ -3,7 +3,10 @@ import { randomBytes } from "node:crypto";
 import path from "node:path";
 import {
   ApprovalManager,
+  buildEnvironmentInventory,
   combineScanReports,
+  probeEnvironmentInventory,
+  discoverPathExecutables,
   DependencyAnalyzer,
   ExecutionCoordinator,
   ExecutionPolicy,
@@ -17,6 +20,7 @@ import {
   createPlanStateFingerprint,
   createWorkspaceIdentity,
   type DependencyAnalysisReport,
+  type EnvironmentInventoryReport,
   type ExecutionProgress,
   type ExecutionRun,
   type OperationJournalRecord,
@@ -36,7 +40,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   private messageQueue: Promise<void> = Promise.resolve();
   private responseWebview: vscode.Webview | undefined;
   private lastScanState:
-    | { report: ScanReport; dependencies: DependencyAnalysisReport; plan: SetupPlan }
+    | { report: ScanReport; dependencies: DependencyAnalysisReport; plan: SetupPlan; environmentInventory: EnvironmentInventoryReport }
     | undefined;
 
   constructor(
@@ -123,8 +127,15 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
           const report = combineScanReports(reports);
           const dependencies = await this.dependencyAnalyzer.analyze(report);
           const plan = this.setupPlanner.generatePlan(report, dependencies);
-          this.lastScanState = { report, dependencies, plan };
-          await this.postReport(report, dependencies, plan);
+          const pathInventory = await discoverPathExecutables();
+          const discoveredInventory = buildEnvironmentInventory(report, dependencies, pathInventory);
+          const environmentInventory = await probeEnvironmentInventory(
+            discoveredInventory,
+            undefined,
+            this.toolchainProbe
+          );
+          this.lastScanState = { report, dependencies, plan, environmentInventory };
+          await this.postReport(report, dependencies, plan, environmentInventory);
         } catch (error) {
           await this.postError(error instanceof Error ? error.message : "Workspace scan failed.");
         }
@@ -169,7 +180,8 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
         await this.postReport(
           this.lastScanState.report,
           this.lastScanState.dependencies,
-          this.lastScanState.plan
+          this.lastScanState.plan,
+          this.lastScanState.environmentInventory
         );
       }
     } else if (message.type === "scan") {
@@ -213,9 +225,10 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   private async postReport(
     report: ScanReport,
     dependencies: DependencyAnalysisReport,
-    plan: SetupPlan
+    plan: SetupPlan,
+    environmentInventory: EnvironmentInventoryReport
   ): Promise<void> {
-    await this.getWebview()?.postMessage({ type: "scan-result", report, dependencies, plan });
+    await this.getWebview()?.postMessage({ type: "scan-result", report, dependencies, plan, environmentInventory });
   }
 
   private async postPlanUpdated(plan: SetupPlan): Promise<void> {

@@ -1,12 +1,24 @@
 # Ecosystem support
 
+## Environment Knowledge Library
+
+The core includes a deterministic, bundled catalogue covering more than 100 entries across languages, runtimes, package managers, compilers, build systems, SDKs, native libraries, frameworks, databases, services and developer tools.
+
+- Matching uses aliases, executable names, project markers, dependency names, detected languages/frameworks and environment-variable names.
+- Unknown and ambiguous evidence is retained in the inventory; it is never guessed into a known tool.
+- Platform guides exist for Windows, Linux and macOS. They contain read-only probe references, references to existing typed Nexwork operations, and manual instructions. They never carry arbitrary shell commands.
+- PATH discovery is bounded and read-only. It records executable names and paths, not file contents. Environment-variable names are recorded, never values.
+- Each catalogue entry is explicitly marked `supported`, `partial` or `catalog-only`. A catalogue match does not imply automatic installation support.
+
 ## Implemented scanner support
 
 - JavaScript and TypeScript source files
 - React, Next.js, Vite, Vue, Angular, and Express dependency detection
 - npm, pnpm, Yarn, and Bun lockfile detection
 - Python source, `pyproject.toml`, `requirements.txt`, and `Pipfile`
-- C and C++ source files, CMake, and Make
+- C/C++ source files, CMake, Make, Conan and vcpkg manifest detection
+- Java, Rust, Go, C#, PHP, Ruby, Dart, Kotlin, Swift, Scala, Elixir, Haskell, Lua, Perl, R, SQL, shell and PowerShell source extensions
+- Maven, Gradle, Cargo, Go modules/workspaces, Composer, Bundler, .NET project/solution files, global.json, Pubspec, Deno, Rust toolchain pins, Node version pins, Docker/Compose, Terraform and Protobuf project markers
 - npm, pnpm, Yarn, and Bun package.json/lockfile correlation
 - Python requirements, pyproject, uv, and Poetry correlation
 - CMake `find_package` dependencies
@@ -38,6 +50,8 @@
 - Compiler detection (`gcc`, `g++`, `clang`, `cl`).
 - Conan and Make availability probes.
 - Compiler installation and global toolchain changes remain unsupported.
+- Additional ecosystem manifests can be catalogued and displayed before their dependency formats and setup workflows are implemented.
+- Read-only version probes do not prove SDK completeness, library headers, running services, or correct linker/search paths. Catalogue caveats identify these limits where relevant.
 
 ## Partially supported
 

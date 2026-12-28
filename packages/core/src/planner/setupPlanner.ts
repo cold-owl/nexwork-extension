@@ -1355,7 +1355,7 @@ function lockfileKindFor(manager: PackageManager): ProjectManifest["kind"] | und
 }
 
 function ecosystemForProject(project: DetectedProject): SetupEcosystem {
-  const languages = new Set(project.languages);
+  const languages = new Set([...project.languages, ...(project.inferredLanguages ?? [])]);
   const hasNodeManifest = project.manifests.some((manifest) => manifest.kind === "package-json");
   const hasPythonManifest = project.manifests.some((manifest) =>
     manifest.kind === "pyproject" ||
@@ -1366,7 +1366,8 @@ function ecosystemForProject(project: DetectedProject): SetupEcosystem {
   const hasNativeManifest = project.manifests.some((manifest) =>
     manifest.kind === "cmake" ||
     manifest.kind === "makefile" ||
-    manifest.kind === "conan"
+    manifest.kind === "conan" ||
+    manifest.kind === "vcpkg"
   );
   const ecosystemSet = new Set<SetupEcosystem>();
   if (languages.has("typescript")) {
@@ -1381,6 +1382,9 @@ function ecosystemForProject(project: DetectedProject): SetupEcosystem {
     ecosystemSet.add("cpp");
   } else if (languages.has("c")) {
     ecosystemSet.add("c");
+  }
+  for (const language of ["java", "rust", "go", "csharp", "php", "ruby", "dart", "kotlin", "swift", "scala", "elixir", "haskell", "lua", "perl", "r", "sql", "shell", "powershell"] as const) {
+    if (languages.has(language)) ecosystemSet.add(language);
   }
   if (hasNodeManifest && !ecosystemSet.has("typescript") && !ecosystemSet.has("javascript")) {
     ecosystemSet.add("javascript");

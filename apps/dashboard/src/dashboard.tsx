@@ -8,6 +8,7 @@ import {
   type DependencyProjectReport,
   type ExecutionProgress,
   type ExecutionRun,
+  type EnvironmentInventoryReport,
   type OperationJournalRecord,
   type ScanReport,
   type SetupPlan,
@@ -32,6 +33,7 @@ const vscode = acquireVsCodeApi();
 function Dashboard(): ReactElement {
   const [report, setReport] = useState<ScanReport | null>(null);
   const [dependencies, setDependencies] = useState<DependencyAnalysisReport | null>(null);
+  const [environmentInventory, setEnvironmentInventory] = useState<EnvironmentInventoryReport | null>(null);
   const [plan, setPlan] = useState<SetupPlan | null>(null);
   const [executionRun, setExecutionRun] = useState<ExecutionRun | null>(null);
   const [executionProgress, setExecutionProgress] = useState<ExecutionProgress | null>(null);
@@ -55,6 +57,7 @@ function Dashboard(): ReactElement {
       if (message.type === "scan-result") {
         setReport(message.report);
         setDependencies(message.dependencies);
+        setEnvironmentInventory(message.environmentInventory ?? null);
         setPlan(message.plan);
         setExecutionRun((current) => (current?.planId === message.plan.id ? current : null));
         setApprovals((current) => {
@@ -337,6 +340,137 @@ function Dashboard(): ReactElement {
               </div>
             )}
           </section>
+
+
+          {environmentInventory && (
+            <section className="panel" aria-label="Environment knowledge library">
+              <div className="section-heading">
+                <div>
+                  <p className="eyebrow">DETERMINISTIC ENVIRONMENT LIBRARY</p>
+                  <h2>Environment inventory</h2>
+                </div>
+                <span className="muted-summary">
+                  {environmentInventory.matches.length} catalogue entries matched
+                </span>
+              </div>
+              <div className="stats" aria-label="Environment inventory summary">
+                <article><span>Observed names</span><strong>{environmentInventory.summary.observedNames}</strong></article>
+                <article><span>Recognised observations</span><strong>{environmentInventory.summary.recognizedObservations}</strong></article>
+                <article><span>Unrecognised</span><strong>{environmentInventory.summary.unrecognizedObservations}</strong></article>
+                <article><span>Ambiguous</span><strong>{environmentInventory.summary.ambiguousObservations}</strong></article>
+              </div>
+              {environmentInventory.probes.length > 0 && (
+                <details>
+                  <summary>Read-only tool checks ({environmentInventory.probes.length})</summary>
+                  <div className="project-cards">
+                    {environmentInventory.probes.map((probe) => (
+                      <article className="project-card" key={`${probe.entryId}-${probe.probeId}`}>
+                        <div className="workspace-overview-heading">
+                          <strong>{probe.entryName}</strong>
+                          <span className={`badge badge-status-${probe.status === "available" ? "ready" : probe.status === "incompatible" ? "warning" : "unknown"}`}>
+                            {probe.status}
+                          </span>
+                        </div>
+                        <p className="muted-summary">
+                          {probe.probeId}{probe.version ? ` · version ${probe.version}` : ""}
+                        </p>
+                        {probe.resolvedExecutable && <code>{probe.resolvedExecutable}</code>}
+                        {probe.error && <p className="muted-summary">{probe.error}</p>}
+                      </article>
+                    ))}
+                  </div>
+                </details>
+              )}
+              {environmentInventory.truncated && (
+                <p className="stale-warning" role="status">
+                  The inventory reached a scan limit. Some PATH or workspace entries may not have been inspected.
+                </p>
+              )}
+              <div className="project-cards">
+                {environmentInventory.matches.map((match) => (
+                  <article className="project-card" key={match.entryId}>
+                    <div className="workspace-overview-heading">
+                      <h3>{match.name}</h3>
+                      <span className="badge">{match.category}</span>
+                    </div>
+                    <p className="muted-summary">
+                      {match.lifecycle} · {match.observations.length} evidence {match.observations.length === 1 ? "item" : "items"}
+                    </p>
+                    {match.guide && (
+                      <details>
+                        <summary>{match.guide.title}</summary>
+                        <p>{match.guide.summary}</p>
+                        <p className="muted-summary">{match.guide.platformNote}</p>
+                        <ol>
+                          {match.guide.steps.map((item) => (
+                            <li key={item.step.id}>
+                              {item.step.kind === "manual"
+                                ? item.step.instruction
+                                : item.step.description}
+                              {item.step.kind === "probe" && (
+                                <span className="muted-summary">
+                                  {item.executableProbeAvailable ? " · registered read-only probe" : " · probe not yet supported"}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ol>
+                      </details>
+                    )}
+                    <div className="chips">
+                      {match.observations.slice(0, 8).map((observation, index) => (
+                        <span key={`${match.entryId}-${observation.source}-${observation.name}-${index}`}
+                          title={observation.location ?? observation.source}>
+                          {observation.name} · {observation.source}
+                        </span>
+                      ))}
+                      {match.observations.length > 8 && (
+                        <span>+{match.observations.length - 8} more</span>
+                      )}
+                    </div>
+                  </article>
+                ))}
+                {environmentInventory.matches.length === 0 && (
+                  <p className="muted">No environment library entries matched the current evidence.</p>
+                )}
+              </div>
+              <details>
+                <summary>All observed names ({environmentInventory.observations.length})</summary>
+                <div className="chips">
+                  {environmentInventory.observations.map((observation, index) => (
+                    <span key={`observed-${observation.source}-${observation.name}-${index}`}
+                      title={observation.location ?? observation.source}>
+                      {observation.name} · {observation.source}
+                    </span>
+                  ))}
+                </div>
+              </details>
+              <details>
+                <summary>Unrecognised names ({environmentInventory.unmatched.length})</summary>
+                <div className="chips">
+                  {environmentInventory.unmatched.map((observation, index) => (
+                    <span key={`unknown-${observation.source}-${observation.name}-${index}`}
+                      title={observation.location ?? observation.source}>
+                      {observation.name} · {observation.source}
+                    </span>
+                  ))}
+                </div>
+              </details>
+              {environmentInventory.ambiguous.length > 0 && (
+                <details>
+                  <summary>Ambiguous catalogue matches ({environmentInventory.ambiguous.length})</summary>
+                  {environmentInventory.ambiguous.slice(0, 200).map((item, index) => (
+                    <p key={`ambiguous-${item.observation.name}-${index}`}>
+                      <strong>{item.observation.name}</strong>: {item.candidateEntryIds.join(", ")}
+                    </p>
+                  ))}
+                </details>
+              )}
+              <p className="muted-summary">
+                Discovery reads executable names and environment-variable names only. It never records environment-variable values or runs unknown executables. Catalogue-only entries provide guidance; OS-wide installation is not yet supported.
+              </p>
+            </section>
+          )}
 
           <section className="panel" aria-label="Detected projects">
             <div className="section-heading">

@@ -1,4 +1,4 @@
-export type Language = "javascript" | "typescript" | "python" | "c" | "cpp";
+export type Language = "javascript" | "typescript" | "python" | "c" | "cpp" | "java" | "rust" | "go" | "csharp" | "php" | "ruby" | "dart" | "kotlin" | "swift" | "scala" | "elixir" | "haskell" | "lua" | "perl" | "r" | "sql" | "shell" | "powershell";
 
 export interface ProjectManifest {
   kind:
@@ -18,7 +18,39 @@ export interface ProjectManifest {
     | "pnpm-workspace"
     | "python-version"
     | "conan"
-    | "conan-lock";
+    | "conan-lock"
+    | "maven"
+    | "gradle"
+    | "cargo"
+    | "go-mod"
+    | "go-work"
+    | "composer"
+    | "composer-lock"
+    | "gemfile"
+    | "gemfile-lock"
+    | "dotnet-project"
+    | "dotnet-solution"
+    | "global-json"
+    | "pubspec"
+    | "pubspec-lock"
+    | "deno"
+    | "deno-lock"
+    | "vcpkg"
+    | "vcpkg-config"
+    | "rust-toolchain"
+    | "ruby-version"
+    | "node-version"
+    | "cmake-user-presets"
+    | "dockerfile"
+    | "compose"
+    | "containerfile"
+    | "local-properties"
+    | "terraform"
+    | "protobuf"
+    | "sbt"
+    | "mix"
+    | "stack"
+    | "swift-package";
   path: string;
   name?: string;
   confidence: "high" | "medium";
