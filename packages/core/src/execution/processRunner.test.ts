@@ -145,7 +145,7 @@ describe("ProcessRunner", () => {
     await writeFile(path.join(scripts, "npm.cjs"), "process.stdout.write('shim-ok')");
     await writeFile(
       path.join(bin, "npm.cmd"),
-      `@echo off\r\n"%~dp0..\\scripts\\npm.cjs" %*\r\n`
+      `@echo off\r\n"%~dp0\\..\\scripts\\npm.cjs" %*\r\n`
     );
 
     const processRunner = new ProcessRunner({
