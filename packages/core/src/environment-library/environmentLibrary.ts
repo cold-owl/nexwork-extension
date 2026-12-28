@@ -135,7 +135,8 @@ export class EnvironmentLibrary {
       for (const entry of candidateEntries) {
         categoryCounts.set(entry.category, (categoryCounts.get(entry.category) ?? 0) + 1);
       }
-      const multiProviderLanguage = observation.source === "language" && ["c", "cpp", "c++"].includes(observed);
+      const multiProviderLanguage = observation.source === "language" &&
+        ["c", "cpp", "c++"].includes(normalizeEnvironmentName(observation.name));
       const ambiguousEntries = candidateEntries.filter((entry) =>
         (categoryCounts.get(entry.category) ?? 0) > 1 &&
         !(multiProviderLanguage && entry.category === "compiler")
