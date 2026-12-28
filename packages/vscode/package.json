@@ -1,0 +1,87 @@
+{
+  "name": "nexwork-devsetup",
+  "displayName": "Nexwork DevSetup",
+  "description": "One click from project to production — project-aware development environment scanning, planning, and approval-gated setup",
+  "version": "0.1.0",
+  "private": true,
+  "publisher": "nexwork",
+  "license": "MIT",
+  "keywords": [
+    "devsetup",
+    "environment",
+    "dependencies",
+    "cmake",
+    "python",
+    "nodejs"
+  ],
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "nexwork.openDashboard",
+        "title": "Nexwork: Open Dashboard"
+      },
+      {
+        "command": "nexwork.scanWorkspace",
+        "title": "Nexwork: Scan Workspace"
+      },
+      {
+        "command": "nexwork.cancelExecution",
+        "title": "Nexwork: Cancel Execution"
+      },
+      {
+        "command": "nexwork.inspectHistory",
+        "title": "Nexwork: Inspect History"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "nexwork",
+          "title": "Nexwork",
+          "icon": "resources/nexwork.svg"
+        }
+      ]
+    },
+    "views": {
+      "nexwork": [
+        {
+          "type": "webview",
+          "id": "nexwork.dashboard",
+          "name": "Dashboard"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "nexwork.dashboard",
+        "contents": "Nexwork performs a read-only workspace scan first.\n[Scan Workspace](command:nexwork.scanWorkspace)\n[Open Full Dashboard](command:nexwork.openDashboard)"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:extension": "pnpm build && pnpm exec tsc -p tsconfig.test.json && node dist-test/test/runTest.js",
+    "package": "pnpm build && pnpm exec vsce package --no-dependencies --allow-missing-repository --out ../../nexwork-devsetup.vsix"
+  },
+  "dependencies": {
+    "@nexwork/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.3",
+    "@types/vscode": "1.95.0",
+    "@vscode/vsce": "3.3.2",
+    "esbuild": "0.25.3",
+    "typescript": "5.8.3"
+  }
+}

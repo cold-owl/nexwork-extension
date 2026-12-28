@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes to Nexwork DevSetup are documented in this file.
+
+## 0.1.0 (Release Candidate)
+
+### Added
+- Editor-independent workspace scanner for JavaScript/TypeScript, Python, C, and C++ projects with symlink skipping, depth/file limits, and deterministic state fingerprinting.
+- Dependency analyzer correlating manifests, lockfiles, local `node_modules`, and local Python `.venv` metadata without executing project code.
+- Deterministic DAG setup planner with conflict/cycle/stale detection and explicit risk disclosures.
+- Structured process runner (`shell: false`), allowlisted environment variables, output limits, timeouts, secret redaction, POSIX process-group termination, and Windows process-tree termination via `taskkill.exe /T /F`.
+- Policy-bound in-memory approval manager (invalidated on restart or stale plan) and execution coordinator with DAG layering.
+- Serialized, atomic, redacted operation journal (`operations.jsonl`) with interrupted-operation recovery.
+- Atomic file writes with pre-creation containment checks, symlink rejection, hash verification, and recovery snapshots.
+- Unified validation engine for JavaScript/TypeScript, Python, CMake configure/build (including non-metadata build artifact checks), compilers, and explicitly approved project scripts.
+- React dashboard webview with accessible landmarks, status badges, per-action approvals, progress indicator, inline high/critical risk disclosures, error dismissal, onboarding guide, and persisted history auto-reload.
+- VS Code adapter with activity bar view, welcome view, commands, restrictive CSP, and isolated multi-root Extension Development Host tests.
+- Cross-platform CI matrix (Windows, Linux, macOS) in `.github/workflows/ci.yml`.
+
+### Known limitations
+- No OS-level sandboxing (`shell: false` does not isolate repository scripts, CMake logic, or Python build backends).
+- Windows termination uses `taskkill.exe /T /F` rather than a Windows Job Object.
+- User-scoped tool installations outside `defaultTrustedExecutableRoots()` are rejected by default.
+- Rollback is verified only for snapshot-backed project-local file changes, not `node_modules`, Python virtual environments, or external/network side effects.
+- Public Marketplace publishing metadata (verified publisher ID, repository URL, PNG extension icon, and Marketplace credentials) must be supplied by the owner.

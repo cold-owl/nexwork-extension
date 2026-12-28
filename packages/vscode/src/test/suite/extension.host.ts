@@ -1,0 +1,132 @@
+import assert from "node:assert";
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
+import * as vscode from "vscode";
+import type { NexworkDashboardProvider } from "../../providers/dashboardProvider.js";
+
+export async function run(): Promise<void> {
+  const results: string[] = [];
+  const log = (message: string): void => {
+    results.push(message);
+    process.stdout.write(`[nexwork-host-test] ${message}\n`);
+  };
+
+  try {
+    // 1. Extension discovery & activation
+    const extension = vscode.extensions.getExtension("nexwork.nexwork-devsetup");
+    assert.ok(extension, "Nexwork extension was not discovered.");
+    const provider = await extension.activate() as NexworkDashboardProvider;
+    assert.equal(extension.isActive, true, "Extension did not activate.");
+    assert.ok(provider, "Extension activation did not return the dashboard provider.");
+    log("activation: passed");
+
+    // 2. Activity bar container & view contribution check
+    const pkg = extension.packageJSON as {
+      contributes?: {
+        viewsContainers?: { activitybar?: Array<{ id: string }> };
+        views?: Record<string, Array<{ id: string }>>;
+      };
+    };
+    assert.ok(
+      pkg.contributes?.viewsContainers?.activitybar?.some((item) => item.id === "nexwork"),
+      "Nexwork activity bar container is missing."
+    );
+    assert.ok(
+      pkg.contributes?.views?.nexwork?.some((item) => item.id === "nexwork.dashboard"),
+      "Nexwork dashboard view contribution is missing."
+    );
+    log("activity-bar-contributions: passed");
+
+    // 3. Dashboard opening, closing, and reopening
+    await vscode.commands.executeCommand("nexwork.openDashboard");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const dashboardTab = (): vscode.Tab | undefined =>
+      vscode.window.tabGroups.all
+        .flatMap((group) => group.tabs)
+        .find((tab) => tab.label === "Nexwork DevSetup");
+    assert.ok(dashboardTab(), "The dashboard tab did not open.");
+    await vscode.window.tabGroups.close(dashboardTab()!);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await vscode.commands.executeCommand("nexwork.openDashboard");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    assert.ok(dashboardTab(), "The dashboard tab did not reopen.");
+    log("open-and-reopen-dashboard: passed");
+
+    // 4. Multi-root workspace scanning, dependency analysis, and plan generation
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    assert.ok(folders.length >= 2, `Expected multi-root workspace, got ${folders.length} folder(s).`);
+    await vscode.commands.executeCommand("nexwork.scanWorkspace");
+    const planIds = provider.getPlanIds();
+    assert.ok(planIds.length > 0, "Workspace scan did not generate a plan.");
+    const planId = planIds[0]!;
+    const plan = provider.getPlan(planId);
+    assert.ok(plan, "Generated plan was not retrievable.");
+    assert.ok(plan.workspaceRoots.length >= 2, "Combined plan did not include all multi-root folders.");
+    assert.ok(plan.actions.length > 0, "Generated plan contained no actions.");
+    assert.equal(plan.stale, false, "Newly generated plan should not be stale.");
+    log(`multi-root-scan-and-plan: passed (${plan.workspaceRoots.length} roots, ${plan.actions.length} actions)`);
+
+    // 5. Preflight execution
+    const workspaceRoot = folders[0]?.uri.fsPath;
+    await provider.runPreflightCommand(planId);
+    const planAfterPreflight = provider.getPlan(planId);
+    const historyAfterPreflight = await provider.getHistoryRecords();
+    log(`preflight-state: stale=${String(planAfterPreflight?.stale)} history=${historyAfterPreflight.length}`);
+    assert.ok(
+      historyAfterPreflight.length > 0,
+      `Preflight execution did not persist journal history (stale=${String(planAfterPreflight?.stale)}).`
+    );
+    log(`preflight: passed (${historyAfterPreflight.length} journal records)`);
+
+    // 6. Approval creation & binding
+    const approvable = plan.actions.find(
+      (action) => action.approval === "required" || action.approval === "explicit"
+    );
+    if (approvable) {
+      await provider.approveActionCommand(planId, approvable.id);
+      const approvals = provider.getApprovals(planId);
+      assert.ok(
+        approvals.some((record) => record.actionId === approvable.id),
+        "Approval record was not bound for the action."
+      );
+      log(`approval: passed (${approvable.id})`);
+    } else {
+      log("approval: skipped (no approvable action in fixture)");
+    }
+
+    // 7. Cancellation and history commands
+    await vscode.commands.executeCommand("nexwork.cancelExecution");
+    await vscode.commands.executeCommand("nexwork.inspectHistory");
+    log("cancel-and-history-commands: passed");
+
+    // 8. Error handling & stale plan invalidation (and approval revocation)
+    if (workspaceRoot) {
+      const markerPath = path.join(workspaceRoot, "extra.js");
+      await fs.writeFile(markerPath, "console.log('stale');\n", "utf8");
+      try {
+        await provider.runPreflightCommand(planId);
+        const updatedPlan = provider.getPlan(planId);
+        assert.equal(updatedPlan?.stale, true, "Plan was not marked stale after workspace change.");
+        assert.equal(
+          provider.getApprovals(planId).length,
+          0,
+          "Stale plan approvals were not revoked."
+        );
+        log("stale-plan-detection-and-revocation: passed");
+      } finally {
+        await fs.rm(markerPath, { force: true });
+      }
+    }
+
+    // 9. Missing/invalid plan handling does not throw unhandled errors
+    await provider.runPreflightCommand("plan-does-not-exist");
+    await provider.startExecutionCommand("plan-does-not-exist");
+    await provider.approveActionCommand("plan-does-not-exist", "action-missing");
+    log("error-handling: passed");
+
+    log("ALL Nexwork Extension Host checks passed.");
+  } catch (error) {
+    process.stdout.write(`[nexwork-host-test] FAILED: ${error instanceof Error ? error.stack ?? error.message : String(error)}\n`);
+    throw error;
+  }
+}

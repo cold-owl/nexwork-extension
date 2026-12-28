@@ -1,0 +1,199 @@
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { WorkspaceScanner } from "./workspaceScanner.js";
+import { combineScanReports } from "./combineReports.js";
+
+const temporaryDirectories: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, {
+    recursive: true,
+    force: true
+  })));
+});
+
+async function fixture(): Promise<string> {
+  const directory = await mkdtemp(path.join(tmpdir(), "nexwork-"));
+  temporaryDirectories.push(directory);
+  return directory;
+}
+
+describe("WorkspaceScanner", () => {
+  it("returns an empty report for an empty workspace", async () => {
+    const root = await fixture();
+    const report = await new WorkspaceScanner().scan(root);
+
+    expect(report.projects).toEqual([]);
+    expect(report.languages).toEqual([]);
+    expect(report.filesScanned).toBe(0);
+  });
+
+  it("detects mixed ecosystems and frameworks without executing project code", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, "src"));
+    await mkdir(path.join(root, "native"));
+    await writeFile(path.join(root, "package.json"), JSON.stringify({
+      name: "mixed",
+      dependencies: { react: "^19.0.0", express: "^5.0.0" }
+    }));
+    await writeFile(path.join(root, "src", "index.ts"), "export const value = 1;");
+    await writeFile(path.join(root, "pyproject.toml"), "[project]\nname='api'");
+    await writeFile(path.join(root, "main.py"), "print('hello')");
+    await writeFile(path.join(root, "native", "main.cpp"), "int main() {}");
+    await writeFile(path.join(root, "native", "CMakeLists.txt"), "cmake_minimum_required(VERSION 3.20)");
+
+    const report = await new WorkspaceScanner().scan(root);
+
+    expect(report.languages).toEqual(["cpp", "python", "typescript"]);
+    expect(report.projects).toHaveLength(2);
+    expect(report.projects.find((project) => project.root === root)?.frameworks).toEqual(["Express", "React"]);
+  });
+
+  it("attaches nested source folders to the nearest manifest project", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, "packages", "api", "src"), { recursive: true });
+    await writeFile(path.join(root, "packages", "api", "package.json"), JSON.stringify({ name: "api" }));
+    await writeFile(path.join(root, "packages", "api", "pnpm-lock.yaml"), "");
+    await writeFile(path.join(root, "packages", "api", "src", "index.ts"), "export {}");
+
+    const report = await new WorkspaceScanner().scan(root);
+
+    expect(report.projects).toHaveLength(1);
+    expect(report.projects[0]?.root).toBe(path.join(root, "packages", "api"));
+    expect(report.projects[0]?.packageManagers).toEqual(["pnpm"]);
+  });
+
+  it("excludes dependency directories and reports malformed manifests", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, "node_modules"));
+    await writeFile(path.join(root, "node_modules", "index.js"), "throw new Error()");
+    await writeFile(path.join(root, "package.json"), "{ invalid");
+
+    const report = await new WorkspaceScanner().scan(root);
+
+    expect(report.filesScanned).toBe(1);
+    expect(report.warnings).toHaveLength(1);
+    expect(report.warnings[0]?.path).toBe(path.join(root, "package.json"));
+  });
+
+  it("stops at configured limits instead of scanning indefinitely", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, "nested"));
+    await writeFile(path.join(root, "nested", "main.py"), "print(1)");
+
+    const report = await new WorkspaceScanner({ maxDepth: 0 }).scan(root);
+
+    expect(report.truncated).toBe(true);
+    expect(report.filesScanned).toBe(0);
+  });
+
+  it("preserves nested projects inside generated directories", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, "build", "nested", "src"), { recursive: true });
+    await writeFile(path.join(root, "build", "nested", "package.json"), JSON.stringify({ name: "nested" }));
+    await writeFile(path.join(root, "build", "nested", "src", "index.ts"), "export {}");
+
+    const report = await new WorkspaceScanner().scan(root);
+
+    expect(report.projects).toHaveLength(1);
+    expect(report.projects[0]?.root).toBe(path.join(root, "build", "nested"));
+  });
+
+  it("counts exactly the configured maximum number of files", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "first.py"), "print(1)");
+    await writeFile(path.join(root, "second.py"), "print(2)");
+
+    const report = await new WorkspaceScanner({ maxFiles: 1 }).scan(root);
+
+    expect(report.filesScanned).toBe(1);
+    expect(report.truncated).toBe(true);
+  });
+
+  it("changes the workspace fingerprint when manifest content changes", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "package.json"), JSON.stringify({
+      dependencies: { react: "^19" }
+    }));
+    const first = await new WorkspaceScanner().scan(root);
+
+    await writeFile(path.join(root, "package.json"), JSON.stringify({
+      dependencies: { react: "^20" }
+    }));
+    const second = await new WorkspaceScanner().scan(root);
+
+    expect(second.workspaceStateFingerprint).not.toBe(first.workspaceStateFingerprint);
+  });
+
+  it("combines reports from multiple workspace folders", async () => {
+    const first = await fixture();
+    const second = await fixture();
+    await writeFile(path.join(first, "main.py"), "print(1)");
+    await writeFile(path.join(second, "main.ts"), "export {}");
+
+    const reports = await Promise.all([
+      new WorkspaceScanner().scan(first),
+      new WorkspaceScanner().scan(second)
+    ]);
+    const combined = combineScanReports(reports);
+
+    expect(combined.workspaceRoots).toEqual([first, second]);
+    expect(combined.languages).toEqual(["python", "typescript"]);
+    expect(combined.filesScanned).toBe(2);
+  });
+
+  it("excludes .vscode-test even when it contains nested package.json manifests and excludes dist-test", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, "packages", "vscode", ".vscode-test", "vscode-win32", "resources", "app"), {
+      recursive: true
+    });
+    await writeFile(
+      path.join(root, "packages", "vscode", ".vscode-test", "vscode-win32", "resources", "app", "package.json"),
+      JSON.stringify({ name: "code-oss" })
+    );
+    await mkdir(path.join(root, "packages", "vscode", ".vscode-test", "ext"), { recursive: true });
+    await writeFile(
+      path.join(root, "packages", "vscode", ".vscode-test", "ext", "package.json"),
+      JSON.stringify({ name: "bundled-ext" })
+    );
+    await mkdir(path.join(root, "packages", "vscode", "dist-test"), { recursive: true });
+    await writeFile(
+      path.join(root, "packages", "vscode", "dist-test", "test.js"),
+      "module.exports = {};"
+    );
+    await writeFile(
+      path.join(root, "packages", "vscode", "package.json"),
+      JSON.stringify({ name: "my-extension" })
+    );
+
+    const report = await new WorkspaceScanner().scan(root);
+
+    expect(report.projects).toHaveLength(1);
+    expect(report.projects[0]?.root).toBe(path.join(root, "packages", "vscode"));
+    expect(report.languages).toEqual([]);
+  });
+
+  it("exposes TypeScript configs, CI workflows, and documentation dirs as metadata without creating projects", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
+    await mkdir(path.join(root, "docs"), { recursive: true });
+    await writeFile(path.join(root, "tsconfig.json"), JSON.stringify({ files: [] }));
+    await writeFile(path.join(root, "tsconfig.base.json"), JSON.stringify({ compilerOptions: {} }));
+    await writeFile(path.join(root, ".github", "workflows", "ci.yml"), "name: CI\n");
+    await writeFile(path.join(root, "docs", "ARCHITECTURE.md"), "# Architecture\n");
+
+    const report = await new WorkspaceScanner().scan(root);
+
+    expect(report.projects).toEqual([]);
+    expect(report.metadata).toEqual({
+      typescriptConfigs: [
+        path.join(root, "tsconfig.base.json"),
+        path.join(root, "tsconfig.json")
+      ],
+      ciWorkflows: [path.join(root, ".github", "workflows", "ci.yml")],
+      documentationDirs: [path.join(root, "docs")]
+    });
+  });
+});

@@ -1,0 +1,836 @@
+import { StrictMode, useEffect, useState } from "react";
+import type { ReactElement } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  isIncomingMessage,
+  type ApprovalRecord,
+  type DependencyAnalysisReport,
+  type DependencyProjectReport,
+  type ExecutionProgress,
+  type ExecutionRun,
+  type OperationJournalRecord,
+  type ScanReport,
+  type SetupPlan,
+  type SetupPlanAction
+} from "./protocol.js";
+
+declare const acquireVsCodeApi: () => {
+  postMessage(message:
+    | { type: "ready" }
+    | { type: "scan" }
+    | { type: "exclude-action"; planId: string; actionId: string }
+    | { type: "include-action"; planId: string; actionId: string }
+    | { type: "run-preflight"; planId: string }
+    | { type: "approve-action"; planId: string; actionId: string }
+    | { type: "start-execution"; planId: string }
+    | { type: "cancel-execution" }
+    | { type: "history" }): void;
+};
+
+const vscode = acquireVsCodeApi();
+
+function Dashboard(): ReactElement {
+  const [report, setReport] = useState<ScanReport | null>(null);
+  const [dependencies, setDependencies] = useState<DependencyAnalysisReport | null>(null);
+  const [plan, setPlan] = useState<SetupPlan | null>(null);
+  const [executionRun, setExecutionRun] = useState<ExecutionRun | null>(null);
+  const [executionProgress, setExecutionProgress] = useState<ExecutionProgress | null>(null);
+  const [history, setHistory] = useState<OperationJournalRecord[]>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [approvals, setApprovals] = useState<Record<string, ApprovalRecord>>({});
+  const [expandedActions, setExpandedActions] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [executing, setExecuting] = useState(false);
+
+  useEffect(() => {
+    const listener = (event: MessageEvent<unknown>): void => {
+      if (!isIncomingMessage(event.data)) {
+        setError("Rejected invalid dashboard message.");
+        setScanning(false);
+        setExecuting(false);
+        return;
+      }
+      const message = event.data;
+      if (message.type === "scan-result") {
+        setReport(message.report);
+        setDependencies(message.dependencies);
+        setPlan(message.plan);
+        setApprovals((current) => {
+          const next: Record<string, ApprovalRecord> = {};
+          for (const [id, record] of Object.entries(current)) {
+            if (record.planFingerprint === message.plan.stateFingerprint) {
+              next[id] = record;
+            }
+          }
+          return next;
+        });
+        setError(null);
+        setScanning(false);
+      } else if (message.type === "scan-error") {
+        setError(message.message);
+        setScanning(false);
+        setExecuting(false);
+      } else if (message.type === "plan-updated") {
+        setPlan(message.plan);
+        if (message.plan.stale) {
+          setApprovals({});
+        }
+      } else if (message.type === "execution-result") {
+        setExecutionRun(message.run);
+        setExecutionProgress(null);
+        setExecuting(false);
+      } else if (message.type === "execution-progress") {
+        setExecutionProgress(message.progress);
+        setExecuting(true);
+      } else if (message.type === "history-result") {
+        setHistory(message.records);
+        setHistoryLoaded(true);
+      } else if (message.type === "approval-result") {
+        setApprovals((current) => ({
+          ...current,
+          [message.approval.actionId]: message.approval
+        }));
+      } else if (message.type === "execution-cancelled") {
+        setExecutionProgress(null);
+        setExecuting(false);
+      }
+    };
+    window.addEventListener("message", listener);
+    vscode.postMessage({ type: "ready" });
+    return () => window.removeEventListener("message", listener);
+  }, []);
+
+  const scan = (): void => {
+    setScanning(true);
+    setError(null);
+    vscode.postMessage({ type: "scan" });
+  };
+
+  const toggleDetails = (actionId: string): void => {
+    setExpandedActions((current) => {
+      const next = new Set(current);
+      if (next.has(actionId)) {
+        next.delete(actionId);
+      } else {
+        next.add(actionId);
+      }
+      return next;
+    });
+  };
+
+  const excludeAction = (actionId: string): void => {
+    if (plan) {
+      vscode.postMessage({ type: "exclude-action", planId: plan.id, actionId });
+    }
+  };
+
+  const includeAction = (actionId: string): void => {
+    if (plan) {
+      vscode.postMessage({ type: "include-action", planId: plan.id, actionId });
+    }
+  };
+
+  const runPreflight = (): void => {
+    if (plan && !plan.stale) {
+      setExecuting(true);
+      setError(null);
+      vscode.postMessage({ type: "run-preflight", planId: plan.id });
+    }
+  };
+
+  const approveAction = (actionId: string): void => {
+    if (plan && !plan.stale) {
+      vscode.postMessage({ type: "approve-action", planId: plan.id, actionId });
+    }
+  };
+
+  const startExecution = (): void => {
+    if (plan && !plan.stale) {
+      setExecuting(true);
+      setError(null);
+      vscode.postMessage({ type: "start-execution", planId: plan.id });
+    }
+  };
+
+  const cancelExecution = (): void => {
+    vscode.postMessage({ type: "cancel-execution" });
+  };
+
+  const inspectHistory = (): void => {
+    vscode.postMessage({ type: "history" });
+  };
+
+  const activeApprovalList = Object.values(approvals);
+  const workspaceName = report ? baseName(report.workspaceRoot) : "";
+  const allFrameworks = report
+    ? [...new Set([
+        ...report.projects.flatMap((project) => project.frameworks),
+        ...(dependencies?.projects.flatMap((project) => project.frameworks) ?? [])
+      ])].sort()
+    : [];
+  const primaryPackageManager = report
+    ? resolveWorkspacePackageManager(report, dependencies)
+    : "unknown";
+  const importantWarningCount =
+    (report?.warnings.length ?? 0) +
+    (dependencies?.warnings.length ?? 0) +
+    (plan?.warnings.length ?? 0);
+  const dependencyProblemCount = dependencies
+    ? dependencies.summary.missing +
+      dependencies.summary.mismatches +
+      dependencies.summary.conflicts +
+      dependencies.summary.invalidRanges
+    : 0;
+  const overallStatus = computeOverallStatus(plan, importantWarningCount, dependencyProblemCount);
+  const metadata = report?.metadata;
+
+  return (
+    <main aria-label="Nexwork DevSetup dashboard">
+      <header>
+        <div>
+          <p className="eyebrow">NEXWORK DEVSETUP</p>
+          <h1>Development environment control center</h1>
+          <p className="tagline">One click from project to production.</p>
+        </div>
+        <button type="button" onClick={scan} disabled={scanning}>
+          {scanning ? "Scanning…" : "Scan workspace"}
+        </button>
+      </header>
+
+      {error && (
+        <section className="panel error error-banner" role="alert">
+          <span>{error}</span>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => setError(null)}
+            aria-label="Dismiss error"
+          >
+            Dismiss
+          </button>
+        </section>
+      )}
+      {!report && !error && (
+        <section className="empty" aria-label="Empty workspace state">
+          <h2>Workspace not scanned</h2>
+          <p>Run a read-only scan to detect languages, manifests, frameworks, and project roots without executing project code or modifying files.</p>
+          <ol className="onboarding-steps">
+            <li><strong>Detect:</strong> Scan manifests, lockfiles, and local environments (read-only).</li>
+            <li><strong>Plan:</strong> Review proposed actions, risks, and recovery limitations.</li>
+            <li><strong>Approve &amp; run:</strong> Explicitly approve file changes, installs, or host commands.</li>
+            <li><strong>Verify:</strong> Check actual command completion, verification status, and history.</li>
+          </ol>
+          <button type="button" onClick={scan} disabled={scanning}>
+            {scanning ? "Scanning…" : "Scan workspace"}
+          </button>
+        </section>
+      )}
+      {!report && historyLoaded && history.length > 0 && (
+        <section className="panel history-list" aria-label="Persisted operation history">
+          <h2>Operation history (from previous sessions)</h2>
+          {history.map((record) => (
+            <article key={record.operationId}>
+              <div className="operation-heading">
+                <strong>{record.actionId}</strong>
+                <span className={`badge badge-${record.status}`}>{formatJournalStatus(record)}</span>
+                <small>{new Date(record.startedAt).toLocaleString()}</small>
+              </div>
+              {record.error && <p className="stale-warning">{record.error}</p>}
+            </article>
+          ))}
+        </section>
+      )}
+      {report && (
+        <>
+          <section className="panel workspace-overview" aria-label="Workspace overview">
+            <div className="workspace-overview-heading">
+              <div>
+                <p className="eyebrow">WORKSPACE</p>
+                <h2>{workspaceName}</h2>
+              </div>
+              <span className={`badge badge-status-${overallStatus.tone}`}>{overallStatus.label}</span>
+            </div>
+            <div className="stats" aria-label="Scan summary">
+              <article>
+                <span>Projects</span>
+                <strong>{report.projects.length}</strong>
+              </article>
+              <article>
+                <span>Package manager</span>
+                <strong className="stat-text">{primaryPackageManager}</strong>
+              </article>
+              <article>
+                <span>Languages</span>
+                <div className="chips compact-chips">
+                  {report.languages.length > 0
+                    ? report.languages.map((language) => <span key={language}>{language}</span>)
+                    : <span className="muted">None</span>}
+                </div>
+              </article>
+              <article>
+                <span>Frameworks</span>
+                <div className="chips compact-chips">
+                  {allFrameworks.length > 0
+                    ? allFrameworks.map((framework) => <span key={framework}>{framework}</span>)
+                    : <span className="muted">None detected</span>}
+                </div>
+              </article>
+            </div>
+
+            {(importantWarningCount > 0 || dependencyProblemCount > 0) && (
+              <div className="analysis-warnings" role="region" aria-label="Important warnings and problems">
+                <h3>Important warnings and problems</h3>
+                {dependencyProblemCount > 0 && dependencies && (
+                  <p>
+                    Dependencies: {dependencies.summary.missing} missing, {dependencies.summary.mismatches} mismatched,{" "}
+                    {dependencies.summary.conflicts} conflicting, {dependencies.summary.invalidRanges} invalid ranges.
+                  </p>
+                )}
+                {report.warnings.map((warning) => (
+                  <p key={`scan-${warning.path}-${warning.message}`}>
+                    <strong>Scan:</strong> {baseName(warning.path)} — {warning.message}
+                  </p>
+                ))}
+                {dependencies?.warnings.map((warning) => (
+                  <p key={`dep-${warning.path}-${warning.message}`}>
+                    <strong>Dependency:</strong> {baseName(warning.path)} — {warning.message}
+                  </p>
+                ))}
+                {plan?.warnings.map((warning) => (
+                  <p key={`plan-${warning.kind}-${warning.message}`}>
+                    <strong>Plan:</strong> {warning.message}
+                  </p>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="panel" aria-label="Detected projects">
+            <div className="section-heading">
+              <h2>Projects ({report.projects.length})</h2>
+              {dependencies && (
+                <span className="muted-summary">
+                  {dependencies.summary.total} dependencies · {dependencyProblemCount} problems
+                </span>
+              )}
+            </div>
+            {report.projects.length === 0 ? (
+              <p>No project manifests or source files were found.</p>
+            ) : (
+              <div className="project-cards">
+                {report.projects.map((project) => {
+                  const depProject = dependencies?.projects.find((item) => item.root === project.root);
+                  return (
+                    <ProjectCard
+                      key={project.root}
+                      workspaceRoot={report.workspaceRoot}
+                      project={project}
+                      dependencyProject={depProject}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {plan && (
+            <section className="panel setup-center">
+              <div className="setup-heading">
+                <div>
+                  <p className="eyebrow">SETUP CENTER</p>
+                  <h2>Proposed setup plan</h2>
+                </div>
+                <button type="button" onClick={scan} disabled={scanning}>
+                  {scanning ? "Regenerating…" : "Regenerate plan"}
+                </button>
+              </div>
+              <div className="plan-summary" aria-label="Setup plan summary">
+                <article><span>Confirmed problems</span><strong>{plan.summary.confirmedProblems}</strong></article>
+                <article>
+                  <span>Recommended validations</span>
+                  <strong>{plan.actions.filter((a) => !a.excluded && isRecommendedValidation(a)).length}</strong>
+                </article>
+                <article><span>Informational checks</span><strong>{plan.summary.unknownStates}</strong></article>
+                <article><span>Required approvals</span><strong>{plan.summary.requiredApprovals}</strong></article>
+              </div>
+              {plan.stale && (
+                <p className="stale-warning" role="alert">
+                  This plan is stale. Regenerate it before relying on its recommendations.
+                </p>
+              )}
+              <div className="execution-controls" role="group" aria-label="Execution controls">
+                <button
+                  type="button"
+                  onClick={runPreflight}
+                  disabled={executing || scanning || plan.stale}
+                >
+                  Run read-only preflight
+                </button>
+                <button
+                  type="button"
+                  onClick={startExecution}
+                  disabled={executing || scanning || plan.stale}
+                >
+                  Start approved execution
+                </button>
+                <button
+                  type="button"
+                  onClick={cancelExecution}
+                  disabled={!executing}
+                >
+                  Cancel execution
+                </button>
+                <button type="button" onClick={inspectHistory}>
+                  Refresh history
+                </button>
+              </div>
+              {activeApprovalList.length > 0 && (
+                <div className="approval-state" role="status" aria-live="polite">
+                  {activeApprovalList.map((record) => (
+                    <p key={record.approvalId}>
+                      Approval bound to action <code>{record.actionId}</code> (scope: {record.scope}), expires{" "}
+                      {new Date(record.expiresAt).toLocaleString()}.
+                    </p>
+                  ))}
+                </div>
+              )}
+              {executionProgress && (
+                <div
+                  className="execution-progress"
+                  aria-label="Execution progress"
+                  aria-live="polite"
+                  role="status"
+                >
+                  <span>{executionProgress.status}</span>
+                  <progress
+                    value={executionProgress.completed}
+                    max={Math.max(executionProgress.total, 1)}
+                    aria-label="Completed actions"
+                  />
+                  <strong>{executionProgress.completed} / {executionProgress.total}</strong>
+                  {executionProgress.currentActionId && (
+                    <small>Current action: {executionProgress.currentActionId}</small>
+                  )}
+                </div>
+              )}
+              {executionRun && (
+                <div className="execution-status">
+                  <h3>Execution status</h3>
+                  <p>
+                    <strong>{executionRun.status}</strong>
+                    {executionRun.cancelled && " — cancellation requested"}
+                  </p>
+                  {executionRun.error && <p className="stale-warning">{executionRun.error}</p>}
+                  <div className="operation-list">
+                    {executionRun.operations.map((operation) => {
+                      const actionTitle = plan.actions.find((a) => a.id === operation.actionId)?.title ?? operation.actionId;
+                      const blockedByPolicy = operation.probeStatus === "blocked-by-policy";
+                      return (
+                        <article key={operation.operationId}>
+                          <div className="operation-heading">
+                            <strong>{actionTitle}</strong>
+                            <span className={`badge badge-${blockedByPolicy ? "blocked" : operation.status}`}>
+                              {blockedByPolicy ? "Blocked by policy" : operation.status}
+                            </span>
+                            {operation.probeStatus && !blockedByPolicy && <span>{operation.probeStatus}</span>}
+                          </div>
+                          {operation.verificationDetails && <p>{operation.verificationDetails}</p>}
+                          {operation.error && <p className="stale-warning">{operation.error}</p>}
+                          {operation.stdout && <pre>{operation.stdout}</pre>}
+                          {operation.stderr && <pre>{operation.stderr}</pre>}
+                        </article>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {historyLoaded && (
+                <div className="history-list" role="region" aria-label="Operation history">
+                  <h3>Operation history</h3>
+                  {history.length === 0 ? (
+                    <p>No operations have been recorded yet.</p>
+                  ) : (
+                    history.map((record) => (
+                      <article key={record.operationId}>
+                        <div className="operation-heading">
+                          <strong>{record.actionId}</strong>
+                          <span className={`badge badge-${record.status}`}>{formatJournalStatus(record)}</span>
+                          <small>{new Date(record.startedAt).toLocaleString()}</small>
+                        </div>
+                        {record.exitCode !== undefined && <p>Exit code: {record.exitCode}</p>}
+                        {record.error && <p className="stale-warning">{record.error}</p>}
+                        {record.stdout && <pre>{record.stdout}</pre>}
+                        {record.stderr && <pre>{record.stderr}</pre>}
+                      </article>
+                    ))
+                  )}
+                </div>
+              )}
+              <div className="action-list">
+                {plan.actions.map((action) => (
+                  <SetupAction
+                    key={action.id}
+                    workspaceRoot={report.workspaceRoot}
+                    action={action}
+                    expanded={expandedActions.has(action.id)}
+                    approved={Boolean(approvals[action.id])}
+                    stale={plan.stale}
+                    disabled={executing || scanning}
+                    onToggle={() => toggleDetails(action.id)}
+                    onExclude={() => excludeAction(action.id)}
+                    onInclude={() => includeAction(action.id)}
+                    onApprove={() => approveAction(action.id)}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          <details className="panel technical-details">
+            <summary>Technical Details</summary>
+            <div className="technical-details-body">
+              <dl>
+                <dt>Workspace root</dt><dd><code>{report.workspaceRoot}</code></dd>
+                <dt>Files / directories scanned</dt><dd>{report.filesScanned} files · {report.directoriesScanned} directories</dd>
+                <dt>Truncated</dt><dd>{report.truncated ? "Yes" : "No"}</dd>
+                <dt>Workspace fingerprint</dt><dd><code>{report.workspaceStateFingerprint}</code></dd>
+              </dl>
+              {metadata && (
+                <>
+                  {metadata.typescriptConfigs.length > 0 && (
+                    <div>
+                      <h3>TypeScript configurations</h3>
+                      <ul>
+                        {metadata.typescriptConfigs.map((item) => (
+                          <li key={item}><code>{relativeLabel(report.workspaceRoot, item)}</code></li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {metadata.ciWorkflows.length > 0 && (
+                    <div>
+                      <h3>CI workflows</h3>
+                      <ul>
+                        {metadata.ciWorkflows.map((item) => (
+                          <li key={item}><code>{relativeLabel(report.workspaceRoot, item)}</code></li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {metadata.documentationDirs.length > 0 && (
+                    <div>
+                      <h3>Documentation directories</h3>
+                      <ul>
+                        {metadata.documentationDirs.map((item) => (
+                          <li key={item}><code>{relativeLabel(report.workspaceRoot, item)}</code></li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              )}
+              <div>
+                <h3>Detected manifests</h3>
+                {report.projects.map((project) => (
+                  <div key={project.root} className="technical-project">
+                    <strong>{relativeLabel(report.workspaceRoot, project.root)}</strong>
+                    <ul>
+                      {project.manifests.map((manifest) => (
+                        <li key={manifest.path}>
+                          <code>{manifest.kind}</code>: <code>{relativeLabel(report.workspaceRoot, manifest.path)}</code>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+              {plan && (
+                <div>
+                  <h3>Execution order</h3>
+                  <ol>
+                    {plan.executionOrder.map((actionId) => {
+                      const action = plan.actions.find((item) => item.id === actionId);
+                      return <li key={actionId}>{action?.title ?? actionId}</li>;
+                    })}
+                  </ol>
+                </div>
+              )}
+            </div>
+          </details>
+          <p className="timestamp">Scanned {new Date(report.scannedAt).toLocaleString()}</p>
+        </>
+      )}
+    </main>
+  );
+}
+
+function ProjectCard(props: {
+  workspaceRoot: string;
+  project: ScanReport["projects"][number];
+  dependencyProject: DependencyProjectReport | undefined;
+}): ReactElement {
+  const { workspaceRoot, project, dependencyProject } = props;
+  const label = relativeLabel(workspaceRoot, project.root);
+  const pkgName = project.manifests.find((manifest) => manifest.kind === "package-json")?.name;
+  const issueCount = dependencyProject
+    ? dependencyProject.dependencies.filter((dep) =>
+        dep.status === "missing" || dep.status === "mismatch" || dep.conflict || dep.invalidRange
+      ).length
+    : 0;
+  return (
+    <details className="project-card">
+      <summary>
+        <div className="project-card-title">
+          <strong>{label}</strong>
+          {pkgName && <span className="muted-summary">{pkgName}</span>}
+        </div>
+        <div className="project-card-meta">
+          {project.languages.map((language) => <span className="mini-chip" key={language}>{language}</span>)}
+          {project.frameworks.map((framework) => <span className="mini-chip" key={framework}>{framework}</span>)}
+          {dependencyProject && <span className="mini-chip">{dependencyProject.packageManager}</span>}
+          {dependencyProject && (
+            <span className={`mini-chip ${issueCount > 0 ? "chip-issue" : "chip-ok"}`}>
+              {issueCount > 0 ? `${issueCount} issues` : `${dependencyProject.dependencies.length} deps ok`}
+            </span>
+          )}
+        </div>
+      </summary>
+      <div className="project-card-body">
+        <p>Path: <code>{project.root}</code></p>
+        {dependencyProject?.runtimeRequirement && (
+          <p>Runtime requirement: <code>{dependencyProject.runtimeRequirement}</code></p>
+        )}
+        {dependencyProject && dependencyProject.scripts.length > 0 && (
+          <p>Scripts: {dependencyProject.scripts.join(", ")}</p>
+        )}
+        {dependencyProject && dependencyProject.dependencies.length > 0 && (
+          <div className="table-scroll">
+            <div className="dependency-table" role="table" aria-label={`Dependencies for ${label}`}>
+              <div className="dependency-row dependency-header" role="row">
+                <span role="columnheader">Dependency</span>
+                <span role="columnheader">Type</span>
+                <span role="columnheader">Requested</span>
+                <span role="columnheader">Installed / lock</span>
+                <span role="columnheader">Status</span>
+              </div>
+              {dependencyProject.dependencies.map((dependency) => (
+                <div className="dependency-row compact-dependency-row" role="row" key={dependency.name}>
+                  <strong role="cell">{dependency.name}</strong>
+                  <span role="cell">{dependency.types.join(", ")}</span>
+                  <code role="cell">{dependency.requestedRanges.join(", ")}</code>
+                  <span role="cell">
+                    {dependency.installedVersion ?? "—"} / {dependency.workspace ? "workspace" : (dependency.lockfileVersion ?? "—")}
+                  </span>
+                  <span role="cell" className={`status-${dependency.status}`}>
+                    {dependency.status}
+                    {dependency.conflict && " / conflict"}
+                    {dependency.invalidRange && " / invalid range"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function SetupAction(props: {
+  workspaceRoot: string;
+  action: SetupPlanAction;
+  expanded: boolean;
+  approved: boolean;
+  stale: boolean;
+  disabled: boolean;
+  onToggle(): void;
+  onExclude(): void;
+  onInclude(): void;
+  onApprove(): void;
+}): ReactElement {
+  const {
+    workspaceRoot,
+    action,
+    expanded,
+    approved,
+    stale,
+    disabled,
+    onToggle,
+    onExclude,
+    onInclude,
+    onApprove
+  } = props;
+  const category = actionCategory(action);
+  const executesHostCode =
+    action.operation.kind === "script-run" ||
+    action.operation.kind === "cmake-configure" ||
+    action.operation.kind === "build-validation" ||
+    action.operation.kind === "python-validation";
+  return (
+    <article className={`setup-action ${action.excluded ? "excluded" : ""}`} aria-label={action.title}>
+      <div className="setup-action-heading">
+        <div>
+          <h3>{action.title} <small className="action-target">({relativeLabel(workspaceRoot, action.targetProject)})</small></h3>
+          <p>{action.explanation}</p>
+          {(action.risk === "high" || action.risk === "critical" || executesHostCode) && (
+            <p className="inline-disclosure">
+              {action.securityDisclosure}
+            </p>
+          )}
+        </div>
+        <div className="action-tags">
+          <span className={`category-${category.tone}`}>{category.label}</span>
+          <span className={`risk-${action.risk}`}>{action.risk}</span>
+          <span>{action.approval}</span>
+        </div>
+      </div>
+      <div className="action-controls">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={expanded}
+          aria-controls={`action-details-${action.id}`}
+          aria-label={`${expanded ? "Hide" : "Show"} details for ${action.title}`}
+        >
+          {expanded ? "Hide details" : "Show details"}
+        </button>
+        {action.excludable && action.optional && !action.excluded && (
+          <button
+            type="button"
+            onClick={onExclude}
+            disabled={disabled}
+            aria-label={`Exclude ${action.title}`}
+          >
+            Exclude recommendation
+          </button>
+        )}
+        {action.excludable && action.optional && action.excluded && (
+          <button
+            type="button"
+            onClick={onInclude}
+            disabled={disabled}
+            aria-label={`Include ${action.title}`}
+          >
+            Include recommendation
+          </button>
+        )}
+        {(action.approval === "required" || action.approval === "explicit") &&
+          !action.excluded && (
+          <button
+            type="button"
+            onClick={onApprove}
+            disabled={approved || stale || disabled}
+            aria-label={approved ? `${action.title} approved` : `Approve ${action.title}`}
+          >
+            {approved ? "Approved" : "Approve action"}
+          </button>
+        )}
+      </div>
+      {expanded && (
+        <div className="action-details" id={`action-details-${action.id}`}>
+          <dl>
+            <dt>Target</dt><dd>{action.targetProject}</dd>
+            <dt>Ecosystem</dt><dd>{action.ecosystem}</dd>
+            <dt>Expected outcome</dt><dd>{action.expectedOutcome}</dd>
+            <dt>Security disclosure</dt><dd>{action.securityDisclosure}</dd>
+            <dt>Prerequisites</dt><dd>{action.prerequisites.join(", ") || "None"}</dd>
+            <dt>Affected files</dt><dd>{action.affectedFiles.join(", ") || "None"}</dd>
+            <dt>Reversibility</dt><dd>{action.reversibility}</dd>
+            <dt>Rollback</dt><dd>{action.rollbackStrategy}</dd>
+            <dt>Operation</dt><dd><pre>{formatOperation(action.operation)}</pre></dd>
+          </dl>
+          <h4>Diagnostic evidence</h4>
+          <ul>
+            {action.diagnostic.evidence.map((evidence) => <li key={evidence}>{evidence}</li>)}
+          </ul>
+          {action.blockedReason && <p className="stale-warning">{action.blockedReason}</p>}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function isRecommendedValidation(action: SetupPlanAction): boolean {
+  return action.type.startsWith("validate-") && action.diagnostic.status !== "confirmed";
+}
+
+function actionCategory(action: SetupPlanAction): { label: string; tone: string } {
+  if (action.diagnostic.status === "confirmed") {
+    return { label: "Confirmed problem", tone: "problem" };
+  }
+  if (isRecommendedValidation(action)) {
+    return { label: "Recommended validation", tone: "validation" };
+  }
+  if (action.diagnostic.status === "probable") {
+    return { label: "Probable problem", tone: "warning" };
+  }
+  return { label: "Informational check", tone: "info" };
+}
+
+function formatJournalStatus(record: OperationJournalRecord): string {
+  return record.probeStatus === "blocked-by-policy" ? "Blocked by policy" : record.status;
+}
+
+function resolveWorkspacePackageManager(
+  report: ScanReport,
+  dependencies: DependencyAnalysisReport | null
+): string {
+  const rootDep = dependencies?.projects.find((project) => project.root === report.workspaceRoot);
+  if (rootDep && rootDep.packageManager !== "unknown") {
+    return rootDep.packageManager;
+  }
+  const managers = [...new Set([
+    ...report.projects.flatMap((project) => project.packageManagers),
+    ...(dependencies?.projects.map((project) => project.packageManager).filter((m) => m !== "unknown") ?? [])
+  ])];
+  return managers.length > 0 ? managers.join(", ") : "unknown";
+}
+
+function computeOverallStatus(
+  plan: SetupPlan | null,
+  warningCount: number,
+  dependencyProblems: number
+): { label: string; tone: string } {
+  if (plan?.summary.readiness === "blocked") {
+    return { label: "Blocked", tone: "blocked" };
+  }
+  if (dependencyProblems > 0 || (plan?.summary.confirmedProblems ?? 0) > 0 || warningCount > 0) {
+    return { label: "Needs attention", tone: "warning" };
+  }
+  if (plan?.summary.readiness === "ready") {
+    return { label: "Healthy", tone: "ready" };
+  }
+  return { label: "Unknown", tone: "unknown" };
+}
+
+function baseName(filePath: string): string {
+  const parts = filePath.split(/[\\/]/u).filter(Boolean);
+  return parts[parts.length - 1] ?? filePath;
+}
+
+function relativeLabel(workspaceRoot: string, targetPath: string): string {
+  const normalizedRoot = workspaceRoot.replace(/[\\/]+$/u, "");
+  const normalizedTarget = targetPath.replace(/[\\/]+$/u, "");
+  if (normalizedTarget.toLowerCase() === normalizedRoot.toLowerCase()) {
+    return "root";
+  }
+  if (normalizedTarget.toLowerCase().startsWith(`${normalizedRoot.toLowerCase()}\\`) ||
+      normalizedTarget.toLowerCase().startsWith(`${normalizedRoot.toLowerCase()}/`)) {
+    return normalizedTarget.slice(normalizedRoot.length + 1).replace(/\\/gu, "/");
+  }
+  return targetPath;
+}
+
+function formatOperation(operation: SetupPlanAction["operation"]): string {
+  return JSON.stringify(operation, null, 2)
+    .replace(/(bearer\s+)[A-Za-z0-9._~-]+/giu, "$1[REDACTED]")
+    .replace(
+      /((?:api[_-]?key|token|secret|password|authorization)\s*[:=]\s*)([^\s,;]+)/giu,
+      "$1[REDACTED]"
+    );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode><Dashboard /></StrictMode>
+);

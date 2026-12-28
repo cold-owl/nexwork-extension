@@ -1,0 +1,37 @@
+# Nexwork DevSetup
+
+**One click from project to production.**
+
+Nexwork DevSetup is a VS Code development environment control center that performs a read-only workspace scan, correlates dependencies and lockfiles, builds a deterministic setup plan, and gates file changes, dependency installs, CMake operations, and project scripts behind explicit approval.
+
+## How it works
+
+1. **Scan (read-only):** Detects JavaScript/TypeScript, Python, C, and C++ projects, manifests, lockfiles, and frameworks without executing project code.
+2. **Analyze:** Correlates declared dependencies against lockfiles and local `node_modules` / `.venv` metadata.
+3. **Plan:** Generates a deterministic DAG plan with risk classifications, prerequisites, and stale-state fingerprinting.
+4. **Approve & execute:** Read-only probes run automatically; file changes, package installs, CMake configure/build, and project scripts require explicit approval.
+5. **Verify & recover:** Separately reports command completion, setup completion, verification status, and recovery status.
+
+## Commands
+
+- **Nexwork: Open Dashboard**
+- **Nexwork: Scan Workspace**
+- **Nexwork: Cancel Execution**
+- **Nexwork: Inspect History**
+
+## Install and uninstall (VSIX)
+
+```powershell
+code --install-extension nexwork-devsetup.vsix
+code --uninstall-extension nexwork.nexwork-devsetup
+```
+
+## Security & limitations
+
+- Nexwork does **not** provide OS-level sandboxing. CMake configure/build, project scripts, and Python package build backends can execute arbitrary code.
+- JavaScript installs require an existing lockfile, use immutable/frozen install modes, and disable lifecycle scripts.
+- `pip` installs use `--only-binary=:all:` and reject editable, included (`-r`/`-c`), custom-index, and direct VCS/URL entries.
+- Operation history is stored locally with secret redaction in extension global storage (`operations.jsonl`). Recovery snapshots are stored locally under `snapshots/`. Nexwork does not transmit telemetry.
+- In-memory approvals expire and invalidate on restart or whenever the workspace state changes.
+- Only trusted system executable roots (plus validated project-local `.venv` Python binaries) are accepted by default.
+- Rollback is not guaranteed for `node_modules`, Python virtual environments, partial CMake outputs, or external/network side effects.

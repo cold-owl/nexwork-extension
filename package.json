@@ -1,0 +1,23 @@
+{
+  "name": "nexwork-devsetup",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.34.10",
+  "scripts": {
+    "build": "pnpm --filter @nexwork/core build && pnpm --filter @nexwork/dashboard build && pnpm --dir packages/vscode build",
+    "typecheck": "pnpm --filter @nexwork/core build && pnpm -r typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:extension": "pnpm --dir packages/vscode test:extension",
+    "package": "pnpm --dir packages/vscode package"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.3",
+    "@vscode/test-electron": "2.5.2",
+    "typescript": "5.8.3",
+    "vitest": "3.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

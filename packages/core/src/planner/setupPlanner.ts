@@ -1,0 +1,1487 @@
+import { createHash } from "node:crypto";
+import path from "node:path";
+import type {
+  DependencyAnalysisReport,
+  DependencyProjectReport,
+  DependencyRecord,
+  PackageManager
+} from "../dependencies/types.js";
+import type {
+  DetectedProject,
+  ProjectManifest,
+  ScanReport,
+  ScanWarning
+} from "../scanner/types.js";
+import { buildPlanGraph } from "./graph.js";
+import type {
+  BlockedPlanAction,
+  SetupEcosystem,
+  SetupPlan,
+  SetupPlanAction,
+  SetupPlanGraph,
+  SetupPlanInput,
+  SetupPlanSummary,
+  SetupPlanWarning,
+  SetupPlannerOptions,
+  SetupRisk
+} from "./types.js";
+
+interface ActionSeed {
+  id: string;
+  type: SetupPlanAction["type"];
+  title: string;
+  explanation: string;
+  targetWorkspace: string;
+  targetProject: string;
+  ecosystem: SetupEcosystem;
+  risk: SetupRisk;
+  approval: SetupPlanAction["approval"];
+  prerequisites: string[];
+  expectedOutcome: string;
+  operation: SetupPlanAction["operation"];
+  affectedFiles: string[];
+  reversibility: SetupPlanAction["reversibility"];
+  rollbackStrategy: string;
+  diagnostic: SetupPlanAction["diagnostic"];
+  excludable: boolean;
+  optional: boolean;
+}
+
+export class SetupPlanner {
+  private readonly plans = new Map<string, SetupPlan>();
+
+  constructor(private readonly options: SetupPlannerOptions = {}) {}
+
+  generatePlan(scanReport: ScanReport, dependencyAnalysis: DependencyAnalysisReport): SetupPlan {
+    const plan = createSetupPlan({ scanReport, dependencyAnalysis }, this.options);
+    for (const existing of this.plans.values()) {
+      if (existing.stateFingerprint !== plan.stateFingerprint) {
+        existing.stale = true;
+      }
+    }
+    this.plans.set(plan.id, plan);
+    return plan;
+  }
+
+  retrievePlan(planId: string): SetupPlan | undefined {
+    return this.plans.get(planId);
+  }
+
+  getPlanIds(): string[] {
+    return [...this.plans.keys()];
+  }
+
+  retrieveAction(planId: string, actionId: string): SetupPlanAction | undefined {
+    return this.plans.get(planId)?.actions.find((action) => action.id === actionId);
+  }
+
+  recalculatePlan(
+    _planId: string,
+    scanReport: ScanReport,
+    dependencyAnalysis: DependencyAnalysisReport
+  ): SetupPlan {
+    return this.generatePlan(scanReport, dependencyAnalysis);
+  }
+
+  detectStale(
+    plan: SetupPlan,
+    scanReport: ScanReport,
+    dependencyAnalysis: DependencyAnalysisReport
+  ): boolean {
+    return plan.stateFingerprint !== createPlanStateFingerprint(scanReport, dependencyAnalysis);
+  }
+
+  markPlanStale(
+    planId: string,
+    scanReport: ScanReport,
+    dependencyAnalysis: DependencyAnalysisReport
+  ): SetupPlan | undefined {
+    const plan = this.plans.get(planId);
+    if (plan) {
+      plan.stale = this.detectStale(plan, scanReport, dependencyAnalysis);
+    }
+    return plan;
+  }
+
+  explainAction(planId: string, actionId: string): string | undefined {
+    const action = this.retrieveAction(planId, actionId);
+    if (!action) {
+      return undefined;
+    }
+    return `${action.explanation} Evidence: ${action.diagnostic.evidence.join(" ")}`;
+  }
+
+  getDependencyOrdering(planId: string): string[] {
+    return [...(this.plans.get(planId)?.executionOrder ?? [])];
+  }
+
+  summarize(planId: string): SetupPlanSummary | undefined {
+    return this.plans.get(planId)?.summary;
+  }
+
+  excludeAction(planId: string, actionId: string): SetupPlan | undefined {
+    const plan = this.plans.get(planId);
+    const action = plan?.actions.find((candidate) => candidate.id === actionId);
+    if (!plan || !action) {
+      return undefined;
+    }
+    if (!action.excludable || !action.optional) {
+      throw new Error("Only optional recommendations can be excluded.");
+    }
+    action.excluded = true;
+    recomputePlan(plan);
+    return plan;
+  }
+
+  includeAction(planId: string, actionId: string): SetupPlan | undefined {
+    const plan = this.plans.get(planId);
+    const action = plan?.actions.find((candidate) => candidate.id === actionId);
+    if (!plan || !action) {
+      return undefined;
+    }
+    action.excluded = false;
+    recomputePlan(plan);
+    return plan;
+  }
+
+  getPlanState(planId: string): string | undefined {
+    return this.plans.get(planId)?.stateFingerprint;
+  }
+}
+
+export function createSetupPlan(
+  input: SetupPlanInput,
+  options: SetupPlannerOptions = {}
+): SetupPlan {
+  const actions = generateActions(input.scanReport, input.dependencyAnalysis);
+  const graph = buildPlanGraph(actions);
+  applyGraphState(actions, graph);
+  const summary = summarizeActions(actions, graph);
+  const warnings = createPlanWarnings(graph);
+  const stateFingerprint = createPlanStateFingerprint(
+    input.scanReport,
+    input.dependencyAnalysis
+  );
+  return {
+    id: createPlanId(input.scanReport.workspaceRoot, stateFingerprint),
+    workspaceRoot: input.scanReport.workspaceRoot,
+    workspaceRoots: input.scanReport.workspaceRoots,
+    generatedAt: (options.now?.() ?? new Date()).toISOString(),
+    stateFingerprint,
+    sourceScanFingerprint: input.scanReport.workspaceStateFingerprint,
+    sourceDependencyFingerprint: input.dependencyAnalysis.stateFingerprint,
+    stale: false,
+    actions,
+    executionOrder: graph.executionOrder,
+    parallelGroups: graph.parallelGroups,
+    blockedActions: graph.blockedActions,
+    graphValidation: graph.validation,
+    summary,
+    warnings
+  };
+}
+
+export function createPlanStateFingerprint(
+  scanReport: ScanReport,
+  dependencyAnalysis: DependencyAnalysisReport
+): string {
+  return hashState({
+    scan: scanReport.workspaceStateFingerprint,
+    dependencies: dependencyAnalysis.stateFingerprint
+  });
+}
+
+export function createStableActionId(
+  workspaceRoot: string,
+  projectRoot: string,
+  type: SetupPlanAction["type"],
+  subject: string
+): string {
+  return `action-${hashState({ workspaceRoot, projectRoot, type, subject }).slice(0, 20)}`;
+}
+
+export function createPlanId(workspaceRoot: string, stateFingerprint: string): string {
+  return `plan-${hashState({ workspaceRoot, stateFingerprint }).slice(0, 20)}`;
+}
+
+function generateActions(
+  scanReport: ScanReport,
+  dependencyAnalysis: DependencyAnalysisReport
+): SetupPlanAction[] {
+  const actions: SetupPlanAction[] = [];
+  const add = (action: SetupPlanAction): void => {
+    if (!actions.some((candidate) => candidate.id === action.id)) {
+      actions.push(action);
+    }
+  };
+
+  for (const project of scanReport.projects) {
+    const dependencyProject = dependencyAnalysis.projects.find((candidate) =>
+      candidate.root === project.root
+    );
+    const ecosystem = ecosystemForProject(project);
+    const runtimeKinds: Array<"node" | "python"> = [];
+    if (project.languages.some((language) => language === "javascript" || language === "typescript") ||
+        project.manifests.some((manifest) => manifest.kind === "package-json")) {
+      runtimeKinds.push("node");
+    }
+    if (project.languages.includes("python") ||
+        project.manifests.some((manifest) =>
+          manifest.kind === "pyproject" ||
+          manifest.kind === "requirements" ||
+          manifest.kind === "pipfile" ||
+          manifest.kind === "python-version"
+        )) {
+      runtimeKinds.push("python");
+    }
+    const runtimeIds = new Map<"node" | "python", string>();
+    for (const runtimeKind of runtimeKinds) {
+      const runtimeId = createStableActionId(
+        scanReport.workspaceRoot,
+        project.root,
+        "verify-runtime",
+        runtimeKind
+      );
+      runtimeIds.set(runtimeKind, runtimeId);
+      add(createRuntimeAction(
+        scanReport.workspaceRoot,
+        project,
+        dependencyProject,
+        ecosystem,
+        runtimeKind,
+        runtimeId
+      ));
+    }
+
+    const packageManager = dependencyProject?.packageManager ?? "unknown";
+    const packageManagerId = createStableActionId(
+      scanReport.workspaceRoot,
+      project.root,
+      "verify-package-manager",
+      packageManager
+    );
+    const packageManagerAction = createPackageManagerAction(
+      scanReport.workspaceRoot,
+      project,
+      dependencyProject,
+      ecosystem,
+      packageManagerId,
+      [...runtimeIds.values()]
+    );
+    if (packageManagerAction) {
+      add(packageManagerAction);
+   }
+
+    const missingDependencies = dependencyProject?.dependencies.filter(
+      (dependency) => dependency.status === "missing"
+    ) ?? [];
+    if (missingDependencies.length > 0 && isInstallablePackageManager(packageManager)) {
+      const installId = createStableActionId(
+        scanReport.workspaceRoot,
+        project.root,
+        "install-dependencies",
+        packageManager
+      );
+      add(createInstallDependenciesAction(
+        scanReport.workspaceRoot,
+        project,
+        ecosystem,
+        installId,
+        packageManager,
+        missingDependencies,
+        [...runtimeIds.values()],
+        packageManagerAction ? packageManagerId : undefined
+      ));
+    }
+
+    const lockAction = createLockfileAction(
+      scanReport.workspaceRoot,
+      project,
+      dependencyProject,
+      ecosystem,
+      packageManager,
+      packageManagerAction ? packageManagerId : undefined
+    );
+    if (lockAction) {
+      add(lockAction);
+    }
+
+    addDependencyProblemActions(
+      actions,
+      scanReport.workspaceRoot,
+      project,
+      dependencyProject,
+      ecosystem,
+      packageManagerAction ? packageManagerId : undefined
+    );
+
+    const pythonVenvId = addPythonActions(
+      actions,
+      scanReport.workspaceRoot,
+      project,
+      dependencyProject,
+      ecosystem,
+      runtimeIds.get("python")
+    );
+    if (pythonVenvId) {
+      const installAction = actions.find((action) =>
+        action.type === "install-dependencies" &&
+        action.targetProject === project.root
+      );
+      if (installAction && !installAction.prerequisites.includes(pythonVenvId)) {
+        installAction.prerequisites.push(pythonVenvId);
+      }
+    }
+
+    addNativeActions(
+      actions,
+      scanReport.workspaceRoot,
+      project,
+      ecosystem
+    );
+
+    addWorkspaceAction(
+      actions,
+      scanReport.workspaceRoot,
+      project,
+      dependencyProject,
+      dependencyAnalysis.projects,
+      ecosystem,
+      [...runtimeIds.values()],
+      packageManagerAction ? packageManagerId : undefined
+    );
+
+    addScriptActions(
+      actions,
+      scanReport.workspaceRoot,
+      project,
+      dependencyProject,
+      ecosystem,
+      packageManager,
+      packageManagerAction ? packageManagerId : undefined,
+      missingDependencies.length > 0
+    );
+
+    addMalformedConfigAction(
+      actions,
+      scanReport.workspaceRoot,
+      project,
+      dependencyProject,
+      ecosystem,
+      scanReport.warnings
+    );
+  }
+
+  return actions.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function createRuntimeAction(
+  workspaceRoot: string,
+  project: DetectedProject,
+  dependencyProject: DependencyProjectReport | undefined,
+  ecosystem: SetupEcosystem,
+  runtimeKind: "node" | "python",
+  actionId: string
+): SetupPlanAction {
+  const isNode = runtimeKind === "node";
+  const executable = isNode ? "node" : "python";
+  const evidence = [
+    isNode
+      ? "JavaScript or TypeScript project files were detected."
+      : "Python project files were detected."
+  ];
+  if (dependencyProject?.runtimeRequirement) {
+    evidence.push(`Project runtime requirement: ${dependencyProject.runtimeRequirement}.`);
+  }
+  return createAction({
+    id: actionId,
+    type: "verify-runtime",
+    title: `Verify ${isNode ? "Node.js" : "Python"} runtime`,
+    explanation: `A read-only runtime check is required before dependency setup can be recommended.`,
+    targetWorkspace: workspaceRoot,
+    targetProject: project.root,
+    ecosystem,
+    risk: "informational",
+    approval: "automatic",
+    prerequisites: [],
+    expectedOutcome: `${isNode ? "Node.js" : "Python"} availability and version will be known.`,
+    operation: {
+      kind: "read-only-check",
+      executable,
+      args: ["--version"],
+      cwd: project.root
+    },
+    affectedFiles: [],
+    reversibility: "fully-reversible",
+    rollbackStrategy: "No project or system changes are made.",
+    diagnostic: {
+      status: "unknown",
+      evidence,
+      source: "scan"
+    },
+    excludable: true,
+    optional: true
+  });
+}
+
+function createPackageManagerAction(
+  workspaceRoot: string,
+  project: DetectedProject,
+  dependencyProject: DependencyProjectReport | undefined,
+  ecosystem: SetupEcosystem,
+  actionId: string,
+  runtimeIds: readonly string[]
+): SetupPlanAction | undefined {
+  const manager = dependencyProject?.packageManager;
+  const command = packageManagerCommand(manager);
+  if (!command || !dependencyProject) {
+    return undefined;
+  }
+  return createAction({
+    id: actionId,
+    type: "verify-package-manager",
+    title: `Verify ${manager} package manager`,
+    explanation: `The detected package manager must be available before dependency setup is attempted.`,
+    targetWorkspace: workspaceRoot,
+    targetProject: project.root,
+    ecosystem,
+    risk: "informational",
+    approval: "automatic",
+    prerequisites: [...runtimeIds],
+    expectedOutcome: `${manager} availability and version will be known.`,
+    operation: {
+      kind: "read-only-check",
+      executable: command.executable,
+      args: command.args,
+      cwd: project.root
+    },
+    affectedFiles: [],
+    reversibility: "fully-reversible",
+    rollbackStrategy: "No project or system changes are made.",
+    diagnostic: {
+      status: "unknown",
+      evidence: [
+        `Package manager detected as ${manager} from ${dependencyProject.packageManagerSource}.`
+      ],
+      source: "dependency"
+    },
+    excludable: true,
+    optional: true
+  });
+}
+
+function createInstallDependenciesAction(
+  workspaceRoot: string,
+  project: DetectedProject,
+  ecosystem: SetupEcosystem,
+  actionId: string,
+  packageManager: PackageManager,
+  missingDependencies: readonly DependencyRecord[],
+  runtimeIds: readonly string[],
+  packageManagerId: string | undefined
+): SetupPlanAction {
+  const prerequisites = [...runtimeIds, packageManagerId].filter((id): id is string => Boolean(id));
+  const affectedFiles = [...new Set(missingDependencies.flatMap((dependency) =>
+    dependency.sourceManifests
+  ))];
+  return createAction({
+    id: actionId,
+    type: "install-dependencies",
+    title: `Install missing ${packageManager} dependencies`,
+    explanation: "Declared dependencies are missing from the local project environment.",
+    targetWorkspace: workspaceRoot,
+    targetProject: project.root,
+    ecosystem,
+    risk: "high",
+    approval: "required",
+    prerequisites,
+    expectedOutcome: "Missing dependencies will be available in the project environment.",
+    operation: {
+      kind: "dependency-install",
+      packageManager,
+      args: ["install"],
+      cwd: project.root
+    },
+    affectedFiles,
+    reversibility: "unknown",
+    rollbackStrategy: "Unavailable: package installation may affect node_modules, lockfiles, caches, and external state.",
+    diagnostic: {
+      status: "confirmed",
+      evidence: missingDependencies.map((dependency) => `Dependency ${dependency.name} is missing.`),
+      source: "dependency"
+    },
+    excludable: false,
+    optional: false
+  });
+}
+
+function createLockfileAction(
+  workspaceRoot: string,
+  project: DetectedProject,
+  dependencyProject: DependencyProjectReport | undefined,
+  ecosystem: SetupEcosystem,
+  packageManager: PackageManager,
+  packageManagerId: string | undefined
+): SetupPlanAction | undefined {
+  const lockfileName = lockfileNameFor(packageManager);
+  if (!lockfileName || !dependencyProject) {
+    return undefined;
+  }
+  if (dependencyProject.workspaceRoot &&
+      (packageManager === "npm" || packageManager === "pnpm" ||
+       packageManager === "yarn" || packageManager === "bun")) {
+    return undefined;
+  }
+  const hasLockfile = project.manifests.some((manifest) =>
+    lockfileKindFor(packageManager) === manifest.kind
+  );
+  if (hasLockfile) {
+    return undefined;
+  }
+  const lockfilePath = path.join(project.root, lockfileName);
+  return createAction({
+    id: createStableActionId(workspaceRoot, project.root, "create-lockfile", packageManager),
+    type: "create-lockfile",
+    title: `Create ${lockfileName}`,
+    explanation: `No ${packageManager} lockfile was detected for this project.`,
+    targetWorkspace: workspaceRoot,
+    targetProject: project.root,
+    ecosystem,
+    risk: "medium",
+    approval: "required",
+    prerequisites: packageManagerId ? [packageManagerId] : [],
+    expectedOutcome: `A ${packageManager} lockfile will be prepared for review.`,
+    operation: {
+      kind: "file-change",
+      operation: "create",
+      path: lockfilePath
+    },
+    affectedFiles: [lockfilePath],
+    reversibility: "unknown",
+    rollbackStrategy: "Unavailable: snapshot the project before creating the lockfile.",
+    diagnostic: {
+      status: "probable",
+      evidence: [`No ${lockfileName} manifest was detected.`],
+      source: "scan"
+    },
+    excludable: true,
+    optional: true
+  });
+}
+
+function addDependencyProblemActions(
+  actions: SetupPlanAction[],
+  workspaceRoot: string,
+  project: DetectedProject,
+  dependencyProject: DependencyProjectReport | undefined,
+  ecosystem: SetupEcosystem,
+  packageManagerId: string | undefined
+): void {
+  if (!dependencyProject) {
+    return;
+  }
+  const mismatches = dependencyProject.dependencies.filter((dependency) =>
+    dependency.status === "mismatch"
+  );
+  if (mismatches.length > 0) {
+    actions.push(createAction({
+      id: createStableActionId(workspaceRoot, project.root, "resolve-version-mismatch", "dependencies"),
+      type: "resolve-version-mismatch",
+      title: "Review dependency version mismatches",
+      explanation: "One or more installed or lockfile versions do not satisfy the declared range.",
+      targetWorkspace: workspaceRoot,
+      targetProject: project.root,
+      ecosystem,
+      risk: "critical",
+      approval: "required",
+      prerequisites: packageManagerId ? [packageManagerId] : [],
+      expectedOutcome: "Version mismatch evidence will be reviewed before changes.",
+      operation: {
+        kind: "manual-review",
+        instructions: "Review the listed dependency ranges, lockfile versions, and installed versions."
+      },
+      affectedFiles: sourceManifests(mismatches),
+      reversibility: "unknown",
+      rollbackStrategy: "Unavailable: no file changes are proposed by this review action.",
+      diagnostic: {
+        status: "confirmed",
+        evidence: mismatches.map((dependency) =>
+          `Dependency ${dependency.name} has a version mismatch.`
+        ),
+        source: "dependency"
+      },
+      excludable: false,
+      optional: false
+    }));
+  }
+
+  const invalidRanges = dependencyProject.dependencies.filter((dependency) =>
+    dependency.invalidRange
+  );
+  if (invalidRanges.length > 0) {
+    actions.push(createAction({
+      id: createStableActionId(workspaceRoot, project.root, "repair-invalid-range", "dependencies"),
+      type: "repair-invalid-range",
+      title: "Review invalid dependency ranges",
+      explanation: "A declared dependency range could not be interpreted safely.",
+      targetWorkspace: workspaceRoot,
+      targetProject: project.root,
+      ecosystem,
+      risk: "high",
+      approval: "required",
+      prerequisites: packageManagerId ? [packageManagerId] : [],
+      expectedOutcome: "Invalid ranges will be reviewed without inventing replacement values.",
+      operation: {
+        kind: "manual-review",
+        instructions: "Review the invalid range in its source manifest."
+      },
+      affectedFiles: sourceManifests(invalidRanges),
+      reversibility: "unknown",
+      rollbackStrategy: "Unavailable: no replacement range is proposed.",
+      diagnostic: {
+        status: "confirmed",
+        evidence: invalidRanges.map((dependency) =>
+          `Dependency ${dependency.name} has an invalid range: ${dependency.requestedRanges.join(", ")}.`
+        ),
+        source: "dependency"
+      },
+      excludable: false,
+      optional: false
+    }));
+  }
+
+  const conflicts = dependencyProject.dependencies.filter((dependency) =>
+    dependency.conflict
+  );
+  if (conflicts.length > 0) {
+    actions.push(createAction({
+      id: createStableActionId(workspaceRoot, project.root, "resolve-dependency-conflict", "dependencies"),
+      type: "resolve-dependency-conflict",
+      title: "Resolve dependency declaration conflicts",
+      explanation: "The same dependency is declared with different requested ranges.",
+      targetWorkspace: workspaceRoot,
+      targetProject: project.root,
+      ecosystem,
+      risk: "high",
+      approval: "required",
+      prerequisites: packageManagerId ? [packageManagerId] : [],
+      expectedOutcome: "Conflicting declarations will be reviewed before modification.",
+      operation: {
+        kind: "manual-review",
+        instructions: "Review all declarations for the conflicting dependency."
+      },
+      affectedFiles: sourceManifests(conflicts),
+      reversibility: "unknown",
+      rollbackStrategy: "Unavailable: no conflict resolution is proposed.",
+      diagnostic: {
+        status: "confirmed",
+        evidence: conflicts.map((dependency) =>
+          `Dependency ${dependency.name} has conflicting ranges: ${dependency.requestedRanges.join(", ")}.`
+        ),
+        source: "dependency"
+      },
+      excludable: false,
+      optional: false
+    }));
+  }
+
+  if (dependencyProject.packageManager === "multiple") {
+    actions.push(createAction({
+      id: createStableActionId(workspaceRoot, project.root, "resolve-package-manager-conflict", "project"),
+      type: "resolve-package-manager-conflict",
+      title: "Resolve package-manager ambiguity",
+      explanation: "Multiple package managers or lockfiles were detected for the project.",
+      targetWorkspace: workspaceRoot,
+      targetProject: project.root,
+      ecosystem,
+      risk: "high",
+      approval: "required",
+      prerequisites: [],
+      expectedOutcome: "The authoritative package manager will be selected by review.",
+      operation: {
+        kind: "manual-review",
+        instructions: "Review package-manager metadata and lockfiles before choosing one."
+      },
+      affectedFiles: project.manifests.map((manifest) => manifest.path),
+      reversibility: "unknown",
+      rollbackStrategy: "Unavailable: no package-manager change is proposed.",
+      diagnostic: {
+        status: "confirmed",
+        evidence: ["Multiple package managers were detected."],
+        source: "dependency"
+      },
+      excludable: false,
+      optional: false
+    }));
+  }
+
+  const incompatible = dependencyProject.dependencies.filter((dependency) =>
+    dependency.compatibility.runtime.status === "incompatible" ||
+    dependency.compatibility.framework.status === "incompatible"
+  );
+  if (incompatible.length > 0) {
+    actions.push(createAction({
+      id: createStableActionId(workspaceRoot, project.root, "resolve-compatibility", "dependencies"),
+      type: "resolve-compatibility",
+      title: "Review runtime or framework incompatibility",
+      explanation: "Local compatibility evidence indicates an incompatible runtime or framework requirement.",
+      targetWorkspace: workspaceRoot,
+      targetProject: project.root,
+      ecosystem,
+      risk: "high",
+      approval: "required",
+      prerequisites: packageManagerId ? [packageManagerId] : [],
+      expectedOutcome: "Compatibility evidence will be reviewed before changes.",
+      operation: {
+        kind: "manual-review",
+        instructions: "Review the incompatible runtime and framework evidence."
+      },
+      affectedFiles: sourceManifests(incompatible),
+      reversibility: "unknown",
+      rollbackStrategy: "Unavailable: no compatibility change is proposed.",
+      diagnostic: {
+        status: "confirmed",
+        evidence: incompatible.flatMap((dependency) => [
+          ...dependency.compatibility.runtime.details,
+          ...dependency.compatibility.framework.details
+        ]),
+        source: "dependency"
+      },
+      excludable: false,
+      optional: false
+    }));
+  }
+}
+
+function addPythonActions(
+  actions: SetupPlanAction[],
+  workspaceRoot: string,
+  project: DetectedProject,
+  dependencyProject: DependencyProjectReport | undefined,
+  ecosystem: SetupEcosystem,
+  runtimeId: string | undefined
+): string | undefined {
+  if (ecosystem !== "python" || !dependencyProject ||
+      dependencyProject.pythonEnvironmentStatus !== "missing" ||
+      dependencyProject.dependencies.length === 0 ||
+      (dependencyProject.packageManager !== "pip" &&
+       dependencyProject.packageManager !== "uv" &&
+       dependencyProject.packageManager !== "poetry")) {
+    return undefined;
+  }
+  const venvPath = path.join(project.root, ".venv");
+  const actionId = createStableActionId(
+    workspaceRoot,
+    project.root,
+    "create-virtual-environment",
+    ".venv"
+  );
+  actions.push(createAction({
+    id: actionId,
+    type: "create-virtual-environment",
+    title: "Create project virtual environment",
+    explanation: "Python dependencies are declared but no project-local virtual environment was detected.",
+    targetWorkspace: workspaceRoot,
+    targetProject: project.root,
+    ecosystem,
+    risk: "medium",
+    approval: "required",
+    prerequisites: runtimeId ? [runtimeId] : [],
+    expectedOutcome: "A project-local virtual environment will be prepared for review.",
+    operation: {
+      kind: "python-virtual-environment",
+      executable: "python",
+      path: venvPath,
+      cwd: project.root
+    },
+    affectedFiles: [venvPath],
+    reversibility: "unknown",
+    rollbackStrategy: "Unavailable: snapshot and verify .venv before any removal.",
+    diagnostic: {
+      status: "probable",
+      evidence: ["No project-local Python virtual environment was detected."],
+      source: "dependency"
+    },
+    excludable: true,
+    optional: true
+  }));
+  return actionId;
+}
+
+function addNativeActions(
+  actions: SetupPlanAction[],
+  workspaceRoot: string,
+  project: DetectedProject,
+  ecosystem: SetupEcosystem
+): void {
+  const isNative = ecosystem === "c" || ecosystem === "cpp" || ecosystem === "mixed";
+  if (!isNative) {
+    return;
+  }
+  const hasCMake = project.manifests.some((manifest) => manifest.kind === "cmake");
+  const hasConan = project.manifests.some((manifest) => manifest.kind === "conan");
+  const hasMake = project.manifests.some((manifest) => manifest.kind === "makefile");
+  const hasCMakePresets = project.manifests.some((manifest) => manifest.kind === "cmake-presets");
+
+  if (hasCMake) {
+    const cmakeId = createStableActionId(workspaceRoot, project.root, "verify-build-tool", "cmake");
+    actions.push(createAction({
+      id: cmakeId,
+      type: "verify-build-tool",
+      title: "Verify CMake availability",
+      explanation: "CMake configuration was detected, but tool availability is unknown.",
+      targetWorkspace: workspaceRoot,
+      targetProject: project.root,
+      ecosystem,
+      risk: "informational",
+      approval: "automatic",
+      prerequisites: [],
+      expectedOutcome: "CMake availability and version will be known.",
+      operation: {
+        kind: "read-only-check",
+        executable: "cmake",
+        args: ["--version"],
+        cwd: project.root
+      },
+      affectedFiles: [],
+      reversibility: "fully-reversible",
+      rollbackStrategy: "No project or system changes are made.",
+      diagnostic: {
+        status: "unknown",
+        evidence: ["CMakeLists.txt was detected."],
+        source: "scan"
+      },
+      excludable: true,
+      optional: true
+    }));
+
+    const compilerId = createStableActionId(workspaceRoot, project.root, "verify-build-tool", "compiler");
+    actions.push(createAction({
+      id: compilerId,
+      type: "verify-build-tool",
+      title: "Review compiler availability",
+      explanation: "A C/C++ project was detected, but the compiler is unknown.",
+      targetWorkspace: workspaceRoot,
+      targetProject: project.root,
+      ecosystem,
+      risk: "informational",
+      approval: "automatic",
+      prerequisites: [],
+      expectedOutcome: "A compiler selection and availability will be known.",
+      operation: {
+        kind: "compiler-detection",
+        executables: ["gcc", "g++", "clang", "cl"],
+        cwd: project.root
+      },
+      affectedFiles: [],
+      reversibility: "fully-reversible",
+      rollbackStrategy: "No project or system changes are made.",
+      diagnostic: {
+        status: "unknown",
+        evidence: ["C/C++ source files or CMake configuration were detected."],
+        source: "scan"
+      },
+      excludable: true,
+      optional: true
+    }));
+
+    const configureId = createStableActionId(
+      workspaceRoot,
+      project.root,
+      "configure-cmake",
+      "build"
+    );
+    const buildDirectory = path.join(project.root, "build");
+    actions.push(createAction({
+      id: configureId,
+      type: "configure-cmake",
+      title: "Configure CMake project",
+      explanation: "CMakeLists.txt was detected; a project-local build directory can be configured after review.",
+      targetWorkspace: workspaceRoot,
+      targetProject: project.root,
+      ecosystem,
+      risk: "critical",
+      approval: "required",
+      prerequisites: [cmakeId, compilerId],
+      expectedOutcome: "CMake will configure a project-local build directory.",
+      operation: {
+        kind: "cmake-configure",
+        executable: "cmake",
+        args: ["-S", project.root, "-B", buildDirectory],
+        cwd: project.root,
+        buildDirectory
+      },
+      affectedFiles: [buildDirectory],
+      reversibility: "unknown",
+      rollbackStrategy: "Unavailable: CMake may create partial build output.",
+      diagnostic: {
+        status: "probable",
+        evidence: ["CMakeLists.txt was detected."],
+        source: "scan"
+      },
+      excludable: true,
+      optional: true
+    }));
+
+    actions.push(createAction({
+      id: createStableActionId(workspaceRoot, project.root, "validate-build", "cmake"),
+      type: "validate-build",
+      title: "Validate CMake build",
+      explanation: "A build validation command is proposed after CMake and compiler checks.",
+      targetWorkspace: workspaceRoot,
+      targetProject: project.root,
+      ecosystem,
+      risk: "critical",
+      approval: "required",
+      prerequisites: [configureId],
+      expectedOutcome: "A CMake build will be reviewed and validated after approval.",
+      operation: {
+        kind: "build-validation",
+        executable: "cmake",
+        args: ["--build", "build"],
+        cwd: project.root
+      },
+      affectedFiles: [path.join(project.root, "build")],
+      reversibility: "unknown",
+      rollbackStrategy: "Unavailable: build output may be partially generated.",
+      diagnostic: {
+        status: "informational",
+        evidence: ["CMakeLists.txt was detected."],
+        source: "scan"
+      },
+      excludable: true,
+      optional: true
+    }));
+  }
+
+  if (hasConan) {
+    const conanId = createStableActionId(workspaceRoot, project.root, "verify-build-tool", "conan");
+    actions.push(createAction({
+      id: conanId,
+      type: "verify-build-tool",
+      title: "Verify Conan availability",
+      explanation: "Conan configuration was detected, but tool availability is unknown.",
+      targetWorkspace: workspaceRoot,
+      targetProject: project.root,
+      ecosystem,
+      risk: "informational",
+      approval: "automatic",
+      prerequisites: [],
+      expectedOutcome: "Conan availability and version will be known.",
+      operation: {
+        kind: "read-only-check",
+        executable: "conan",
+        args: ["--version"],
+        cwd: project.root
+      },
+      affectedFiles: [],
+      reversibility: "fully-reversible",
+      rollbackStrategy: "No project or system changes are made.",
+      diagnostic: {
+        status: "unknown",
+        evidence: ["Conan configuration was detected."],
+        source: "scan"
+      },
+      excludable: true,
+      optional: true
+    }));
+    if (!project.manifests.some((manifest) => manifest.kind === "conan-lock")) {
+      actions.push(createAction({
+        id: createStableActionId(workspaceRoot, project.root, "create-lockfile", "conan"),
+        type: "create-lockfile",
+        title: "Prepare Conan lockfile",
+        explanation: "Conan configuration was detected without a conan.lock manifest.",
+        targetWorkspace: workspaceRoot,
+        targetProject: project.root,
+        ecosystem,
+        risk: "high",
+        approval: "required",
+        prerequisites: [conanId],
+        expectedOutcome: "A Conan lockfile will be prepared for review.",
+        operation: {
+          kind: "file-change",
+          operation: "create",
+          path: path.join(project.root, "conan.lock")
+        },
+        affectedFiles: [path.join(project.root, "conan.lock")],
+        reversibility: "unknown",
+        rollbackStrategy: "Unavailable: snapshot the project before creating conan.lock.",
+        diagnostic: {
+          status: "probable",
+          evidence: ["Conan configuration was detected without conan.lock."],
+          source: "scan"
+        },
+        excludable: true,
+        optional: true
+      }));
+    }
+  }
+
+  if (hasMake) {
+    actions.push(createAction({
+      id: createStableActionId(workspaceRoot, project.root, "verify-build-tool", "make"),
+      type: "verify-build-tool",
+      title: "Verify Make availability",
+      explanation: "A Makefile was detected, but Make availability is unknown.",
+      targetWorkspace: workspaceRoot,
+      targetProject: project.root,
+      ecosystem,
+      risk: "informational",
+      approval: "automatic",
+      prerequisites: [],
+      expectedOutcome: "Make availability and version will be known.",
+      operation: {
+        kind: "read-only-check",
+        executable: "make",
+        args: ["--version"],
+        cwd: project.root
+      },
+      affectedFiles: [],
+      reversibility: "fully-reversible",
+      rollbackStrategy: "No project or system changes are made.",
+      diagnostic: {
+        status: "unknown",
+        evidence: ["Makefile was detected."],
+        source: "scan"
+      },
+      excludable: true,
+      optional: true
+    }));
+  }
+}
+
+function addWorkspaceAction(
+  actions: SetupPlanAction[],
+  workspaceRoot: string,
+  project: DetectedProject,
+  dependencyProject: DependencyProjectReport | undefined,
+  allDependencyProjects: readonly DependencyProjectReport[],
+  ecosystem: SetupEcosystem,
+  runtimeIds: readonly string[],
+  packageManagerId: string | undefined
+): void {
+  if (!dependencyProject || dependencyProject.workspaceMembers.length === 0) {
+    return;
+  }
+  const memberProjects = allDependencyProjects.filter((candidate) =>
+    dependencyProject.workspaceMembers.includes(candidate.root)
+  );
+  const hasLockfile = project.manifests.some((manifest) =>
+    lockfileKindFor(dependencyProject.packageManager) === manifest.kind
+  );
+  const hasDependencyIssues = [dependencyProject, ...memberProjects].some((candidate) =>
+    candidate.dependencies.some((dependency) =>
+      dependency.status === "missing" ||
+      dependency.status === "mismatch" ||
+      dependency.conflict ||
+      dependency.invalidRange
+    )
+  );
+  if (hasLockfile && !hasDependencyIssues) {
+    return;
+  }
+  actions.push(createAction({
+    id: createStableActionId(workspaceRoot, project.root, "workspace-bootstrap", "members"),
+    type: "workspace-bootstrap",
+    title: "Prepare workspace bootstrap",
+    explanation: "A workspace root with multiple project members was detected.",
+    targetWorkspace: workspaceRoot,
+    targetProject: project.root,
+    ecosystem,
+    risk: "high",
+    approval: "required",
+    prerequisites: [...runtimeIds, packageManagerId].filter((id): id is string => Boolean(id)),
+    expectedOutcome: "Workspace bootstrap will be reviewed before dependency setup.",
+    operation: {
+      kind: "workspace-bootstrap",
+      packageManager: dependencyProject.packageManager,
+      cwd: project.root
+    },
+    affectedFiles: dependencyProject.workspaceMembers,
+    reversibility: "unknown",
+    rollbackStrategy: "Unavailable: workspace bootstrap may modify multiple project states.",
+    diagnostic: {
+      status: "confirmed",
+      evidence: [
+        `Workspace members detected: ${dependencyProject.workspaceMembers.join(", ")}.`
+      ],
+      source: "dependency"
+    },
+    excludable: true,
+    optional: true
+  }));
+}
+
+function addScriptActions(
+  actions: SetupPlanAction[],
+  workspaceRoot: string,
+  project: DetectedProject,
+  dependencyProject: DependencyProjectReport | undefined,
+  ecosystem: SetupEcosystem,
+  packageManager: PackageManager,
+  packageManagerId: string | undefined,
+  hasMissingDependencies: boolean
+): void {
+  if (!dependencyProject || !isInstallablePackageManager(packageManager)) {
+    return;
+  }
+  const installId = hasMissingDependencies
+    ? createStableActionId(workspaceRoot, project.root, "install-dependencies", packageManager)
+    : undefined;
+  const scripts: Array<[string, SetupPlanAction["type"], string | undefined]> = [
+    ["build", "validate-build", dependencyProject.buildScript],
+    ["test", "validate-test", dependencyProject.testScript],
+    ["lint", "validate-lint", dependencyProject.lintScript],
+    ["typecheck", "validate-typecheck", dependencyProject.scripts.includes("typecheck")
+      ? "typecheck"
+      : dependencyProject.scripts.includes("type-check")
+        ? "type-check"
+        : undefined]
+  ];
+  for (const [scriptName, type, script] of scripts) {
+    if (!script) {
+      continue;
+    }
+    const prerequisites = [
+      packageManagerId,
+      installId
+    ].filter((id): id is string => Boolean(id));
+    actions.push(createAction({
+      id: createStableActionId(workspaceRoot, project.root, type, scriptName),
+      type,
+      title: `Validate ${scriptName} script`,
+      explanation: `Optional validation: the project declares a ${scriptName} script. No problem was detected; explicit approval is required because it executes repository code.`,
+      targetWorkspace: workspaceRoot,
+      targetProject: project.root,
+      ecosystem,
+      risk: "low",
+      approval: "required",
+      prerequisites,
+      expectedOutcome: `The ${scriptName} script will be reviewed and validated after approval.`,
+      operation: {
+        kind: "script-run",
+        packageManager,
+        script: scriptName,
+        cwd: project.root
+      },
+      affectedFiles: project.manifests
+        .filter((manifest) => manifest.kind === "package-json")
+        .map((manifest) => manifest.path),
+      reversibility: "unknown",
+      rollbackStrategy: "Unavailable: script output and side effects are project-defined.",
+      diagnostic: {
+        status: "informational",
+        evidence: [`Project script ${scriptName} was detected; no defect has been reported.`],
+        source: "dependency"
+      },
+      excludable: true,
+      optional: true
+    }));
+  }
+}
+
+function addMalformedConfigAction(
+  actions: SetupPlanAction[],
+  workspaceRoot: string,
+  project: DetectedProject,
+  dependencyProject: DependencyProjectReport | undefined,
+  ecosystem: SetupEcosystem,
+  scanWarnings: readonly ScanWarning[]
+): void {
+  const warnings = [
+    ...scanWarningsForProject(project, scanWarnings),
+    ...(dependencyProject?.warnings ?? [])
+  ];
+  if (warnings.length === 0) {
+    return;
+  }
+  actions.push(createAction({
+    id: createStableActionId(workspaceRoot, project.root, "review-malformed-config", "warnings"),
+    type: "review-malformed-config",
+    title: "Review malformed project configuration",
+    explanation: "The scanner or dependency analyzer reported malformed or inaccessible configuration.",
+    targetWorkspace: workspaceRoot,
+    targetProject: project.root,
+    ecosystem,
+    risk: "medium",
+    approval: "required",
+    prerequisites: [],
+    expectedOutcome: "Malformed configuration will be reviewed without executing project code.",
+    operation: {
+      kind: "manual-review",
+      instructions: "Review the reported configuration paths and diagnostics."
+    },
+    affectedFiles: warnings.map((warning) => warning.path),
+    reversibility: "unknown",
+    rollbackStrategy: "Unavailable: no configuration change is proposed.",
+    diagnostic: {
+      status: "confirmed",
+      evidence: warnings.map((warning) => warning.message),
+      source: "dependency"
+    },
+    excludable: true,
+    optional: true
+  }));
+}
+
+function createAction(seed: ActionSeed): SetupPlanAction {
+  return {
+    ...seed,
+    securityDisclosure: describeOperation(seed.operation),
+    blockedBy: [],
+    excluded: false
+  };
+}
+
+function describeOperation(operation: SetupPlanAction["operation"]): string {
+  switch (operation.kind) {
+    case "read-only-check":
+    case "compiler-detection":
+      return "Read-only version probe; no project code is executed.";
+    case "dependency-install":
+      return operation.packageManager === "pip" ||
+        operation.packageManager === "uv" ||
+        operation.packageManager === "poetry"
+        ? "May execute third-party Python package build backends and access the network. Not OS-sandboxed."
+        : "Downloads third-party packages over the network; lifecycle scripts are disabled. Not OS-sandboxed.";
+    case "workspace-bootstrap":
+      return "Downloads workspace packages over the network; lifecycle scripts are disabled. Not OS-sandboxed.";
+    case "cmake-configure":
+    case "build-validation":
+      return "Executes repository-controlled CMake/build logic on the host and may run commands or access the network. Not OS-sandboxed.";
+    case "script-run":
+      return "Executes repository-controlled project script code on the host. Not OS-sandboxed.";
+    case "python-validation":
+      return "Executes an explicitly approved Python build/test/lint command on the host. Not OS-sandboxed.";
+    case "python-virtual-environment":
+      return "Runs the selected Python interpreter to create a project-local environment inside the workspace.";
+    case "file-change":
+      return "Writes only the exact approved project-local file content after hash verification.";
+    case "manual-review":
+      return "No executable operation is performed.";
+  }
+}
+
+function createRuntimePackageManagerCommand(
+  manager: PackageManager
+): { executable: string; args: string[] } | undefined {
+  const commands: Partial<Record<PackageManager, { executable: string; args: string[] }>> = {
+    npm: { executable: "npm", args: ["--version"] },
+    pnpm: { executable: "pnpm", args: ["--version"] },
+    yarn: { executable: "yarn", args: ["--version"] },
+    bun: { executable: "bun", args: ["--version"] },
+    pip: { executable: "python", args: ["-m", "pip", "--version"] },
+    pipenv: { executable: "pipenv", args: ["--version"] },
+    uv: { executable: "uv", args: ["--version"] },
+    poetry: { executable: "poetry", args: ["--version"] },
+    conan: { executable: "conan", args: ["--version"] },
+    cmake: { executable: "cmake", args: ["--version"] }
+  };
+  return commands[manager];
+}
+
+function packageManagerCommand(
+  manager: PackageManager | undefined
+): { executable: string; args: string[] } | undefined {
+  return manager ? createRuntimePackageManagerCommand(manager) : undefined;
+}
+
+function isInstallablePackageManager(manager: PackageManager): boolean {
+  return manager === "npm" || manager === "pnpm" || manager === "yarn" ||
+    manager === "bun" || manager === "pip" || manager === "pipenv" ||
+    manager === "uv" || manager === "poetry";
+}
+
+function lockfileNameFor(manager: PackageManager): string | undefined {
+  const names: Partial<Record<PackageManager, string>> = {
+    npm: "package-lock.json",
+    pnpm: "pnpm-lock.yaml",
+    yarn: "yarn.lock",
+    bun: "bun.lock",
+    uv: "uv.lock",
+    poetry: "poetry.lock",
+    conan: "conan.lock"
+  };
+  return names[manager];
+}
+
+function lockfileKindFor(manager: PackageManager): ProjectManifest["kind"] | undefined {
+  const kinds: Partial<Record<PackageManager, ProjectManifest["kind"]>> = {
+    npm: "npm-lock",
+    pnpm: "pnpm-lock",
+    yarn: "yarn-lock",
+    bun: "bun-lock",
+    uv: "uv-lock",
+    poetry: "poetry-lock",
+    conan: "conan-lock"
+  };
+  return kinds[manager];
+}
+
+function ecosystemForProject(project: DetectedProject): SetupEcosystem {
+  const languages = new Set(project.languages);
+  const hasNodeManifest = project.manifests.some((manifest) => manifest.kind === "package-json");
+  const hasPythonManifest = project.manifests.some((manifest) =>
+    manifest.kind === "pyproject" ||
+    manifest.kind === "requirements" ||
+    manifest.kind === "pipfile" ||
+    manifest.kind === "python-version"
+  );
+  const hasNativeManifest = project.manifests.some((manifest) =>
+    manifest.kind === "cmake" ||
+    manifest.kind === "makefile" ||
+    manifest.kind === "conan"
+  );
+  const ecosystemSet = new Set<SetupEcosystem>();
+  if (languages.has("typescript")) {
+    ecosystemSet.add("typescript");
+  } else if (languages.has("javascript")) {
+    ecosystemSet.add("javascript");
+  }
+  if (languages.has("python")) {
+    ecosystemSet.add("python");
+  }
+  if (languages.has("cpp")) {
+    ecosystemSet.add("cpp");
+  } else if (languages.has("c")) {
+    ecosystemSet.add("c");
+  }
+  if (hasNodeManifest && !ecosystemSet.has("typescript") && !ecosystemSet.has("javascript")) {
+    ecosystemSet.add("javascript");
+  }
+  if (hasPythonManifest) {
+    ecosystemSet.add("python");
+  }
+  if (hasNativeManifest && !languages.has("c") && !languages.has("cpp")) {
+    ecosystemSet.add("c");
+  }
+  if (ecosystemSet.size > 1) {
+    return "mixed";
+  }
+  const [ecosystem] = ecosystemSet;
+  if (ecosystem) {
+    return ecosystem;
+  }
+  return "workspace";
+}
+
+function sourceManifests(dependencies: readonly DependencyRecord[]): string[] {
+  return [...new Set(dependencies.flatMap((dependency) => dependency.sourceManifests))].sort();
+}
+
+function scanWarningsForProject(
+  project: DetectedProject,
+  scanWarnings: readonly ScanWarning[]
+): Array<{ path: string; message: string }> {
+  const warnings = scanWarnings
+    .filter((warning) =>
+      warning.path === project.root ||
+      warning.path.startsWith(`${project.root}${path.sep}`)
+    )
+    .map((warning) => ({ path: warning.path, message: warning.message }));
+  return [
+    ...warnings,
+    ...project.manifests
+    .filter((manifest) => manifest.contentFingerprint === undefined)
+    .map((manifest) => ({
+      path: manifest.path,
+      message: "Manifest could not be read or fingerprinted."
+    }))
+  ];
+}
+
+function summarizeActions(
+  actions: readonly SetupPlanAction[],
+  graph: SetupPlanGraph
+): SetupPlanSummary {
+  const included = actions.filter((action) => !action.excluded);
+  const excluded = actions.filter((action) => action.excluded);
+  const riskCounts: Record<SetupRisk, number> = {
+    informational: 0,
+    low: 0,
+    medium: 0,
+    high: 0,
+    critical: 0
+  };
+  for (const action of included) {
+    riskCounts[action.risk] += 1;
+  }
+  const requiredApprovals = included.filter((action) =>
+    action.approval === "required" || action.approval === "explicit"
+  ).length;
+  const confirmedProblems = included.filter((action) =>
+    action.diagnostic.status === "confirmed"
+  ).length;
+  const probableProblems = included.filter((action) =>
+    action.diagnostic.status === "probable"
+  ).length;
+  const unknownStates = included.filter((action) =>
+    action.diagnostic.status === "unknown"
+  ).length;
+  const informationalRecommendations = included.filter((action) =>
+    action.diagnostic.status === "informational"
+  ).length;
+  const readiness = graph.blockedActions.length > 0
+    ? "blocked"
+    : included.length === 0
+      ? "unknown"
+      : confirmedProblems > 0 || probableProblems > 0
+        ? "needs-attention"
+        : "ready";
+  return {
+    readiness,
+    totalActions: actions.length,
+    includedActions: included.length,
+    excludedActions: excluded.length,
+    requiredApprovals,
+    riskCounts,
+    confirmedProblems,
+    probableProblems,
+    unknownStates,
+    informationalRecommendations
+  };
+}
+
+function createPlanWarnings(graph: SetupPlanGraph): SetupPlanWarning[] {
+  if (graph.validation.valid) {
+    return [];
+  }
+  return [{
+    kind: "graph",
+    message: "The proposed action graph contains validation problems.",
+    actionIds: [
+      ...graph.validation.duplicateActionIds,
+      ...graph.validation.cycles.flat(),
+      ...graph.validation.impossiblePrerequisites.map((item) => item.actionId),
+      ...graph.validation.contradictoryActions.flatMap((item) => item.actionIds)
+    ]
+  }];
+}
+
+function applyGraphState(actions: SetupPlanAction[], graph: SetupPlanGraph): void {
+  const blockedMap = new Map(graph.blockedActions.map((blocked) => [blocked.actionId, blocked]));
+  for (const action of actions) {
+    const blocked = blockedMap.get(action.id);
+    action.blockedBy = blocked?.blockingActionIds ?? [];
+    if (blocked?.reason) {
+      action.blockedReason = blocked.reason;
+    } else {
+      delete action.blockedReason;
+    }
+  }
+}
+
+function recomputePlan(plan: SetupPlan): void {
+  const graph = buildPlanGraph(plan.actions);
+  applyGraphState(plan.actions, graph);
+  plan.executionOrder = graph.executionOrder;
+  plan.parallelGroups = graph.parallelGroups;
+  plan.blockedActions = graph.blockedActions;
+  plan.graphValidation = graph.validation;
+  plan.summary = summarizeActions(plan.actions, graph);
+  plan.warnings = createPlanWarnings(graph);
+}
+
+function hashState(value: unknown): string {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}

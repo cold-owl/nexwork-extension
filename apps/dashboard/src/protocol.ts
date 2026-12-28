@@ -1,0 +1,778 @@
+export interface WorkspaceMetadata {
+  typescriptConfigs: string[];
+  ciWorkflows: string[];
+  documentationDirs: string[];
+}
+
+export interface ScanReport {
+  workspaceRoot: string;
+  workspaceRoots: string[];
+  scannedAt: string;
+  workspaceStateFingerprint: string;
+  projects: Array<{
+    root: string;
+    languages: string[];
+    manifests: Array<{ kind: string; path: string; name?: string; contentFingerprint?: string }>;
+    frameworks: string[];
+    packageManagers: string[];
+  }>;
+  languages: string[];
+  warnings: Array<{ path: string; message: string }>;
+  filesScanned: number;
+  directoriesScanned: number;
+  truncated: boolean;
+  metadata?: WorkspaceMetadata;
+}
+
+export interface DependencyDeclaration {
+  type: string;
+  requestedRange: string;
+  sourceKind: string;
+  sourceManifest: string;
+}
+
+export interface CompatibilityResult {
+  status: string;
+  details: string[];
+}
+
+export interface DependencyRecord {
+  name: string;
+  declarations: DependencyDeclaration[];
+  types: string[];
+  requestedRanges: string[];
+  sourceKinds: string[];
+  sourceManifests: string[];
+  packageManager: string;
+  installedStatus: string;
+  lockfileStatus: string;
+  status: string;
+  duplicate: boolean;
+  conflict: boolean;
+  invalidRange: boolean;
+  workspace: boolean;
+  updateStatus: string;
+  compatibility: {
+    runtime: CompatibilityResult;
+    framework: CompatibilityResult;
+  };
+  installedVersion?: string;
+  lockfileVersion?: string;
+  workspaceVersion?: string;
+  workspaceProject?: string;
+}
+
+export interface DependencyWarning {
+  path: string;
+  message: string;
+  kind: string;
+}
+
+export interface DependencyProjectReport {
+  root: string;
+  packageManager: string;
+  packageManagerSource: string;
+  packageManagerConfidence: string;
+  dependencies: DependencyRecord[];
+  frameworks: string[];
+  runtimeRequirement?: string;
+  pythonEnvironmentStatus: "available" | "missing" | "unknown";
+  workspaceRoot?: string;
+  workspaceMembers: string[];
+  scripts: string[];
+  buildScript?: string;
+  testScript?: string;
+  lintScript?: string;
+  warnings: DependencyWarning[];
+}
+
+export interface DependencyAnalysisReport {
+  analyzedAt: string;
+  sourceScanFingerprint: string;
+  stateFingerprint: string;
+  projects: DependencyProjectReport[];
+  warnings: DependencyWarning[];
+  summary: {
+    total: number;
+    production: number;
+    development: number;
+    missing: number;
+    mismatches: number;
+    conflicts: number;
+    invalidRanges: number;
+    unknown: number;
+  };
+}
+
+export interface SetupPlanAction {
+  id: string;
+  type: string;
+  title: string;
+  explanation: string;
+  targetWorkspace: string;
+  targetProject: string;
+  ecosystem: string;
+  risk: string;
+  approval: string;
+  prerequisites: string[];
+  expectedOutcome: string;
+  securityDisclosure: string;
+  operation: ProposedOperation;
+  affectedFiles: string[];
+  reversibility: string;
+  rollbackStrategy: string;
+  diagnostic: {
+    status: string;
+    evidence: string[];
+    source: string;
+  };
+  excludable: boolean;
+  optional: boolean;
+  excluded: boolean;
+  blockedBy: string[];
+  blockedReason?: string;
+}
+
+export interface ProposedOperation {
+  kind: string;
+  executable?: string;
+  args?: string[];
+  cwd?: string;
+  packageManager?: string;
+  operation?: string;
+  path?: string;
+  content?: string;
+  preview?: string;
+  buildDirectory?: string;
+  executables?: string[];
+  instructions?: string;
+  script?: string;
+}
+
+export interface SetupPlanSummary {
+  readiness: string;
+  totalActions: number;
+  includedActions: number;
+  excludedActions: number;
+  requiredApprovals: number;
+  riskCounts: Record<string, number>;
+  confirmedProblems: number;
+  probableProblems: number;
+  unknownStates: number;
+  informationalRecommendations: number;
+}
+
+export interface SetupPlanGraphValidation {
+  valid: boolean;
+  duplicateActionIds: string[];
+  cycles: string[][];
+  impossiblePrerequisites: Array<{ actionId: string; prerequisiteId: string }>;
+  contradictoryActions: Array<{ actionIds: string[]; reason: string }>;
+}
+
+export interface BlockedPlanAction {
+  actionId: string;
+  reason: string;
+  blockingActionIds: string[];
+}
+
+export interface SetupPlanWarning {
+  kind: string;
+  message: string;
+  actionIds: string[];
+}
+
+export interface SetupPlan {
+  id: string;
+  workspaceRoot: string;
+  workspaceRoots: string[];
+  generatedAt: string;
+  stateFingerprint: string;
+  sourceScanFingerprint: string;
+  sourceDependencyFingerprint: string;
+  stale: boolean;
+  actions: SetupPlanAction[];
+  executionOrder: string[];
+  parallelGroups: string[][];
+  blockedActions: BlockedPlanAction[];
+  graphValidation: SetupPlanGraphValidation;
+  summary: SetupPlanSummary;
+  warnings: SetupPlanWarning[];
+}
+
+export interface ExecutionOperationResult {
+  operationId: string;
+  actionId: string;
+  status: string;
+  startedAt: string;
+  finishedAt: string;
+  exitCode?: number;
+  durationMs?: number;
+  commandCompleted?: boolean;
+  setupOperationCompleted?: boolean;
+  verificationStatus?: string;
+  verificationDetails?: string;
+  stdout: string;
+  stderr: string;
+  error?: string;
+  probeStatus?: string;
+  approvalId?: string;
+  affectedFiles?: string[];
+  recoveryStatus?: string;
+  recoveryDetails?: string;
+  journalRecord?: OperationJournalRecord;
+}
+
+export interface ExecutionRun {
+  runId: string;
+  planId: string;
+  workspaceId: string;
+  status: string;
+  startedAt: string;
+  finishedAt?: string;
+  operations: ExecutionOperationResult[];
+  currentActionId?: string;
+  progress: {
+    completed: number;
+    total: number;
+  };
+  cancelled: boolean;
+  error?: string;
+}
+
+export interface ExecutionProgress {
+  runId: string;
+  planId: string;
+  currentActionId?: string;
+  completed: number;
+  total: number;
+  status: string;
+}
+
+export interface ApprovalRecord {
+  approvalId: string;
+  workspaceId: string;
+  planId: string;
+  planFingerprint: string;
+  actionId: string;
+  operationFingerprint: string;
+  risk: string;
+  scope: string;
+  approvedAt: string;
+  expiresAt: string;
+}
+
+export interface OperationJournalRecord {
+  schemaVersion: 1;
+  operationId: string;
+  planId: string;
+  actionId: string;
+  workspaceId: string;
+  operationType: string;
+  startedAt: string;
+  finishedAt?: string;
+  executable?: string;
+  args: string[];
+  cwd: string;
+  approval?: ApprovalRecord;
+  status: string;
+  exitCode?: number;
+  durationMs?: number;
+  commandCompleted?: boolean;
+  setupOperationCompleted?: boolean;
+  verificationStatus?: string;
+  verificationDetails?: string;
+  stdout: string;
+  stderr: string;
+  error?: string;
+  affectedFiles: string[];
+  reversibility: string;
+  recovery?: {
+    snapshotId?: string;
+    restored: boolean;
+    reason?: string;
+  };
+  probeStatus?: string;
+}
+
+export type IncomingMessage =
+  | {
+      type: "scan-result";
+      report: ScanReport;
+      dependencies: DependencyAnalysisReport;
+      plan: SetupPlan;
+    }
+  | { type: "plan-updated"; plan: SetupPlan }
+  | { type: "execution-result"; run: ExecutionRun }
+  | { type: "execution-progress"; progress: ExecutionProgress }
+  | { type: "history-result"; records: OperationJournalRecord[] }
+  | { type: "approval-result"; approval: ApprovalRecord }
+  | { type: "execution-cancelled" }
+  | { type: "scan-error"; message: string };
+
+export function isIncomingMessage(value: unknown): value is IncomingMessage {
+  if (!isRecord(value) || typeof value.type !== "string") {
+    return false;
+  }
+  if (value.type === "scan-error") {
+    return typeof value.message === "string";
+  }
+  if (value.type === "scan-result") {
+    return isScanReport(value.report) &&
+      isDependencyAnalysisReport(value.dependencies) &&
+      isSetupPlan(value.plan);
+  }
+  if (value.type === "plan-updated") {
+    return isSetupPlan(value.plan);
+  }
+  if (value.type === "execution-result") {
+    return isExecutionRun(value.run);
+  }
+  if (value.type === "execution-progress") {
+    return isExecutionProgress(value.progress);
+  }
+  if (value.type === "history-result") {
+    return Array.isArray(value.records) && value.records.every(isOperationJournalRecord);
+  }
+  if (value.type === "approval-result") {
+    return isApprovalRecord(value.approval);
+  }
+  return value.type === "execution-cancelled";
+}
+
+function isScanReport(value: unknown): value is ScanReport {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return typeof value.workspaceRoot === "string" &&
+    isStringArray(value.workspaceRoots) &&
+    typeof value.scannedAt === "string" &&
+    typeof value.workspaceStateFingerprint === "string" &&
+    isStringArray(value.languages) &&
+    Array.isArray(value.projects) && value.projects.every(isProject) &&
+    Array.isArray(value.warnings) && value.warnings.every(isWarning) &&
+    typeof value.filesScanned === "number" &&
+    typeof value.directoriesScanned === "number" &&
+    typeof value.truncated === "boolean" &&
+    (value.metadata === undefined || isWorkspaceMetadata(value.metadata));
+}
+
+function isWorkspaceMetadata(value: unknown): value is WorkspaceMetadata {
+  return isRecord(value) &&
+    isStringArray(value.typescriptConfigs) &&
+    isStringArray(value.ciWorkflows) &&
+    isStringArray(value.documentationDirs);
+}
+
+function isProject(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.root === "string" &&
+    isStringArray(value.languages) &&
+    Array.isArray(value.manifests) && value.manifests.every(isManifest) &&
+    isStringArray(value.frameworks) &&
+    isStringArray(value.packageManagers);
+}
+
+function isManifest(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.kind === "string" &&
+    typeof value.path === "string" &&
+    (value.name === undefined || typeof value.name === "string") &&
+    (value.contentFingerprint === undefined || typeof value.contentFingerprint === "string");
+}
+
+function isWarning(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.path === "string" &&
+    typeof value.message === "string";
+}
+
+function isDependencyAnalysisReport(value: unknown): value is DependencyAnalysisReport {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return typeof value.analyzedAt === "string" &&
+    typeof value.sourceScanFingerprint === "string" &&
+    typeof value.stateFingerprint === "string" &&
+    Array.isArray(value.projects) && value.projects.every(isDependencyProject) &&
+    Array.isArray(value.warnings) && value.warnings.every(isDependencyWarning) &&
+    isDependencySummary(value.summary);
+}
+
+function isDependencyProject(value: unknown): value is DependencyProjectReport {
+  return isRecord(value) &&
+    typeof value.root === "string" &&
+    typeof value.packageManager === "string" &&
+    typeof value.packageManagerSource === "string" &&
+    typeof value.packageManagerConfidence === "string" &&
+    Array.isArray(value.dependencies) && value.dependencies.every(isDependencyRecord) &&
+    isStringArray(value.frameworks) &&
+    (value.runtimeRequirement === undefined || typeof value.runtimeRequirement === "string") &&
+    (value.pythonEnvironmentStatus === "available" ||
+      value.pythonEnvironmentStatus === "missing" ||
+      value.pythonEnvironmentStatus === "unknown") &&
+    (value.workspaceRoot === undefined || typeof value.workspaceRoot === "string") &&
+    isStringArray(value.workspaceMembers) &&
+    isStringArray(value.scripts) &&
+    (value.buildScript === undefined || typeof value.buildScript === "string") &&
+    (value.testScript === undefined || typeof value.testScript === "string") &&
+    (value.lintScript === undefined || typeof value.lintScript === "string") &&
+    Array.isArray(value.warnings) && value.warnings.every(isDependencyWarning);
+}
+
+function isDependencyRecord(value: unknown): value is DependencyRecord {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return typeof value.name === "string" &&
+    Array.isArray(value.declarations) && value.declarations.every(isDeclaration) &&
+    isStringArray(value.types) &&
+    isStringArray(value.requestedRanges) &&
+    isStringArray(value.sourceKinds) &&
+    isStringArray(value.sourceManifests) &&
+    typeof value.packageManager === "string" &&
+    typeof value.installedStatus === "string" &&
+    typeof value.lockfileStatus === "string" &&
+    typeof value.status === "string" &&
+    typeof value.duplicate === "boolean" &&
+    typeof value.conflict === "boolean" &&
+    typeof value.invalidRange === "boolean" &&
+    typeof value.workspace === "boolean" &&
+    typeof value.updateStatus === "string" &&
+    isCompatibilityObject(value.compatibility) &&
+    (value.installedVersion === undefined || typeof value.installedVersion === "string") &&
+    (value.lockfileVersion === undefined || typeof value.lockfileVersion === "string") &&
+    (value.workspaceVersion === undefined || typeof value.workspaceVersion === "string") &&
+    (value.workspaceProject === undefined || typeof value.workspaceProject === "string");
+}
+
+function isCompatibilityObject(value: unknown): boolean {
+  return isRecord(value) &&
+    isCompatibility(value.runtime) &&
+    isCompatibility(value.framework);
+}
+
+function isDeclaration(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.type === "string" &&
+    typeof value.requestedRange === "string" &&
+    typeof value.sourceKind === "string" &&
+    typeof value.sourceManifest === "string";
+}
+
+function isCompatibility(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.status === "string" &&
+    Array.isArray(value.details) && value.details.every((item) => typeof item === "string");
+}
+
+function isDependencyWarning(value: unknown): value is DependencyWarning {
+  return isRecord(value) &&
+    typeof value.path === "string" &&
+    typeof value.message === "string" &&
+    typeof value.kind === "string";
+}
+
+function isDependencySummary(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.total === "number" &&
+    typeof value.production === "number" &&
+    typeof value.development === "number" &&
+    typeof value.missing === "number" &&
+    typeof value.mismatches === "number" &&
+    typeof value.conflicts === "number" &&
+    typeof value.invalidRanges === "number" &&
+    typeof value.unknown === "number";
+}
+
+function isSetupPlan(value: unknown): value is SetupPlan {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return typeof value.id === "string" &&
+    typeof value.workspaceRoot === "string" &&
+    isStringArray(value.workspaceRoots) &&
+    typeof value.generatedAt === "string" &&
+    typeof value.stateFingerprint === "string" &&
+    typeof value.sourceScanFingerprint === "string" &&
+    typeof value.sourceDependencyFingerprint === "string" &&
+    typeof value.stale === "boolean" &&
+    Array.isArray(value.actions) && value.actions.every(isSetupPlanAction) &&
+    isStringArray(value.executionOrder) &&
+    Array.isArray(value.parallelGroups) &&
+      value.parallelGroups.every(isStringArray) &&
+    Array.isArray(value.blockedActions) && value.blockedActions.every(isBlockedPlanAction) &&
+    isGraphValidation(value.graphValidation) &&
+    isSetupPlanSummary(value.summary) &&
+    Array.isArray(value.warnings) && value.warnings.every(isSetupPlanWarning);
+}
+
+function isSetupPlanAction(value: unknown): value is SetupPlanAction {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return typeof value.id === "string" &&
+    typeof value.type === "string" &&
+    typeof value.title === "string" &&
+    typeof value.explanation === "string" &&
+    typeof value.targetWorkspace === "string" &&
+    typeof value.targetProject === "string" &&
+    typeof value.ecosystem === "string" &&
+    typeof value.risk === "string" &&
+    typeof value.approval === "string" &&
+    isStringArray(value.prerequisites) &&
+    typeof value.expectedOutcome === "string" &&
+    typeof value.securityDisclosure === "string" &&
+    isProposedOperation(value.operation) &&
+    isStringArray(value.affectedFiles) &&
+    typeof value.reversibility === "string" &&
+    typeof value.rollbackStrategy === "string" &&
+    isDiagnostic(value.diagnostic) &&
+    typeof value.excludable === "boolean" &&
+    typeof value.optional === "boolean" &&
+    typeof value.excluded === "boolean" &&
+    isStringArray(value.blockedBy) &&
+    (value.blockedReason === undefined || typeof value.blockedReason === "string");
+}
+
+function isProposedOperation(value: unknown): value is ProposedOperation {
+  if (!isRecord(value) || typeof value.kind !== "string") {
+    return false;
+  }
+  if (value.kind === "read-only-check" || value.kind === "build-validation") {
+    return typeof value.executable === "string" &&
+      isStringArray(value.args) &&
+      typeof value.cwd === "string";
+  }
+  if (value.kind === "dependency-install") {
+    return typeof value.packageManager === "string" &&
+      isStringArray(value.args) &&
+      typeof value.cwd === "string";
+  }
+  if (value.kind === "file-change") {
+    return typeof value.operation === "string" &&
+      typeof value.path === "string" &&
+      (value.content === undefined || typeof value.content === "string") &&
+      (value.preview === undefined || typeof value.preview === "string");
+  }
+  if (value.kind === "manual-review") {
+    return typeof value.instructions === "string";
+  }
+  if (value.kind === "workspace-bootstrap") {
+    return typeof value.packageManager === "string" &&
+      typeof value.cwd === "string";
+  }
+  if (value.kind === "script-run") {
+    return typeof value.packageManager === "string" &&
+      typeof value.script === "string" &&
+      typeof value.cwd === "string";
+  }
+  if (value.kind === "python-virtual-environment") {
+    return typeof value.executable === "string" &&
+      typeof value.path === "string" &&
+      typeof value.cwd === "string";
+  }
+  if (value.kind === "cmake-configure") {
+    return typeof value.executable === "string" &&
+      isStringArray(value.args) &&
+      typeof value.cwd === "string" &&
+      typeof value.buildDirectory === "string";
+  }
+  if (value.kind === "compiler-detection") {
+    return isStringArray(value.executables) &&
+      typeof value.cwd === "string";
+  }
+  if (value.kind === "python-validation") {
+    return typeof value.executable === "string" &&
+      isStringArray(value.args) &&
+      typeof value.cwd === "string";
+  }
+  return false;
+}
+
+function isDiagnostic(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.status === "string" &&
+    isStringArray(value.evidence) &&
+    typeof value.source === "string";
+}
+
+function isSetupPlanSummary(value: unknown): value is SetupPlanSummary {
+  return isRecord(value) &&
+    typeof value.readiness === "string" &&
+    typeof value.totalActions === "number" &&
+    typeof value.includedActions === "number" &&
+    typeof value.excludedActions === "number" &&
+    typeof value.requiredApprovals === "number" &&
+    isRiskCounts(value.riskCounts) &&
+    typeof value.confirmedProblems === "number" &&
+    typeof value.probableProblems === "number" &&
+    typeof value.unknownStates === "number" &&
+    typeof value.informationalRecommendations === "number";
+}
+
+function isRiskCounts(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.informational === "number" &&
+    typeof value.low === "number" &&
+    typeof value.medium === "number" &&
+    typeof value.high === "number" &&
+    typeof value.critical === "number";
+}
+
+function isGraphValidation(value: unknown): value is SetupPlanGraphValidation {
+  return isRecord(value) &&
+    typeof value.valid === "boolean" &&
+    isStringArray(value.duplicateActionIds) &&
+    Array.isArray(value.cycles) && value.cycles.every(isStringArray) &&
+    Array.isArray(value.impossiblePrerequisites) &&
+      value.impossiblePrerequisites.every(isImpossiblePrerequisite) &&
+    Array.isArray(value.contradictoryActions) &&
+      value.contradictoryActions.every(isContradictoryAction);
+}
+
+function isImpossiblePrerequisite(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.actionId === "string" &&
+    typeof value.prerequisiteId === "string";
+}
+
+function isContradictoryAction(value: unknown): boolean {
+  return isRecord(value) &&
+    isStringArray(value.actionIds) &&
+    typeof value.reason === "string";
+}
+
+function isBlockedPlanAction(value: unknown): value is BlockedPlanAction {
+  return isRecord(value) &&
+    typeof value.actionId === "string" &&
+    typeof value.reason === "string" &&
+    isStringArray(value.blockingActionIds);
+}
+
+function isSetupPlanWarning(value: unknown): value is SetupPlanWarning {
+  return isRecord(value) &&
+    typeof value.kind === "string" &&
+    typeof value.message === "string" &&
+    isStringArray(value.actionIds);
+}
+
+function isExecutionRun(value: unknown): value is ExecutionRun {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return typeof value.runId === "string" &&
+    typeof value.planId === "string" &&
+    typeof value.workspaceId === "string" &&
+    typeof value.status === "string" &&
+    typeof value.startedAt === "string" &&
+    (value.finishedAt === undefined || typeof value.finishedAt === "string") &&
+    Array.isArray(value.operations) && value.operations.every(isExecutionOperationResult) &&
+    (value.currentActionId === undefined || typeof value.currentActionId === "string") &&
+    isExecutionProgressSummary(value.progress) &&
+    typeof value.cancelled === "boolean" &&
+    (value.error === undefined || typeof value.error === "string");
+}
+
+function isExecutionOperationResult(value: unknown): value is ExecutionOperationResult {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return typeof value.operationId === "string" &&
+    typeof value.actionId === "string" &&
+    typeof value.status === "string" &&
+    typeof value.startedAt === "string" &&
+    typeof value.finishedAt === "string" &&
+    (value.exitCode === undefined || typeof value.exitCode === "number") &&
+    (value.durationMs === undefined || typeof value.durationMs === "number") &&
+    (value.commandCompleted === undefined || typeof value.commandCompleted === "boolean") &&
+    (value.setupOperationCompleted === undefined || typeof value.setupOperationCompleted === "boolean") &&
+    (value.verificationStatus === undefined || typeof value.verificationStatus === "string") &&
+    (value.verificationDetails === undefined || typeof value.verificationDetails === "string") &&
+    typeof value.stdout === "string" &&
+    typeof value.stderr === "string" &&
+    (value.error === undefined || typeof value.error === "string") &&
+    (value.probeStatus === undefined || typeof value.probeStatus === "string") &&
+    (value.approvalId === undefined || typeof value.approvalId === "string") &&
+    (value.affectedFiles === undefined || isStringArray(value.affectedFiles)) &&
+    (value.recoveryStatus === undefined || typeof value.recoveryStatus === "string") &&
+    (value.recoveryDetails === undefined || typeof value.recoveryDetails === "string") &&
+    (value.journalRecord === undefined || isOperationJournalRecord(value.journalRecord));
+}
+
+function isExecutionProgress(value: unknown): value is ExecutionProgress {
+  return isRecord(value) &&
+    typeof value.runId === "string" &&
+    typeof value.planId === "string" &&
+    (value.currentActionId === undefined || typeof value.currentActionId === "string") &&
+    typeof value.completed === "number" &&
+    typeof value.total === "number" &&
+    typeof value.status === "string";
+}
+
+function isExecutionProgressSummary(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.completed === "number" &&
+    typeof value.total === "number";
+}
+
+function isApprovalRecord(value: unknown): value is ApprovalRecord {
+  return isRecord(value) &&
+    typeof value.approvalId === "string" &&
+    typeof value.workspaceId === "string" &&
+    typeof value.planId === "string" &&
+    typeof value.planFingerprint === "string" &&
+    typeof value.actionId === "string" &&
+    typeof value.operationFingerprint === "string" &&
+    typeof value.risk === "string" &&
+    typeof value.scope === "string" &&
+    typeof value.approvedAt === "string" &&
+    typeof value.expiresAt === "string";
+}
+
+function isOperationJournalRecord(value: unknown): value is OperationJournalRecord {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return value.schemaVersion === 1 &&
+    typeof value.operationId === "string" &&
+    typeof value.planId === "string" &&
+    typeof value.actionId === "string" &&
+    typeof value.workspaceId === "string" &&
+    typeof value.operationType === "string" &&
+    typeof value.startedAt === "string" &&
+    (value.finishedAt === undefined || typeof value.finishedAt === "string") &&
+    (value.executable === undefined || typeof value.executable === "string") &&
+    isStringArray(value.args) &&
+    typeof value.cwd === "string" &&
+    (value.approval === undefined || isApprovalRecord(value.approval)) &&
+    typeof value.status === "string" &&
+    (value.exitCode === undefined || typeof value.exitCode === "number") &&
+    (value.durationMs === undefined || typeof value.durationMs === "number") &&
+    (value.commandCompleted === undefined || typeof value.commandCompleted === "boolean") &&
+    (value.setupOperationCompleted === undefined || typeof value.setupOperationCompleted === "boolean") &&
+    (value.verificationStatus === undefined || typeof value.verificationStatus === "string") &&
+    (value.verificationDetails === undefined || typeof value.verificationDetails === "string") &&
+    typeof value.stdout === "string" &&
+    typeof value.stderr === "string" &&
+    (value.error === undefined || typeof value.error === "string") &&
+    isStringArray(value.affectedFiles) &&
+    typeof value.reversibility === "string" &&
+    (value.recovery === undefined || isRecovery(value.recovery)) &&
+    (value.probeStatus === undefined || typeof value.probeStatus === "string");
+}
+
+function isRecovery(value: unknown): boolean {
+  return isRecord(value) &&
+    (value.snapshotId === undefined || typeof value.snapshotId === "string") &&
+    typeof value.restored === "boolean" &&
+    (value.reason === undefined || typeof value.reason === "string");
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}

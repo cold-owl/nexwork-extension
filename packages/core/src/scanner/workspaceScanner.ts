@@ -1,0 +1,417 @@
+import { promises as fs } from "node:fs";
+import { createHash } from "node:crypto";
+import path from "node:path";
+import type { DetectedProject, Language, ProjectManifest, ScanReport, ScanWarning } from "./types.js";
+
+export interface ScannerOptions {
+  exclude?: readonly string[];
+  maxFiles?: number;
+  maxDepth?: number;
+}
+
+const DEFAULT_EXCLUDES = new Set([
+  "node_modules",
+  ".git",
+  ".venv",
+  "venv",
+  ".vscode-test",
+  "dist",
+  "dist-test",
+  "build",
+  "target",
+  "out",
+  "vendor",
+  "coverage",
+  ".next",
+  ".turbo"
+]);
+
+const NEVER_PRESERVE = new Set(["node_modules", ".git", ".venv", "venv", ".vscode-test"]);
+
+const PROJECT_MANIFEST_NAMES = new Set([
+  "package.json",
+  "pyproject.toml",
+  "requirements.txt",
+  "pipfile",
+  "cmakelists.txt",
+  "makefile",
+  "pnpm-workspace.yaml",
+  ".python-version",
+  "conanfile.txt",
+  "conanfile.py",
+  "package-lock.json",
+  "pnpm-lock.yaml",
+  "yarn.lock",
+  "bun.lock",
+  "bun.lockb",
+  "uv.lock",
+  "poetry.lock",
+  "conan.lock"
+]);
+
+const LANGUAGE_EXTENSIONS: Readonly<Record<string, Language>> = {
+  ".js": "javascript",
+  ".jsx": "javascript",
+  ".mjs": "javascript",
+  ".cjs": "javascript",
+  ".ts": "typescript",
+  ".tsx": "typescript",
+  ".mts": "typescript",
+  ".cts": "typescript",
+  ".py": "python",
+  ".c": "c",
+  ".h": "c",
+  ".cc": "cpp",
+  ".cpp": "cpp",
+  ".cxx": "cpp",
+  ".hpp": "cpp",
+  ".hh": "cpp"
+};
+
+const FRAMEWORK_PACKAGES: Readonly<Record<string, string>> = {
+  react: "React",
+  next: "Next.js",
+  vite: "Vite",
+  vue: "Vue",
+  "@angular/core": "Angular",
+  express: "Express"
+};
+
+export class WorkspaceScanner {
+  constructor(private readonly options: ScannerOptions = {}) {}
+
+  async scan(workspaceRoot: string): Promise<ScanReport> {
+    const root = path.resolve(workspaceRoot);
+    const maxFiles = this.options.maxFiles ?? 50_000;
+    const maxDepth = this.options.maxDepth ?? 25;
+    const customExcludes = new Set(this.options.exclude ?? []);
+    const warnings: ScanWarning[] = [];
+    const projects = new Map<string, DetectedProject>();
+    const languages = new Set<Language>();
+    const typescriptConfigs = new Set<string>();
+    const ciWorkflows = new Set<string>();
+    const documentationDirs = new Set<string>();
+    let filesScanned = 0;
+    let directoriesScanned = 0;
+    let truncated = false;
+
+    const visit = async (directory: string, depth: number): Promise<void> => {
+      if (depth > maxDepth) {
+        truncated = true;
+        return;
+      }
+      directoriesScanned += 1;
+      let entries;
+      try {
+        entries = await fs.readdir(directory, { withFileTypes: true });
+      } catch (error) {
+        warnings.push({ path: directory, message: error instanceof Error ? error.message : "Unable to read directory" });
+        return;
+      }
+
+      entries.sort((a, b) => a.name.localeCompare(b.name));
+      for (const entry of entries) {
+        if (entry.isSymbolicLink()) {
+          continue;
+        }
+        const entryPath = path.join(directory, entry.name);
+        if (entry.isDirectory()) {
+          if (customExcludes.has(entry.name) ||
+              (DEFAULT_EXCLUDES.has(entry.name) && (
+                NEVER_PRESERVE.has(entry.name) ||
+                !(await containsNestedProject(entryPath))
+              ))) {
+            continue;
+          }
+          const lowerDirName = entry.name.toLowerCase();
+          if (lowerDirName === "docs" || lowerDirName === "doc") {
+            documentationDirs.add(entryPath);
+          }
+          await visit(entryPath, depth + 1);
+          continue;
+        }
+        if (!entry.isFile()) {
+          continue;
+        }
+        if (filesScanned >= maxFiles) {
+          truncated = true;
+          return;
+        }
+        filesScanned += 1;
+        const lowerFileName = entry.name.toLowerCase();
+        if (/^tsconfig(?:\.[^.]+)?\.json$/u.test(lowerFileName)) {
+          typescriptConfigs.add(entryPath);
+        }
+        const relativePosix = path.relative(root, entryPath).replace(/\\/gu, "/");
+        if (/^\.github\/workflows\/.+\.(?:yml|yaml)$/iu.test(relativePosix)) {
+          ciWorkflows.add(entryPath);
+        }
+        const extension = path.extname(entry.name).toLowerCase();
+        const language = LANGUAGE_EXTENSIONS[extension];
+        if (language) {
+          languages.add(language);
+          addLanguage(projects, directory, language);
+        }
+
+        async function containsNestedProject(directory: string): Promise<boolean> {
+          try {
+            const entries = await fs.readdir(directory, { withFileTypes: true });
+            if (entries.some((entry) => entry.isFile() && PROJECT_MANIFEST_NAMES.has(entry.name.toLowerCase()))) {
+              return true;
+            }
+            let checkedDirectories = 0;
+            for (const entry of entries) {
+              if (!entry.isDirectory() || entry.isSymbolicLink() || checkedDirectories >= 100) {
+                continue;
+              }
+              checkedDirectories += 1;
+              const childEntries = await fs.readdir(path.join(directory, entry.name), { withFileTypes: true });
+              if (childEntries.some((child) =>
+                child.isFile() && PROJECT_MANIFEST_NAMES.has(child.name.toLowerCase())
+              )) {
+                return true;
+              }
+            }
+          } catch {
+            return false;
+          }
+          return false;
+        }
+        await inspectManifest(entryPath, entry.name, directory, projects, warnings);
+      }
+    };
+
+    await visit(root, 0);
+    const projectList = mergeNestedProjects(projects);
+    const workspaceStateFingerprint = createWorkspaceStateFingerprint(
+      projectList,
+      [...languages],
+      warnings
+    );
+
+    return {
+      workspaceRoot: root,
+      workspaceRoots: [root],
+      scannedAt: new Date().toISOString(),
+      projects: projectList,
+      languages: [...languages].sort(),
+      warnings,
+      filesScanned,
+      directoriesScanned,
+      truncated,
+      workspaceStateFingerprint,
+      metadata: {
+        typescriptConfigs: [...typescriptConfigs].sort(),
+        ciWorkflows: [...ciWorkflows].sort(),
+        documentationDirs: [...documentationDirs].sort()
+      }
+    };
+  }
+}
+
+function addLanguage(projects: Map<string, DetectedProject>, root: string, language: Language): void {
+  const project = getProject(projects, root);
+  if (!project.languages.includes(language)) {
+    project.languages.push(language);
+  }
+}
+
+function getProject(projects: Map<string, DetectedProject>, root: string): DetectedProject {
+  const existing = projects.get(root);
+  if (existing) {
+    return existing;
+  }
+  const project: DetectedProject = {
+    root,
+    languages: [],
+    manifests: [],
+    frameworks: [],
+    packageManagers: []
+  };
+  projects.set(root, project);
+  return project;
+}
+
+async function inspectManifest(
+  filePath: string,
+  name: string,
+  directory: string,
+  projects: Map<string, DetectedProject>,
+  warnings: ScanWarning[]
+): Promise<void> {
+  const lowerName = name.toLowerCase();
+  if (lowerName === "package.json") {
+    const project = getProject(projects, directory);
+    const manifest: ProjectManifest = {
+      kind: "package-json",
+      path: filePath,
+      confidence: "high"
+    };
+    project.manifests.push(manifest);
+    try {
+      const text = await fs.readFile(filePath, "utf8");
+      manifest.contentFingerprint = fingerprint(text);
+      const parsed = JSON.parse(text) as {
+        name?: unknown;
+        dependencies?: Record<string, unknown>;
+        devDependencies?: Record<string, unknown>;
+        packageManager?: unknown;
+      };
+      if (typeof parsed.name === "string") {
+        project.manifests.find((manifest) => manifest.path === filePath)!.name = parsed.name;
+      }
+      const dependencies = { ...parsed.dependencies, ...parsed.devDependencies };
+      for (const dependency of Object.keys(dependencies)) {
+        const framework = FRAMEWORK_PACKAGES[dependency];
+        if (framework && !project.frameworks.includes(framework)) {
+          project.frameworks.push(framework);
+        }
+      }
+      if (typeof parsed.packageManager === "string") {
+        const managerName = parsed.packageManager.split("@")[0]?.trim();
+        if (managerName) {
+          project.packageManagers.push(managerName);
+        }
+      }
+    } catch (error) {
+      warnings.push({ path: filePath, message: error instanceof Error ? error.message : "Malformed package.json" });
+    }
+    return;
+  }
+
+  const manifestKinds: Readonly<Record<string, ProjectManifest["kind"]>> = {
+    "pyproject.toml": "pyproject",
+    "requirements.txt": "requirements",
+    "pipfile": "pipfile",
+    "cmakelists.txt": "cmake",
+    "cmakepresets.json": "cmake-presets",
+    "makefile": "makefile",
+    "pnpm-workspace.yaml": "pnpm-workspace",
+    ".python-version": "python-version",
+    "conanfile.txt": "conan",
+    "conanfile.py": "conan"
+  };
+  const kind = manifestKinds[lowerName];
+  if (kind) {
+    const manifest: ProjectManifest = {
+      kind,
+      path: filePath,
+      confidence: "high"
+    };
+    const contentFingerprint = await readManifestFingerprint(filePath, warnings);
+    if (contentFingerprint) {
+      manifest.contentFingerprint = contentFingerprint;
+    }
+    getProject(projects, directory).manifests.push(manifest);
+    return;
+  }
+
+  const lockfileKinds: Readonly<Record<string, { kind: ProjectManifest["kind"]; manager: string }>> = {
+    "package-lock.json": { kind: "npm-lock", manager: "npm" },
+    "pnpm-lock.yaml": { kind: "pnpm-lock", manager: "pnpm" },
+    "yarn.lock": { kind: "yarn-lock", manager: "yarn" },
+    "bun.lock": { kind: "bun-lock", manager: "bun" },
+    "bun.lockb": { kind: "bun-lock", manager: "bun" },
+    "uv.lock": { kind: "uv-lock", manager: "uv" },
+    "poetry.lock": { kind: "poetry-lock", manager: "poetry" },
+    "conan.lock": { kind: "conan-lock", manager: "conan" }
+  };
+  const lockfile = lockfileKinds[lowerName];
+  if (lockfile) {
+    const project = getProject(projects, directory);
+    const manifest: ProjectManifest = {
+      kind: lockfile.kind,
+      path: filePath,
+      confidence: "high"
+    };
+    const contentFingerprint = await readManifestFingerprint(filePath, warnings);
+    if (contentFingerprint) {
+      manifest.contentFingerprint = contentFingerprint;
+    }
+    project.manifests.push(manifest);
+    project.packageManagers.push(lockfile.manager);
+  }
+}
+
+async function readManifestFingerprint(
+    filePath: string,
+    warnings: ScanWarning[]
+  ): Promise<string | undefined> {
+    try {
+      return fingerprint(await fs.readFile(filePath, "utf8"));
+    } catch (error) {
+      warnings.push({
+        path: filePath,
+        message: error instanceof Error ? error.message : "Unable to read manifest"
+      });
+      return undefined;
+    }
+}
+
+function fingerprint(text: string): string {
+    return createHash("sha256").update(text).digest("hex");
+}
+
+function createWorkspaceStateFingerprint(
+    projects: readonly DetectedProject[],
+    languages: readonly Language[],
+    warnings: readonly ScanWarning[]
+  ): string {
+    const state = {
+      projects: projects.map((project) => ({
+        root: project.root,
+        languages: project.languages,
+        manifests: project.manifests.map((manifest) => ({
+          kind: manifest.kind,
+          path: manifest.path,
+          name: manifest.name,
+          contentFingerprint: manifest.contentFingerprint
+        })),
+        frameworks: project.frameworks,
+        packageManagers: project.packageManagers
+      })),
+      languages,
+      warnings
+    };
+    return createHash("sha256").update(JSON.stringify(state)).digest("hex");
+}
+
+function mergeNestedProjects(projects: Map<string, DetectedProject>): DetectedProject[] {
+  const manifestRoots = [...projects.values()]
+    .filter((project) => project.manifests.length > 0)
+    .map((project) => project.root);
+  const merged = new Map<string, DetectedProject>();
+
+  for (const project of projects.values()) {
+    const targetRoot = findNearestManifestRoot(project.root, manifestRoots) ?? project.root;
+    const target = getProject(merged, targetRoot);
+    target.languages.push(...project.languages);
+    target.manifests.push(...project.manifests);
+    target.frameworks.push(...project.frameworks);
+    target.packageManagers.push(...project.packageManagers);
+  }
+
+  return [...merged.values()].map((project) => ({
+    ...project,
+    languages: [...new Set(project.languages)].sort(),
+    manifests: project.manifests
+      .filter((manifest, index, all) => all.findIndex((candidate) => candidate.path === manifest.path) === index)
+      .sort((a, b) => a.path.localeCompare(b.path)),
+    frameworks: [...new Set(project.frameworks)].sort(),
+    packageManagers: [...new Set(project.packageManagers)].sort()
+  }));
+}
+
+function findNearestManifestRoot(directory: string, manifestRoots: readonly string[]): string | undefined {
+  let candidate = directory;
+  while (true) {
+    if (manifestRoots.includes(candidate)) {
+      return candidate;
+    }
+    const parent = path.dirname(candidate);
+    if (parent === candidate) {
+      return undefined;
+    }
+    candidate = parent;
+  }
+}

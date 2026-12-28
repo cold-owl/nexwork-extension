@@ -1,0 +1,1274 @@
+import { createHash } from "node:crypto";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import type {
+  ProposedOperation,
+  SetupPlanAction
+} from "../planner/types.js";
+import { ProcessRunner, redactSecrets } from "./processRunner.js";
+import { writeFileSafely } from "./safeFile.js";
+import { ValidationEngine } from "./validation.js";
+import type { RecoverySnapshotManager } from "./recovery.js";
+import type { ToolchainProbe } from "./toolchainProbe.js";
+import type {
+  ProcessResult,
+  ToolchainStatus,
+  ValidationReport,
+  VerificationStatus
+} from "./types.js";
+
+export type OperationPermission =
+  | "read-only"
+  | "project-files"
+  | "network"
+  | "host-process"
+  | "process-execution";
+
+type JavaScriptManager = "npm" | "pnpm" | "yarn" | "bun";
+type PythonManager = "pip" | "uv" | "poetry";
+type JavaScriptInstallOperation =
+  Extract<ProposedOperation, { kind: "dependency-install" }> & {
+    packageManager: JavaScriptManager;
+  };
+type PythonInstallOperation =
+  Extract<ProposedOperation, { kind: "dependency-install" }> & {
+    packageManager: PythonManager;
+  };
+
+export interface OperationExecutionContext {
+  workspaceRoot: string;
+  action: SetupPlanAction;
+  processRunner: ProcessRunner;
+  toolchainProbe: ToolchainProbe;
+  recoveryManager: RecoverySnapshotManager;
+  signal?: AbortSignal;
+  now?: () => Date;
+}
+
+export interface OperationExecutionResult {
+  status: "succeeded" | "failed" | "cancelled" | "blocked";
+  commandCompleted: boolean;
+  setupOperationCompleted: boolean;
+  verificationStatus: VerificationStatus;
+  verificationDetails?: string;
+  exitCode?: number;
+  durationMs?: number;
+  stdout: string;
+  stderr: string;
+  error?: string;
+  probeStatus?: ToolchainStatus;
+  affectedFiles: string[];
+  recoveryStatus?: "none" | "restored" | "partial" | "blocked" | "unavailable";
+  recoveryDetails?: string;
+}
+
+export interface OperationDefinition {
+  identifier: string;
+  inputSchema: string;
+  validate(input: ProposedOperation): boolean;
+  requiredPermissions: readonly OperationPermission[];
+  riskClassification: SetupPlanAction["risk"];
+  preconditions: readonly string[];
+  execute(context: OperationExecutionContext): Promise<OperationExecutionResult>;
+  expectedOutcomes: readonly string[];
+  postconditions: readonly string[];
+  timeoutMs: number;
+  cancellationBehavior: string;
+  recoveryStrategy: string;
+  resultSchema: string;
+}
+
+export class OperationRegistry {
+  private readonly definitions = new Map<string, OperationDefinition>();
+
+  constructor() {
+    this.register(readOnlyDefinition);
+    this.register(dependencyInstallDefinition);
+    this.register(pythonVirtualEnvironmentDefinition);
+    this.register(fileChangeDefinition);
+    this.register(cmakeConfigureDefinition);
+    this.register(buildValidationDefinition);
+    this.register(workspaceBootstrapDefinition);
+    this.register(scriptRunDefinition);
+    this.register(compilerDetectionDefinition);
+    this.register(pythonValidationDefinition);
+  }
+
+  register(definition: OperationDefinition): void {
+    if (this.definitions.has(definition.identifier)) {
+      throw new Error(`Operation ${definition.identifier} is already registered.`);
+    }
+    this.definitions.set(definition.identifier, definition);
+  }
+
+  get(identifier: string): OperationDefinition | undefined {
+    return this.definitions.get(identifier);
+  }
+
+  async execute(
+    operation: ProposedOperation,
+    context: OperationExecutionContext
+  ): Promise<OperationExecutionResult> {
+    const definition = this.definitions.get(operation.kind);
+    if (!definition) {
+      return blockedResult(`Operation ${operation.kind} is not registered.`);
+    }
+    if (!definition.validate(operation)) {
+      return blockedResult(`Operation ${operation.kind} failed input validation.`);
+    }
+    return definition.execute(context);
+  }
+}
+
+const readOnlyDefinition: OperationDefinition = {
+  identifier: "read-only-check",
+  inputSchema: "executable, args[], cwd",
+  validate: (operation) =>
+    operation.kind === "read-only-check" &&
+    typeof operation.executable === "string" &&
+    Array.isArray(operation.args) &&
+    operation.args.every((arg) => typeof arg === "string") &&
+    typeof operation.cwd === "string",
+  requiredPermissions: ["read-only", "process-execution"],
+  riskClassification: "informational",
+  preconditions: ["workspace containment", "allowlisted executable"],
+  execute: async ({ action, workspaceRoot, toolchainProbe, signal }) => {
+    const operation = action.operation;
+    if (operation.kind !== "read-only-check") {
+      return blockedResult("Read-only operation input was invalid.");
+    }
+    const probe = await toolchainProbe.probeOperation(
+      operation,
+      workspaceRoot,
+      undefined,
+      signal
+    );
+    const succeeded = probe.status === "available";
+    const blockedByPolicy = probe.status === "blocked-by-policy";
+    return {
+      status: probe.status === "cancelled"
+        ? "cancelled"
+        : blockedByPolicy
+          ? "blocked"
+          : succeeded
+            ? "succeeded"
+            : "failed",
+      commandCompleted: !blockedByPolicy &&
+        probe.status !== "cancelled" &&
+        probe.status !== "timed-out",
+      setupOperationCompleted: succeeded,
+      verificationStatus: succeeded
+        ? "verified"
+        : blockedByPolicy
+          ? "unavailable"
+          : "failed",
+      verificationDetails: succeeded
+        ? `Tool ${probe.tool} was available at ${probe.resolvedExecutable ?? "the resolved path"}.`
+        : blockedByPolicy
+          ? `Blocked by security policy: ${probe.tool} was found at ${probe.resolvedExecutable ?? "a path outside trusted roots"}, but cannot run because its directory is outside trusted executable roots.`
+          : `Tool probe status: ${probe.status}.`,
+      ...(probe.exitCode !== undefined ? { exitCode: probe.exitCode } : {}),
+      durationMs: probe.durationMs,
+      stdout: probe.stdout,
+      stderr: probe.stderr,
+      ...(probe.error ? { error: probe.error } : {}),
+      probeStatus: probe.status,
+      affectedFiles: []
+    };
+  },
+  expectedOutcomes: ["The requested tool is available and parseable."],
+  postconditions: ["Probe output was captured.", "Tool version was parsed."],
+  timeoutMs: 10_000,
+  cancellationBehavior: "Terminate the probe process.",
+  recoveryStrategy: "No recovery is necessary.",
+  resultSchema: "status, commandCompleted, verificationStatus, probeStatus"
+};
+
+const dependencyInstallDefinition: OperationDefinition = {
+  identifier: "dependency-install",
+  inputSchema: "packageManager, args[], cwd",
+  validate: (operation) =>
+    operation.kind === "dependency-install" &&
+    typeof operation.packageManager === "string" &&
+    Array.isArray(operation.args) &&
+    operation.args.every((arg) => typeof arg === "string") &&
+    typeof operation.cwd === "string",
+  requiredPermissions: ["project-files", "network", "process-execution"],
+  riskClassification: "high",
+  preconditions: [
+    "workspace containment",
+    "recognized package manager",
+    "compatible manifest and lockfile"
+  ],
+  execute: async (context) => {
+    const operation = context.action.operation;
+    if (operation.kind !== "dependency-install") {
+      return blockedResult("Dependency install input was invalid.");
+    }
+    const manager = operation.packageManager;
+    if (isJavaScriptManager(manager)) {
+      return executeJavaScriptInstall({
+        ...operation,
+        packageManager: manager
+      }, context);
+    }
+    if (isPythonManager(manager)) {
+      return executePythonInstall({
+        ...operation,
+        packageManager: manager
+      }, context);
+    }
+    return blockedResult(
+      `Package manager ${operation.packageManager} is not supported by the operation registry.`
+    );
+  },
+  expectedOutcomes: ["Declared dependencies are installed in the project-local environment."],
+  postconditions: ["Installation command completed.", "Installation state was verified."],
+  timeoutMs: 300_000,
+  cancellationBehavior: "Terminate the package-manager process.",
+  recoveryStrategy: "Restore only snapshots whose current hash is known and unchanged.",
+  resultSchema: "status, commandCompleted, setupOperationCompleted, verificationStatus"
+};
+
+const pythonVirtualEnvironmentDefinition: OperationDefinition = {
+  identifier: "python-virtual-environment",
+  inputSchema: "executable, path, cwd",
+  validate: (operation) =>
+    operation.kind === "python-virtual-environment" &&
+    typeof operation.executable === "string" &&
+    typeof operation.path === "string" &&
+    typeof operation.cwd === "string",
+  requiredPermissions: ["project-files", "process-execution"],
+  riskClassification: "medium",
+  preconditions: ["workspace containment", "target environment does not exist"],
+  execute: async ({ action, workspaceRoot, processRunner, signal }) => {
+    const operation = action.operation;
+    if (operation.kind !== "python-virtual-environment") {
+      return blockedResult("Python virtual-environment input was invalid.");
+    }
+    const target = await resolveContainedPath(workspaceRoot, operation.path);
+    if (await pathExists(target)) {
+      return blockedResult("The project-local virtual environment already exists.");
+    }
+    const result = await processRunner.run({
+      executable: operation.executable,
+      args: ["-m", "venv", target],
+      cwd: operation.cwd,
+      workspaceRoot,
+      timeoutMs: 120_000,
+      ...(signal ? { signal } : {})
+    });
+    const affectedFiles = await listFiles(target);
+    const python = await findVenvPython(target);
+    const valid = result.status === "succeeded" &&
+      python !== undefined &&
+      await pathExists(python);
+    const operationResult = processResult(result, {
+      affectedFiles,
+      setupOperationCompleted: valid,
+      verificationStatus: valid ? "verified" : "failed",
+      verificationDetails: valid
+        ? "The project-local virtual environment and Python executable were verified."
+        : "The virtual environment could not be verified."
+    });
+    if (!valid) {
+      try {
+        await fs.rm(target, { recursive: true, force: true });
+        return {
+          ...operationResult,
+          recoveryStatus: "restored",
+          recoveryDetails: "The newly created virtual environment was removed."
+        };
+      } catch {
+        return {
+          ...operationResult,
+          recoveryStatus: "partial",
+          recoveryDetails: "Partial virtual-environment output could not be removed."
+        };
+      }
+    }
+    return operationResult;
+  },
+  expectedOutcomes: ["A project-local virtual environment is created."],
+  postconditions: ["The environment directory exists.", "The environment Python executable runs."],
+  timeoutMs: 120_000,
+  cancellationBehavior: "Terminate venv creation.",
+  recoveryStrategy: "Remove only a newly created environment after a failed verification.",
+  resultSchema: "status, commandCompleted, setupOperationCompleted, verificationStatus"
+};
+
+const fileChangeDefinition: OperationDefinition = {
+  identifier: "file-change",
+  inputSchema: "operation create|update, path, content",
+  validate: (operation) =>
+    operation.kind === "file-change" &&
+    (operation.operation === "create" || operation.operation === "update") &&
+    typeof operation.path === "string" &&
+    typeof operation.content === "string",
+  requiredPermissions: ["project-files"],
+  riskClassification: "medium",
+  preconditions: ["workspace containment", "target state matches operation"],
+  execute: async ({ action, workspaceRoot, recoveryManager, signal, now }) => {
+    const operation = action.operation;
+    if (operation.kind !== "file-change") {
+      return blockedResult("File-change input was invalid.");
+    }
+    if (signal?.aborted) {
+      return {
+        status: "cancelled",
+        commandCompleted: false,
+        setupOperationCompleted: false,
+        verificationStatus: "unavailable",
+        verificationDetails: "File change was cancelled before starting.",
+        stdout: "",
+        stderr: "",
+        error: "Operation cancelled.",
+        affectedFiles: []
+      };
+    }
+    const target = await resolveContainedPath(workspaceRoot, operation.path);
+    if (isRealEnvironmentFile(target)) {
+      return blockedResult("Creating or updating a real environment file is blocked.");
+    }
+    const existed = await pathExists(target);
+    if (operation.operation === "create" && existed) {
+      return blockedResult("The target file already exists.");
+    }
+    if (operation.operation === "update" && !existed) {
+      return blockedResult("The target file does not exist.");
+    }
+    const snapshot = existed
+      ? await recoveryManager.createSnapshot(workspaceRoot, target, createWorkspaceIdentity(workspaceRoot))
+      : undefined;
+    if (snapshot &&
+        !(await recoveryManager.verifyUnchanged(snapshot, workspaceRoot))) {
+      return blockedResult("The target changed before the file operation.");
+    }
+    const content = operation.content;
+    if (typeof content !== "string") {
+      return blockedResult("The file content was invalid.");
+    }
+    await writeFileSafely(
+      workspaceRoot,
+      target,
+      content,
+      operation.operation === "create",
+      snapshot?.originalHash
+    );
+    const written = await fs.readFile(target);
+    const expected = Buffer.from(content, "utf8");
+    const verified = written.equals(expected);
+    if (!verified) {
+      if (snapshot) {
+        const currentHash = hash(written);
+        try {
+          await recoveryManager.restore(snapshot, currentHash, workspaceRoot);
+          return {
+            ...blockedResult("The file write could not be verified; the snapshot was restored."),
+            affectedFiles: [target],
+            setupOperationCompleted: false,
+            recoveryStatus: "restored",
+            recoveryDetails: "The original file state was restored."
+          };
+        } catch {
+          return {
+            ...blockedResult("The file write could not be verified and recovery was blocked."),
+            affectedFiles: [target],
+            setupOperationCompleted: false,
+            recoveryStatus: "blocked",
+            recoveryDetails: "The target changed during recovery."
+          };
+        }
+      }
+      if (!snapshot) {
+        await fs.rm(target, { force: true });
+      }
+      return {
+        ...blockedResult("The file write could not be verified."),
+        affectedFiles: [target],
+        setupOperationCompleted: false,
+        recoveryStatus: snapshot ? "unavailable" : "restored",
+        recoveryDetails: snapshot
+          ? "No safe recovery was available."
+          : "The newly created file was removed."
+      };
+    }
+    return {
+      status: "succeeded",
+      commandCompleted: true,
+      setupOperationCompleted: true,
+      verificationStatus: "verified",
+      verificationDetails: "The file content was read back and matched the approved content.",
+      durationMs: 0,
+      stdout: "",
+      stderr: "",
+      affectedFiles: [target],
+      recoveryStatus: "none",
+      ...(now ? { stdout: "" } : {})
+    };
+  },
+  expectedOutcomes: ["An approved project-local file is created or updated."],
+  postconditions: ["The file content was read back.", "Concurrent changes were rejected."],
+  timeoutMs: 30_000,
+  cancellationBehavior: "The file operation is synchronous and cannot be interrupted.",
+  recoveryStrategy: "Restore a captured snapshot only when the current hash matches the post-write state.",
+  resultSchema: "status, commandCompleted, setupOperationCompleted, verificationStatus"
+};
+
+const cmakeConfigureDefinition: OperationDefinition = {
+  identifier: "cmake-configure",
+  inputSchema: "executable, args[], cwd, buildDirectory",
+  validate: (operation) =>
+    operation.kind === "cmake-configure" &&
+    operation.executable === "cmake" &&
+    Array.isArray(operation.args) &&
+    operation.args.every((arg) => typeof arg === "string") &&
+    typeof operation.cwd === "string" &&
+    typeof operation.buildDirectory === "string",
+  requiredPermissions: ["project-files", "host-process", "process-execution"],
+  riskClassification: "critical",
+  preconditions: ["CMakeLists.txt exists", "workspace containment"],
+  execute: async ({ action, workspaceRoot, processRunner, signal }) => {
+    const operation = action.operation;
+    if (operation.kind !== "cmake-configure") {
+      return blockedResult("CMake configure input was invalid.");
+    }
+    const source = await resolveContainedPath(workspaceRoot, operation.cwd);
+    const build = await resolveContainedPath(workspaceRoot, operation.buildDirectory);
+    if (!await pathExists(path.join(source, "CMakeLists.txt"))) {
+      return blockedResult("CMakeLists.txt was not found.");
+    }
+    const validation = await new ValidationEngine(processRunner).validate({
+      kind: "cmake-configure",
+      workspaceRoot,
+      projectRoot: operation.cwd,
+      buildDirectory: operation.buildDirectory,
+      args: operation.args,
+      ...(signal ? { signal } : {})
+    });
+    return validationToOperationResult(
+      validation,
+      [build],
+      validation.status === "passed"
+        ? undefined
+        : {
+            recoveryStatus: "partial",
+            recoveryDetails: "Partial CMake configuration output may remain."
+          }
+    );
+  },
+  expectedOutcomes: ["CMake configures a project-local build directory."],
+  postconditions: ["CMakeCache.txt exists.", "Configuration output was captured."],
+  timeoutMs: 300_000,
+  cancellationBehavior: "Terminate CMake configuration.",
+  recoveryStrategy: "Do not remove partial build output automatically.",
+  resultSchema: "status, commandCompleted, setupOperationCompleted, verificationStatus"
+};
+
+const buildValidationDefinition: OperationDefinition = {
+  identifier: "build-validation",
+  inputSchema: "executable, args[], cwd",
+  validate: (operation) =>
+    operation.kind === "build-validation" &&
+    operation.executable === "cmake" &&
+    Array.isArray(operation.args) &&
+    operation.args.every((arg) => typeof arg === "string") &&
+    typeof operation.cwd === "string",
+  requiredPermissions: ["project-files", "host-process", "process-execution"],
+  riskClassification: "critical",
+  preconditions: ["workspace containment", "CMake build directory exists"],
+  execute: async ({ action, workspaceRoot, processRunner, signal }) => {
+    const operation = action.operation;
+    if (operation.kind !== "build-validation") {
+      return blockedResult("Build-validation input was invalid.");
+    }
+    const buildArgIndex = operation.args.indexOf("--build");
+    const rawBuildDir = buildArgIndex >= 0 && operation.args[buildArgIndex + 1]
+      ? operation.args[buildArgIndex + 1] ?? path.join(operation.cwd, "build")
+      : path.join(operation.cwd, "build");
+    const resolvedBuildDir = await resolveContainedPath(
+      workspaceRoot,
+      path.resolve(operation.cwd, rawBuildDir)
+    );
+    const validation = await new ValidationEngine(processRunner).validate({
+      kind: "cmake-build",
+      workspaceRoot,
+      projectRoot: operation.cwd,
+      buildDirectory: resolvedBuildDir,
+      args: operation.args,
+      ...(signal ? { signal } : {})
+    });
+    return validationToOperationResult(
+      validation,
+      [resolvedBuildDir],
+      validation.status === "passed"
+        ? undefined
+        : {
+            recoveryStatus: "partial",
+            recoveryDetails: "Partial CMake build output may remain."
+          }
+    );
+  },
+  expectedOutcomes: ["The project build command completes."],
+  postconditions: ["Build output was captured.", "The command exit code was recorded."],
+  timeoutMs: 300_000,
+  cancellationBehavior: "Terminate the build process.",
+  recoveryStrategy: "Do not remove partial build output automatically.",
+  resultSchema: "status, commandCompleted, setupOperationCompleted, verificationStatus"
+};
+
+const workspaceBootstrapDefinition: OperationDefinition = {
+  identifier: "workspace-bootstrap",
+  inputSchema: "packageManager, cwd",
+  validate: (operation) =>
+    operation.kind === "workspace-bootstrap" &&
+    (operation.packageManager === "npm" ||
+      operation.packageManager === "pnpm" ||
+      operation.packageManager === "yarn" ||
+      operation.packageManager === "bun") &&
+    typeof operation.cwd === "string",
+  requiredPermissions: ["project-files", "network", "process-execution"],
+  riskClassification: "high",
+  preconditions: ["workspace root containment", "recognized package manager"],
+  execute: async ({ action, workspaceRoot, processRunner, signal }) => {
+    const operation = action.operation;
+    if (operation.kind !== "workspace-bootstrap") {
+      return blockedResult("Workspace bootstrap input was invalid.");
+    }
+    const manager = operation.packageManager;
+    if (!isJavaScriptManager(manager)) {
+      return blockedResult("Workspace bootstrap requires a JavaScript package manager.");
+    }
+    const lockfileName = javascriptLockfileName(manager);
+    if (!await pathExists(path.join(operation.cwd, lockfileName))) {
+      return blockedResult(
+        `Workspace bootstrap requires an existing ${lockfileName} lockfile.`
+      );
+    }
+    const args = javascriptInstallArgs(
+      manager,
+      manager === "yarn" ? await readYarnLock(operation.cwd) : undefined
+    );
+    const result = await processRunner.run({
+      executable: manager,
+      args,
+      cwd: operation.cwd,
+      workspaceRoot,
+      timeoutMs: 300_000,
+      ...(signal ? { signal } : {})
+    });
+    if (result.status !== "succeeded") {
+      return processResult(result, {
+        affectedFiles: action.affectedFiles,
+        setupOperationCompleted: false,
+        verificationStatus: "failed",
+        verificationDetails: "Workspace bootstrap command failed."
+      });
+    }
+    const verify = await processRunner.run({
+      executable: manager,
+      args: javascriptVerifyArgs(manager),
+      cwd: operation.cwd,
+      workspaceRoot,
+      timeoutMs: 60_000,
+      ...(signal ? { signal } : {})
+    });
+    const verified = verify.status === "succeeded";
+    return {
+      ...processResult(result, {
+      affectedFiles: action.affectedFiles,
+      setupOperationCompleted: true,
+      verificationStatus: verified ? "verified" : "failed",
+      verificationDetails: verified
+        ? "Workspace bootstrap installation state was verified."
+        : "Workspace bootstrap installation verification failed."
+      }),
+      stdout: `${result.stdout}${verify.stdout}`,
+      stderr: `${result.stderr}${verify.stderr}`
+    };
+  },
+  expectedOutcomes: ["Workspace dependencies are installed without lifecycle scripts."],
+  postconditions: ["The package-manager command completed.", "Output was captured."],
+  timeoutMs: 300_000,
+  cancellationBehavior: "Terminate workspace bootstrap.",
+  recoveryStrategy: "No automatic rollback is guaranteed.",
+  resultSchema: "status, commandCompleted, setupOperationCompleted, verificationStatus"
+};
+
+const scriptRunDefinition: OperationDefinition = {
+  identifier: "script-run",
+  inputSchema: "packageManager, script, cwd",
+  validate: (operation) =>
+    operation.kind === "script-run" &&
+    isJavaScriptManager(operation.packageManager) &&
+    typeof operation.script === "string" &&
+    operation.script.length > 0 &&
+    typeof operation.cwd === "string",
+  requiredPermissions: ["host-process", "process-execution"],
+  riskClassification: "critical",
+  preconditions: ["explicit host-process approval", "workspace containment"],
+  execute: async ({ action, workspaceRoot, processRunner, signal }) => {
+    const operation = action.operation;
+    if (operation.kind !== "script-run" ||
+        !isJavaScriptManager(operation.packageManager)) {
+      return blockedResult("Project script input was invalid.");
+    }
+    const validation = await new ValidationEngine(processRunner).validate({
+      kind: "script",
+      workspaceRoot,
+      projectRoot: operation.cwd,
+      packageManager: operation.packageManager,
+      script: operation.script,
+      allowHostProcessExecution: true,
+      ...(signal ? { signal } : {})
+    });
+    return validationToOperationResult(
+      validation,
+      [path.join(operation.cwd, "package.json")]
+    );
+  },
+  expectedOutcomes: ["The explicitly approved project script completes."],
+  postconditions: ["Script output was captured.", "The script exit status was verified."],
+  timeoutMs: 300_000,
+  cancellationBehavior: "Terminate the project script process.",
+  recoveryStrategy: "No automatic rollback is guaranteed.",
+  resultSchema: "status, commandCompleted, setupOperationCompleted, verificationStatus"
+};
+
+const compilerDetectionDefinition: OperationDefinition = {
+  identifier: "compiler-detection",
+  inputSchema: "executables[], cwd",
+  validate: (operation) =>
+    operation.kind === "compiler-detection" &&
+    Array.isArray(operation.executables) &&
+    operation.executables.every((executable) => typeof executable === "string") &&
+    typeof operation.cwd === "string",
+  requiredPermissions: ["read-only", "process-execution"],
+  riskClassification: "informational",
+  preconditions: ["workspace containment", "allowlisted compiler executable"],
+  execute: async ({ action, workspaceRoot, processRunner, signal }) => {
+    const operation = action.operation;
+    if (operation.kind !== "compiler-detection") {
+      return blockedResult("Compiler detection input was invalid.");
+    }
+    const validation = await new ValidationEngine(processRunner).validate({
+      kind: "compiler-detection",
+      workspaceRoot,
+      projectRoot: operation.cwd,
+      ...(signal ? { signal } : {})
+    });
+    return validationToOperationResult(validation, []);
+  },
+  expectedOutcomes: ["Available C/C++ compiler executables are detected."],
+  postconditions: ["Compiler version output was captured."],
+  timeoutMs: 30_000,
+  cancellationBehavior: "Terminate compiler probes.",
+  recoveryStrategy: "No recovery is necessary.",
+  resultSchema: "status, commandCompleted, verificationStatus"
+};
+
+const pythonValidationDefinition: OperationDefinition = {
+  identifier: "python-validation",
+  inputSchema: "executable, args[], cwd",
+  validate: (operation) =>
+    operation.kind === "python-validation" &&
+    (operation.executable === "python" || operation.executable === "python3") &&
+    Array.isArray(operation.args) &&
+    operation.args.every((arg) => typeof arg === "string") &&
+    typeof operation.cwd === "string",
+  requiredPermissions: ["host-process", "process-execution"],
+  riskClassification: "critical",
+  preconditions: ["explicit host-process approval", "workspace containment"],
+  execute: async ({ action, workspaceRoot, processRunner, signal }) => {
+    const operation = action.operation;
+    if (operation.kind !== "python-validation") {
+      return blockedResult("Python validation input was invalid.");
+    }
+    const validation = await new ValidationEngine(processRunner).validate({
+      kind: "python-command",
+      workspaceRoot,
+      projectRoot: operation.cwd,
+      executable: operation.executable,
+      args: operation.args,
+      allowHostProcessExecution: true,
+      ...(signal ? { signal } : {})
+    });
+    return validationToOperationResult(validation, [operation.cwd]);
+  },
+  expectedOutcomes: ["The explicitly approved Python validation command completes."],
+  postconditions: ["Validation output was captured.", "The command exit status was verified."],
+  timeoutMs: 300_000,
+  cancellationBehavior: "Terminate the Python validation process.",
+  recoveryStrategy: "No automatic rollback is guaranteed.",
+  resultSchema: "status, commandCompleted, setupOperationCompleted, verificationStatus"
+};
+
+async function executeJavaScriptInstall(
+  operation: JavaScriptInstallOperation,
+  context: OperationExecutionContext
+): Promise<OperationExecutionResult> {
+  const projectRoot = operation.cwd;
+  const manager = operation.packageManager;
+  const manifest = path.join(projectRoot, "package.json");
+  if (!await pathExists(manifest)) {
+    return blockedResult("package.json was not found.");
+  }
+  let packageJson: Record<string, unknown>;
+  try {
+    packageJson = JSON.parse(await fs.readFile(manifest, "utf8")) as Record<string, unknown>;
+  } catch (error) {
+    return blockedResult(
+      `package.json could not be parsed: ${error instanceof Error ? error.message : "invalid JSON"}`
+    );
+  }
+  const packageManagerField = typeof packageJson.packageManager === "string"
+    ? packageJson.packageManager
+    : undefined;
+  if (packageManagerField && !packageManagerField.startsWith(`${manager}@`)) {
+    return blockedResult(
+      `packageManager declares ${packageManagerField}, not ${manager}.`
+    );
+  }
+  const lockfiles = {
+    npm: "package-lock.json",
+    pnpm: "pnpm-lock.yaml",
+    yarn: "yarn.lock",
+    bun: "bun.lock"
+  } as const;
+  const expectedLock = lockfiles[manager];
+  const conflicting = await Promise.all(
+    Object.entries(lockfiles)
+      .filter(([key]) => key !== manager)
+      .map(async ([, file]) => ({
+        file,
+        exists: await pathExists(path.join(projectRoot, file))
+      }))
+  );
+  if (conflicting.some((candidate) => candidate.exists)) {
+    return blockedResult("A conflicting package-manager lockfile was detected.");
+  }
+  const lockfile = path.join(projectRoot, expectedLock);
+  const lockfileExisted = await pathExists(lockfile);
+  if (!lockfileExisted) {
+    return blockedResult(
+      `${manager} installation requires an existing ${expectedLock} lockfile.`
+    );
+  }
+  const manifestSnapshot = await context.recoveryManager.createSnapshot(
+    context.workspaceRoot,
+    manifest,
+    createWorkspaceIdentity(context.workspaceRoot)
+  );
+  const lockSnapshot = lockfileExisted
+    ? await context.recoveryManager.createSnapshot(
+        context.workspaceRoot,
+        lockfile,
+        createWorkspaceIdentity(context.workspaceRoot)
+      )
+    : undefined;
+  const args = javascriptInstallArgs(manager, await readYarnLock(projectRoot));
+  const result = await context.processRunner.run({
+    executable: manager,
+    args,
+    cwd: projectRoot,
+    workspaceRoot: context.workspaceRoot,
+    timeoutMs: 300_000,
+    ...(context.signal ? { signal: context.signal } : {})
+  });
+  const manifestUnchanged = await context.recoveryManager.verifyUnchanged(
+    manifestSnapshot,
+    context.workspaceRoot
+  );
+  const affectedFiles = [manifest];
+  if (lockfileExisted || await pathExists(lockfile)) {
+    affectedFiles.push(lockfile);
+  }
+  if (!manifestUnchanged) {
+    return {
+      ...processResult(result, {
+        affectedFiles,
+        setupOperationCompleted: false,
+        verificationStatus: "failed",
+        verificationDetails: "package.json changed unexpectedly."
+      }),
+      recoveryStatus: "unavailable",
+      recoveryDetails: "The manifest change was not automatically reconciled."
+    };
+  }
+  if (result.status !== "succeeded") {
+    if (lockSnapshot) {
+      let lockExistsNow = false;
+      let currentContent: Buffer | undefined;
+      try {
+        currentContent = await fs.readFile(lockfile);
+        lockExistsNow = true;
+      } catch (error) {
+        if (!isErrorCode(error, "ENOENT")) {
+          return {
+            ...processResult(result, {
+              affectedFiles,
+              setupOperationCompleted: false,
+              verificationStatus: "failed",
+              verificationDetails: "The install command failed and lockfile state could not be inspected."
+            }),
+            recoveryStatus: "unavailable",
+            recoveryDetails: "Lockfile could not be read for recovery; node_modules and external side effects were not rolled back."
+          };
+        }
+      }
+      if (!lockExistsNow) {
+        try {
+          const original = Buffer.from(lockSnapshot.contentBase64, "base64");
+          await writeFileSafely(context.workspaceRoot, lockfile, original, true);
+          return {
+            ...processResult(result, {
+              affectedFiles,
+              setupOperationCompleted: false,
+              verificationStatus: "failed",
+              verificationDetails: "The install command failed; the missing lockfile was restored from snapshot."
+            }),
+            recoveryStatus: "partial",
+            recoveryDetails: "The deleted lockfile was restored; node_modules and external side effects were not rolled back."
+          };
+        } catch {
+          return {
+            ...processResult(result, {
+              affectedFiles,
+              setupOperationCompleted: false,
+              verificationStatus: "failed",
+              verificationDetails: "The install command failed and the deleted lockfile could not be restored."
+            }),
+            recoveryStatus: "blocked",
+            recoveryDetails: "Lockfile restoration failed; node_modules and external side effects were not rolled back."
+          };
+        }
+      }
+      if (currentContent && hash(currentContent) === lockSnapshot.originalHash) {
+        return {
+          ...processResult(result, {
+            affectedFiles,
+            setupOperationCompleted: false,
+            verificationStatus: "failed",
+            verificationDetails: "The package-manager install command failed."
+          }),
+          recoveryStatus: "partial",
+          recoveryDetails: "The lockfile was unchanged; node_modules and external side effects were not rolled back."
+        };
+      }
+      try {
+        await context.recoveryManager.restore(
+          lockSnapshot,
+          hash(currentContent!),
+          context.workspaceRoot
+        );
+      } catch {
+        return {
+          ...processResult(result, {
+            affectedFiles,
+            setupOperationCompleted: false,
+            verificationStatus: "failed",
+            verificationDetails: "The install command failed and lockfile recovery was blocked."
+          }),
+          recoveryStatus: "blocked",
+          recoveryDetails: "The lockfile changed concurrently."
+        };
+      }
+    } else if (await pathExists(lockfile)) {
+      await fs.rm(lockfile, { force: true });
+    }
+    return {
+      ...processResult(result, {
+        affectedFiles,
+        setupOperationCompleted: false,
+        verificationStatus: "failed",
+        verificationDetails: "The package-manager install command failed."
+      }),
+      recoveryStatus: "partial",
+      recoveryDetails: lockSnapshot
+        ? "The lockfile was restored; node_modules and external side effects were not rolled back."
+        : "The new lockfile was removed; node_modules and external side effects were not rolled back."
+    };
+  }
+  const validation = await new ValidationEngine(context.processRunner).validate({
+    kind: "javascript",
+    workspaceRoot: context.workspaceRoot,
+    projectRoot,
+    packageManager: manager,
+    ...(context.signal ? { signal: context.signal } : {})
+  });
+  const verified = validation.status === "passed";
+  return {
+    ...processResult(result, {
+      affectedFiles,
+      setupOperationCompleted: true,
+      verificationStatus: verified ? "verified" : "failed",
+      verificationDetails: verified
+        ? "The package-manager installation state was verified."
+        : `Installation verification failed: ${validation.details}`
+    }),
+    stdout: `${result.stdout}${validation.checks.map((check) => check.stdout ?? "").join("\n")}`,
+    stderr: `${result.stderr}${validation.checks.map((check) => check.stderr ?? "").join("\n")}`,
+    recoveryStatus: "none"
+  };
+}
+
+async function executePythonInstall(
+  operation: PythonInstallOperation,
+  context: OperationExecutionContext
+): Promise<OperationExecutionResult> {
+  const projectRoot = operation.cwd;
+  const venv = path.join(projectRoot, ".venv");
+  const python = await findVenvPython(venv);
+  if (!python) {
+    return blockedResult("The project-local virtual environment was not found.");
+  }
+  let args: string[];
+  let executable: string;
+  let envOverrides: Record<string, string> | undefined;
+  if (operation.packageManager === "pip") {
+    const requirements = path.join(projectRoot, "requirements.txt");
+    if (!await pathExists(requirements)) {
+      return blockedResult("pip setup requires a requirements.txt file.");
+    }
+    const requirementsText = await fs.readFile(requirements, "utf8");
+    const unsafeRequirements = requirementsText
+      .split(/\r?\n/u)
+      .map((line) => line.trim())
+      .filter((line) =>
+        line.length > 0 &&
+        !line.startsWith("#") &&
+        (/^(?:-e|--editable|-r|--requirement|-c|--constraint|-i|--index-url|--extra-index-url|-f|--find-links|--trusted-host|--no-index)\b/u.test(line) ||
+          /^(?:git\+|hg\+|svn\+|bzr\+|https?:\/\/|file:)/iu.test(line) ||
+          line.includes(" @ "))
+      );
+    if (unsafeRequirements.length > 0) {
+      return blockedResult(
+        "pip requirements contain editable, included, custom-index, or direct-source entries that can execute arbitrary code or bypass supply-chain checks."
+      );
+    }
+    executable = python;
+    args = [
+      "-m",
+      "pip",
+      "install",
+      "--disable-pip-version-check",
+      "--no-input",
+      "--only-binary=:all:",
+      "-r",
+      requirements
+    ];
+    envOverrides = { PIP_NO_INPUT: "1", PIP_DISABLE_PIP_VERSION_CHECK: "1" };
+  } else if (operation.packageManager === "uv") {
+    const lock = path.join(projectRoot, "uv.lock");
+    if (!await pathExists(lock)) {
+      return blockedResult("uv setup requires an existing uv.lock file.");
+    }
+    executable = "uv";
+    args = ["sync", "--frozen", "--no-install-project", "--no-build"];
+    envOverrides = { UV_PROJECT_ENVIRONMENT: venv };
+  } else {
+    const lock = path.join(projectRoot, "poetry.lock");
+    if (!await pathExists(lock)) {
+      return blockedResult("Poetry setup requires an existing poetry.lock file.");
+    }
+    executable = "poetry";
+    args = ["install", "--only", "main", "--no-root", "--no-interaction", "--no-ansi"];
+    envOverrides = {
+      POETRY_VIRTUALENVS_IN_PROJECT: "true",
+      POETRY_VIRTUALENVS_CREATE: "false"
+    };
+  }
+  const result = await context.processRunner.run({
+    executable,
+    args,
+    cwd: projectRoot,
+    workspaceRoot: context.workspaceRoot,
+    timeoutMs: 300_000,
+    ...(envOverrides ? { envOverrides } : {}),
+    ...(context.signal ? { signal: context.signal } : {})
+  });
+  if (result.status !== "succeeded") {
+    return {
+      ...processResult(result, {
+      affectedFiles: [venv],
+      setupOperationCompleted: false,
+      verificationStatus: "failed",
+      verificationDetails: "The Python dependency command failed."
+      }),
+      recoveryStatus: "unavailable",
+      recoveryDetails: "Python environment and external side effects were not rolled back."
+    };
+  }
+  const validation = await new ValidationEngine(context.processRunner).validate({
+    kind: "python",
+    workspaceRoot: context.workspaceRoot,
+    projectRoot,
+    packageManager: operation.packageManager,
+    allowHostProcessExecution: false,
+    ...(context.signal ? { signal: context.signal } : {})
+  });
+  const verified = validation.status === "passed";
+  return {
+    ...processResult(result, {
+      affectedFiles: [venv],
+      setupOperationCompleted: true,
+      verificationStatus: verified ? "verified" : "failed",
+      verificationDetails: verified
+        ? "The project-local Python environment passed dependency consistency checks."
+        : `Python dependency verification failed: ${validation.details}`
+    }),
+    stdout: `${result.stdout}${validation.checks.map((check) => check.stdout ?? "").join("\n")}`,
+    stderr: `${result.stderr}${validation.checks.map((check) => check.stderr ?? "").join("\n")}`,
+    recoveryStatus: "none"
+  };
+}
+
+function javascriptInstallArgs(
+  manager: "npm" | "pnpm" | "yarn" | "bun",
+  yarnLock: string | undefined
+): string[] {
+  if (manager === "npm") {
+    return ["ci", "--ignore-scripts", "--no-audit", "--no-fund"];
+  }
+
+  if (manager === "pnpm") {
+    return ["install", "--ignore-scripts", "--frozen-lockfile"];
+  }
+
+  if (manager === "bun") {
+    return ["install", "--ignore-scripts", "--frozen-lockfile"];
+  }
+  const berry = yarnLock?.includes("__metadata:");
+  return berry
+    ? ["install", "--immutable", "--mode=skip-builds"]
+    : ["install", "--ignore-scripts", "--frozen-lockfile"];
+}
+
+function javascriptLockfileName(manager: JavaScriptManager): string {
+  const names: Record<JavaScriptManager, string> = {
+    npm: "package-lock.json",
+    pnpm: "pnpm-lock.yaml",
+    yarn: "yarn.lock",
+    bun: "bun.lock"
+  };
+  return names[manager];
+}
+
+function isJavaScriptManager(manager: string): manager is JavaScriptManager {
+  return manager === "npm" ||
+    manager === "pnpm" ||
+    manager === "yarn" ||
+    manager === "bun";
+}
+
+function isPythonManager(manager: string): manager is PythonManager {
+  return manager === "pip" || manager === "uv" || manager === "poetry";
+}
+
+function javascriptVerifyArgs(manager: "npm" | "pnpm" | "yarn" | "bun"): string[] {
+  if (manager === "npm") {
+    return ["ls", "--depth=0", "--json"];
+  }
+  if (manager === "pnpm") {
+    return ["list", "--depth=0", "--json"];
+  }
+  if (manager === "yarn") {
+    return ["list", "--depth=0", "--json"];
+  }
+  return ["pm", "ls"];
+}
+
+async function readYarnLock(projectRoot: string): Promise<string | undefined> {
+  const lock = path.join(projectRoot, "yarn.lock");
+  try {
+    return await fs.readFile(lock, "utf8");
+  } catch (error) {
+    if (isErrorCode(error, "ENOENT")) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+function processResult(
+  result: ProcessResult,
+  details: {
+    affectedFiles: string[];
+    setupOperationCompleted: boolean;
+    verificationStatus: VerificationStatus;
+    verificationDetails: string;
+  }
+): OperationExecutionResult {
+  const completed = result.exitCode !== undefined ||
+    result.status === "succeeded" ||
+    result.status === "failed";
+  return {
+    status: result.status === "cancelled"
+      ? "cancelled"
+      : result.status === "succeeded"
+        ? "succeeded"
+        : "failed",
+    commandCompleted: completed,
+    setupOperationCompleted: details.setupOperationCompleted,
+    verificationStatus: details.verificationStatus,
+    verificationDetails: details.verificationDetails,
+    ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
+    durationMs: result.durationMs,
+    stdout: redactSecrets(result.stdout),
+    stderr: redactSecrets(result.stderr),
+    ...(result.error ? { error: redactSecrets(result.error) } : {}),
+    affectedFiles: details.affectedFiles
+  };
+}
+
+function validationToOperationResult(
+  report: ValidationReport,
+  affectedFiles: string[],
+  recovery?: {
+    recoveryStatus: "partial";
+    recoveryDetails: string;
+  }
+): OperationExecutionResult {
+  const checks = report.checks;
+  const commandCompleted = checks.some((check) =>
+    check.commandCompleted === true
+  );
+  const status = report.status === "passed"
+    ? "succeeded"
+    : report.status === "skipped"
+      ? "cancelled"
+      : report.status === "blocked"
+        ? "blocked"
+        : "failed";
+  const verificationStatus = report.status === "passed"
+    ? "verified"
+    : report.status === "unknown" || report.status === "skipped"
+      ? "unavailable"
+      : "failed";
+  const exitCode = [...checks].reverse().find((check) => check.exitCode !== undefined)?.exitCode;
+  return {
+    status,
+    commandCompleted,
+    setupOperationCompleted: report.status === "passed",
+    verificationStatus,
+    verificationDetails: report.details,
+    ...(exitCode !== undefined ? { exitCode } : {}),
+    stdout: checks.map((check) => check.stdout ?? "").join("\n"),
+    stderr: checks.map((check) => check.stderr ?? "").join("\n"),
+    ...(report.status !== "passed"
+      ? { error: report.checks.map((check) => check.details).join(" ") }
+      : {}),
+    affectedFiles,
+    ...(recovery ?? {})
+  };
+}
+
+function blockedResult(reason: string): OperationExecutionResult {
+  return {
+    status: "blocked",
+    commandCompleted: false,
+    setupOperationCompleted: false,
+    verificationStatus: "unavailable",
+    verificationDetails: "The operation was blocked before execution.",
+    stdout: "",
+    stderr: "",
+    error: reason,
+    affectedFiles: []
+  };
+}
+
+async function resolveContainedPath(workspaceRoot: string, target: string): Promise<string> {
+  const workspace = await fs.realpath(workspaceRoot);
+  const resolved = path.resolve(workspaceRoot, target);
+  if (await pathExists(resolved)) {
+    const realTarget = await fs.realpath(resolved);
+    if (!isWithinRoot(workspace, realTarget)) {
+      throw new Error("Target path is outside the workspace.");
+    }
+    return realTarget;
+  }
+  let parent = path.dirname(resolved);
+  while (!(await pathExists(parent))) {
+    const next = path.dirname(parent);
+    if (next === parent) {
+      break;
+    }
+    parent = next;
+  }
+  const realParent = await fs.realpath(parent);
+  if (!isWithinRoot(workspace, realParent)) {
+    throw new Error("Target path is outside the workspace.");
+  }
+  return resolved;
+}
+
+async function listFiles(target: string): Promise<string[]> {
+  if (!await pathExists(target)) {
+    return [];
+  }
+  const entries = await fs.readdir(target, { withFileTypes: true });
+  const files: string[] = [];
+  for (const entry of entries) {
+    const full = path.join(target, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...await listFiles(full));
+    } else {
+      files.push(full);
+    }
+  }
+  return files;
+}
+
+async function findVenvPython(venv: string): Promise<string | undefined> {
+  const candidates = [
+    path.join(venv, "bin", "python"),
+    path.join(venv, "Scripts", "python.exe")
+  ];
+  for (const candidate of candidates) {
+    if (await pathExists(candidate)) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
+
+async function pathExists(target: string): Promise<boolean> {
+  try {
+    await fs.stat(target);
+    return true;
+  } catch (error) {
+    if (isErrorCode(error, "ENOENT")) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+function isWithinRoot(root: string, candidate: string): boolean {
+  const relative = path.relative(path.resolve(root), path.resolve(candidate));
+  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+}
+
+function isRealEnvironmentFile(target: string): boolean {
+  const name = path.basename(target).toLowerCase();
+  if (name === ".env.example" || name === ".env.sample" || name === ".env.template") {
+    return false;
+  }
+  return name === ".env" || name.startsWith(".env.");
+}
+
+function createWorkspaceIdentity(workspaceRoot: string): string {
+  return `workspace-${createHash("sha256")
+    .update(path.resolve(workspaceRoot))
+    .digest("hex")
+    .slice(0, 20)}`;
+}
+
+function hash(content: Buffer): string {
+  return createHash("sha256").update(content).digest("hex");
+}
+
+function isErrorCode(error: unknown, code: string): boolean {
+  return typeof error === "object" && error !== null &&
+    "code" in error && error.code === code;
+}
