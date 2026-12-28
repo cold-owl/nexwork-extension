@@ -18,6 +18,7 @@ Nexwork DevSetup is a VS Code development environment control center that perfor
 - **Nexwork: Scan Workspace**
 - **Nexwork: Cancel Execution**
 - **Nexwork: Inspect History**
+- **Nexwork: Provision Missing Environment Tools** — offers only tools confirmed missing by registered read-only probes; each package installation requires a separate modal approval.
 
 ## Install and uninstall (VSIX)
 
@@ -34,4 +35,5 @@ code --uninstall-extension nexwork.nexwork-devsetup
 - Operation history is stored locally with secret redaction in extension global storage (`operations.jsonl`). Recovery snapshots are stored locally under `snapshots/`. Nexwork does not transmit telemetry.
 - In-memory approvals expire and invalidate on restart or whenever the workspace state changes.
 - Only trusted system executable roots (plus validated project-local `.venv` Python binaries) are accepted by default.
+- Machine provisioning uses a fixed package allowlist: Windows user-scope `winget`, macOS `brew`, and Linux `apt-get` when the VS Code host is already running as root. Nexwork never invokes `sudo` or UAC. A registered read-only probe must verify each install; unsupported platforms, version pins and package mappings remain manual.
 - Rollback is not guaranteed for `node_modules`, Python virtual environments, partial CMake outputs, or external/network side effects.
