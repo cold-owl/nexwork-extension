@@ -156,6 +156,11 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       await this.postError("Scan the workspace before provisioning missing tools.");
       return;
     }
+    if (state.plan.stale || !(await this.isPlanCurrent(state.plan))) {
+      await this.markPlanStale(state.plan);
+      await this.postError("The workspace changed after the environment scan. Scan again before provisioning.");
+      return;
+    }
     const platform = resolveEnvironmentPlatform();
     const provisionable = PROVISIONING_CATALOG.filter((definition) => {
       const match = state.environmentInventory.matches.find((item) => item.entryId === definition.entryId);
