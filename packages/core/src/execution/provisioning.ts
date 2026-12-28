@@ -44,7 +44,7 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   } },
   { entryId: "runtime.java", displayName: "Eclipse Temurin JDK", packages: {
     windows: { manager: "winget", packageId: "EclipseAdoptium.Temurin.21.JDK" },
-    linux: { manager: "apt-get", packageId: "temurin-21-jdk", requiresElevation: true },
+    linux: { manager: "apt-get", packageId: "openjdk-21-jdk", requiresElevation: true },
     macos: { manager: "brew", packageId: "temurin" }
   } },
   { entryId: "runtime.rust", displayName: "Rust toolchain", packages: {
@@ -59,7 +59,6 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   } },
   { entryId: "runtime.dotnet", displayName: ".NET SDK", packages: {
     windows: { manager: "winget", packageId: "Microsoft.DotNet.SDK.8" },
-    linux: { manager: "apt-get", packageId: "dotnet-sdk-8.0", requiresElevation: true },
     macos: { manager: "brew", packageId: "dotnet-sdk" }
   } },
   { entryId: "build.cmake", displayName: "CMake", packages: {
@@ -285,7 +284,12 @@ export class EnvironmentProvisioner {
           summary: `Install ${action.displayName} (${action.packageId}) using ${action.manager} on ${action.platform}. Network access and third-party installer code are involved. ${action.securityDisclosure}`
         });
         if (!approved) return blocked(action, "awaiting-approval", "Explicit approval was not granted.");
-        const command = buildPackageCommand(action);
+        let command: { executable: ProvisioningManager; args: string[] };
+        try {
+          command = buildPackageCommand(action, this.catalog);
+        } catch (error) {
+          return blocked(action, "blocked", error instanceof Error ? error.message : "Provisioning action failed catalogue validation.");
+        }
         const process = await this.processRunner.run({
           executable: command.executable, args: command.args,
           cwd: root, workspaceRoot: root, timeoutMs: 15 * 60 * 1000,
@@ -328,9 +332,16 @@ export class EnvironmentProvisioner {
   }
 }
 
-export function buildPackageCommand(action: ProvisioningAction): { executable: ProvisioningManager; args: string[] } {
-  if (!isSafePackageId(action.packageId) || action.version) {
-    throw new Error("Package identifier or version is not eligible for the fixed provisioning adapter.");
+export function buildPackageCommand(
+  action: ProvisioningAction,
+  catalog: readonly ProvisioningPackage[] = PROVISIONING_CATALOG
+): { executable: ProvisioningManager; args: string[] } {
+  const definition = catalog.find((item) => item.entryId === action.entryId);
+  const target = definition?.packages[action.platform];
+  if (!target || target.manager !== action.manager || target.packageId !== action.packageId ||
+      (target.requiresElevation ?? false) !== action.requiresElevation ||
+      !isSafePackageId(action.packageId) || action.version) {
+    throw new Error("Provisioning action does not exactly match a curated package mapping.");
   }
   switch (action.manager) {
     case "winget":
