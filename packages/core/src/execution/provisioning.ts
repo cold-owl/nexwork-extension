@@ -234,7 +234,7 @@ export class EnvironmentProvisioner {
         networkAccess: "required", executesThirdPartyCode: true,
         securityDisclosure: target.requiresElevation
           ? "Installs an operating-system package using an already-elevated Nexwork host process. This changes machine state, accesses a package repository and may run maintainer scripts."
-          : "Installs a package using a user-scoped package manager. This accesses a package repository and may execute installer-provided code."
+          : "Installs a package through a package-manager-managed prefix. This accesses a package repository and may execute installer-provided code."
       });
     };
     for (const requirement of requested.values()) visit(requirement.entryId, []);
