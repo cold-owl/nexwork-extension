@@ -9,7 +9,7 @@ user approval.
 ## Resolution
 
 - Requirements must reference an existing Environment Knowledge Library catalogue ID.
-- Dependencies are resolved topologically; independent actions are grouped for parallel work.
+- Dependencies are resolved topologically; independent actions are grouped into graph layers. Execution currently serializes package-manager calls within each layer to avoid shared package-manager lock contention.
 - Unknown entries, unsupported platform mappings, conflicting versions and dependency cycles
   make the graph invalid. Invalid graphs cannot execute.
 - Installed entry IDs can be supplied from fresh machine inventory so already-present tools
