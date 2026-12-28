@@ -162,9 +162,13 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       return;
     }
     const platform = resolveEnvironmentPlatform();
+    const observedExecutables = new Set(state.environmentInventory.observations
+      .filter((observation) => observation.source === "executable")
+      .map((observation) => observation.name.toLowerCase()));
     const provisionable = PROVISIONING_CATALOG.filter((definition) => {
       const match = state.environmentInventory.matches.find((item) => item.entryId === definition.entryId);
-      if (!match) return false;
+      const target = definition.packages[platform];
+      if (!match || !target || !observedExecutables.has(target.manager)) return false;
       const probes = state.environmentInventory.probes.filter((probe) => probe.entryId === definition.entryId);
       return probes.some((probe) => probe.status === "unavailable");
     });
