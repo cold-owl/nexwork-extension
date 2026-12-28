@@ -1,0 +1,364 @@
+import { createHash } from "node:crypto";
+import path from "node:path";
+import { ProcessRunner } from "./processRunner.js";
+import type { ProcessResult } from "./types.js";
+
+export type ProvisioningPlatform = "windows" | "linux" | "macos";
+export type ProvisioningManager = "winget" | "brew" | "apt-get" | "dnf" | "pacman";
+
+export interface EnvironmentRequirement {
+  /** Stable catalogue ID, e.g. runtime.node. */
+  entryId: string;
+  /** Optional exact version requested by the project. */
+  version?: string;
+  /** Other requirement IDs that must be provisioned first. */
+  dependsOn?: readonly string[];
+  optional?: boolean;
+}
+
+export interface ProvisioningPackage {
+  entryId: string;
+  displayName: string;
+  packages: Partial<Record<ProvisioningPlatform, {
+    manager: ProvisioningManager;
+    packageId: string;
+    /** True when the package manager requires an already-elevated host process. */
+    requiresElevation?: boolean;
+  }>>;
+  /** Package-manager adapters do not guess at version syntax or silently ignore pins. */
+  supportsVersionPin?: boolean;
+}
+
+/** Curated package identifiers only. Values are never accepted from workspace files. */
+export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
+  { entryId: "runtime.node", displayName: "Node.js LTS", packages: {
+    windows: { manager: "winget", packageId: "OpenJS.NodeJS.LTS" },
+    linux: { manager: "apt-get", packageId: "nodejs", requiresElevation: true },
+    macos: { manager: "brew", packageId: "node" }
+  } },
+  { entryId: "runtime.python", displayName: "Python 3", packages: {
+    windows: { manager: "winget", packageId: "Python.Python.3.13" },
+    linux: { manager: "apt-get", packageId: "python3", requiresElevation: true },
+    macos: { manager: "brew", packageId: "python" }
+  } },
+  { entryId: "runtime.java", displayName: "Eclipse Temurin JDK", packages: {
+    windows: { manager: "winget", packageId: "EclipseAdoptium.Temurin.21.JDK" },
+    linux: { manager: "apt-get", packageId: "temurin-21-jdk", requiresElevation: true },
+    macos: { manager: "brew", packageId: "temurin" }
+  } },
+  { entryId: "runtime.rust", displayName: "Rust toolchain", packages: {
+    windows: { manager: "winget", packageId: "Rustlang.Rustup" },
+    linux: { manager: "apt-get", packageId: "rustup", requiresElevation: true },
+    macos: { manager: "brew", packageId: "rustup" }
+  } },
+  { entryId: "runtime.go", displayName: "Go", packages: {
+    windows: { manager: "winget", packageId: "GoLang.Go" },
+    linux: { manager: "apt-get", packageId: "golang-go", requiresElevation: true },
+    macos: { manager: "brew", packageId: "go" }
+  } },
+  { entryId: "runtime.dotnet", displayName: ".NET SDK", packages: {
+    windows: { manager: "winget", packageId: "Microsoft.DotNet.SDK.8" },
+    linux: { manager: "apt-get", packageId: "dotnet-sdk-8.0", requiresElevation: true },
+    macos: { manager: "brew", packageId: "dotnet-sdk" }
+  } },
+  { entryId: "build.cmake", displayName: "CMake", packages: {
+    windows: { manager: "winget", packageId: "Kitware.CMake" },
+    linux: { manager: "apt-get", packageId: "cmake", requiresElevation: true },
+    macos: { manager: "brew", packageId: "cmake" }
+  } },
+  { entryId: "compiler.gcc", displayName: "GCC", packages: {
+    windows: { manager: "winget", packageId: "MSYS2.MSYS2" },
+    linux: { manager: "apt-get", packageId: "build-essential", requiresElevation: true },
+    macos: { manager: "brew", packageId: "gcc" }
+  } },
+  { entryId: "compiler.clang", displayName: "Clang", packages: {
+    windows: { manager: "winget", packageId: "LLVM.LLVM" },
+    linux: { manager: "apt-get", packageId: "clang", requiresElevation: true },
+    macos: { manager: "brew", packageId: "llvm" }
+  } },
+  { entryId: "build.ninja", displayName: "Ninja", packages: {
+    windows: { manager: "winget", packageId: "Ninja-build.Ninja" },
+    linux: { manager: "apt-get", packageId: "ninja-build", requiresElevation: true },
+    macos: { manager: "brew", packageId: "ninja" }
+  } },
+  { entryId: "build.make", displayName: "GNU Make", packages: {
+    windows: { manager: "winget", packageId: "GnuWin32.Make" },
+    linux: { manager: "apt-get", packageId: "make", requiresElevation: true },
+    macos: { manager: "brew", packageId: "make" }
+  } },
+  { entryId: "database.sqlite", displayName: "SQLite", packages: {
+    windows: { manager: "winget", packageId: "SQLite.SQLite" },
+    linux: { manager: "apt-get", packageId: "sqlite3", requiresElevation: true },
+    macos: { manager: "brew", packageId: "sqlite" }
+  } }
+];
+
+export interface ProvisioningAction {
+  id: string;
+  entryId: string;
+  displayName: string;
+  platform: ProvisioningPlatform;
+  manager: ProvisioningManager;
+  packageId: string;
+  version?: string;
+  requiresElevation: boolean;
+  prerequisites: string[];
+  risk: "high" | "critical";
+  networkAccess: "required";
+  executesThirdPartyCode: true;
+  securityDisclosure: string;
+}
+
+export interface ProvisioningGraph {
+  platform: ProvisioningPlatform;
+  actions: ProvisioningAction[];
+  executionOrder: string[];
+  parallelGroups: string[][];
+  unresolved: Array<{ entryId: string; reason: string }>;
+  cycles: string[][];
+  valid: boolean;
+}
+
+export interface ProvisioningApprovalRequest {
+  action: ProvisioningAction;
+  /** Exact human-readable effects and risk are included for the approval UI. */
+  summary: string;
+}
+
+export interface ProvisioningResult {
+  actionId: string;
+  status: "succeeded" | "failed" | "blocked" | "awaiting-approval" | "cancelled";
+  packageId: string;
+  manager: ProvisioningManager;
+  process?: ProcessResult;
+  details: string;
+}
+
+export interface EnvironmentProvisionerOptions {
+  processRunner?: ProcessRunner;
+  catalog?: readonly ProvisioningPackage[];
+  now?: () => Date;
+}
+
+export interface ProvisioningExecutionOptions {
+  workspaceRoot: string;
+  /** Approval callback must be backed by an explicit user action in the host UI. */
+  approve: (request: ProvisioningApprovalRequest) => Promise<boolean>;
+  /** Elevation is never requested or invoked by Nexwork; caller confirms host is already elevated. */
+  elevatedHostConfirmed?: boolean;
+  signal?: AbortSignal;
+  onResult?: (result: ProvisioningResult) => void | Promise<void>;
+}
+
+export class EnvironmentProvisioner {
+  private readonly processRunner: ProcessRunner;
+  private readonly catalog: readonly ProvisioningPackage[];
+
+  constructor(options: EnvironmentProvisionerOptions = {}) {
+    this.processRunner = options.processRunner ?? new ProcessRunner();
+    this.catalog = options.catalog ?? PROVISIONING_CATALOG;
+    validateProvisioningCatalog(this.catalog);
+  }
+
+  resolve(
+    requirements: readonly EnvironmentRequirement[],
+    platform: ProvisioningPlatform,
+    installedEntryIds: readonly string[] = []
+  ): ProvisioningGraph {
+    const definitions = new Map(this.catalog.map((item) => [item.entryId, item]));
+    const requested = new Map<string, EnvironmentRequirement>();
+    const unresolved: ProvisioningGraph["unresolved"] = [];
+    for (const requirement of requirements) {
+      const previous = requested.get(requirement.entryId);
+      if (previous?.version && requirement.version && previous.version !== requirement.version) {
+        unresolved.push({ entryId: requirement.entryId, reason: `Conflicting requested versions: ${previous.version} and ${requirement.version}.` });
+      } else if (!previous) {
+        requested.set(requirement.entryId, requirement);
+      }
+    }
+    const installed = new Set(installedEntryIds);
+    const actions = new Map<string, ProvisioningAction>();
+    const visiting = new Set<string>();
+    const visited = new Set<string>();
+    const cycles: string[][] = [];
+    const visit = (entryId: string, stack: string[]): void => {
+      if (installed.has(entryId) || visited.has(entryId)) return;
+      if (visiting.has(entryId)) {
+        const start = stack.indexOf(entryId);
+        cycles.push([...new Set([...stack.slice(Math.max(0, start)), entryId])].sort());
+        return;
+      }
+      const requirement = requested.get(entryId);
+      const definition = definitions.get(entryId);
+      if (!requirement) {
+        unresolved.push({ entryId, reason: "Required dependency is not declared in the requirement set." });
+        return;
+      }
+      if (!definition) {
+        unresolved.push({ entryId, reason: "No curated provisioning definition exists; manual setup is required." });
+        return;
+      }
+      const target = definition.packages[platform];
+      if (!target) {
+        unresolved.push({ entryId, reason: `No safe ${platform} package adapter is registered.` });
+        return;
+      }
+      if (requirement.version && !definition.supportsVersionPin) {
+        unresolved.push({ entryId, reason: `The ${target.manager} adapter cannot guarantee version ${requirement.version}; refusing an unpinned install.` });
+        return;
+      }
+      visiting.add(entryId);
+      for (const dependency of requirement.dependsOn ?? []) visit(dependency, [...stack, entryId]);
+      visiting.delete(entryId);
+      visited.add(entryId);
+      const prerequisites = (requirement.dependsOn ?? [])
+        .filter((id) => !installed.has(id) && actions.has(id))
+        .map((id) => actions.get(id)!.id);
+      const id = stableActionId({ entryId, platform, manager: target.manager, packageId: target.packageId, version: requirement.version });
+      actions.set(entryId, {
+        id, entryId, displayName: definition.displayName, platform,
+        manager: target.manager, packageId: target.packageId,
+        ...(requirement.version ? { version: requirement.version } : {}),
+        requiresElevation: target.requiresElevation ?? false,
+        prerequisites, risk: target.requiresElevation ? "critical" : "high",
+        networkAccess: "required", executesThirdPartyCode: true,
+        securityDisclosure: target.requiresElevation
+          ? "Installs an operating-system package using an already-elevated Nexwork host process. This changes machine state, accesses a package repository and may run maintainer scripts."
+          : "Installs a package using a user-scoped package manager. This accesses a package repository and may execute installer-provided code."
+      });
+    };
+    for (const requirement of requested.values()) visit(requirement.entryId, []);
+    const actionList = [...actions.values()];
+    const order: string[] = [];
+    const parallelGroups: string[][] = [];
+    const remaining = new Map(actionList.map((action) => [action.id, action]));
+    const completed = new Set<string>();
+    while (remaining.size) {
+      const layer = [...remaining.values()]
+        .filter((action) => action.prerequisites.every((id) => completed.has(id)))
+        .map((action) => action.id).sort();
+      if (!layer.length) break;
+      parallelGroups.push(layer);
+      for (const id of layer) { completed.add(id); order.push(id); remaining.delete(id); }
+    }
+    return {
+      platform, actions: actionList.sort((a, b) => a.id.localeCompare(b.id)),
+      executionOrder: order, parallelGroups, unresolved,
+      cycles: deduplicateCycles(cycles),
+      valid: unresolved.length === 0 && cycles.length === 0 && remaining.size === 0
+    };
+  }
+
+  async execute(
+    graph: ProvisioningGraph,
+    options: ProvisioningExecutionOptions
+  ): Promise<ProvisioningResult[]> {
+    const root = path.resolve(options.workspaceRoot);
+    if (!graph.valid) {
+      return graph.actions.map((action) => ({
+        actionId: action.id, status: "blocked", packageId: action.packageId,
+        manager: action.manager, details: "Provisioning graph is invalid; resolve missing requirements or dependency cycles first."
+      }));
+    }
+    const byId = new Map(graph.actions.map((action) => [action.id, action]));
+    const results: ProvisioningResult[] = [];
+    const failed = new Set<string>();
+    for (const layer of graph.parallelGroups) {
+      const layerResults = await Promise.all(layer.map(async (id): Promise<ProvisioningResult> => {
+        const action = byId.get(id)!;
+        if (options.signal?.aborted) return blocked(action, "cancelled", "Provisioning was cancelled.");
+        if (action.prerequisites.some((dependency) => failed.has(dependency))) {
+          return blocked(action, "blocked", "A prerequisite provisioning action failed.");
+        }
+        if (action.requiresElevation && !options.elevatedHostConfirmed) {
+          return blocked(action, "blocked", "This package requires administrator/root privileges. Nexwork will not invoke sudo, UAC, or an elevation prompt. Start the host with the required privileges only if you explicitly choose to do so.");
+        }
+        const approved = await options.approve({
+          action,
+          summary: `Install ${action.displayName} (${action.packageId}) using ${action.manager} on ${action.platform}. Network access and third-party installer code are involved. ${action.securityDisclosure}`
+        });
+        if (!approved) return blocked(action, "awaiting-approval", "Explicit approval was not granted.");
+        const command = buildPackageCommand(action);
+        const process = await this.processRunner.run({
+          executable: command.executable, args: command.args,
+          cwd: root, workspaceRoot: root, timeoutMs: 15 * 60 * 1000,
+          ...(options.signal ? { signal: options.signal } : {})
+        });
+        const result: ProvisioningResult = {
+          actionId: action.id,
+          status: process.status === "succeeded" ? "succeeded" :
+            process.status === "cancelled" ? "cancelled" : "failed",
+          packageId: action.packageId, manager: action.manager, process,
+          details: process.status === "succeeded"
+            ? `Package manager completed installation of ${action.packageId}. A separate post-install probe is still required.`
+            : process.error ?? process.stderr || `Package manager exited with status ${process.status}.`
+        };
+        return result;
+      }));
+      for (const result of layerResults) {
+        results.push(result);
+        if (result.status !== "succeeded") failed.add(result.actionId);
+        await options.onResult?.(result);
+      }
+      if (options.signal?.aborted) break;
+    }
+    return results;
+  }
+}
+
+export function buildPackageCommand(action: ProvisioningAction): { executable: ProvisioningManager; args: string[] } {
+  if (!isSafePackageId(action.packageId) || action.version) {
+    throw new Error("Package identifier or version is not eligible for the fixed provisioning adapter.");
+  }
+  switch (action.manager) {
+    case "winget":
+      if (action.platform !== "windows") throw new Error("winget is Windows-only.");
+      return { executable: "winget", args: ["install", "--id", action.packageId, "--exact", "--silent", "--scope", "user", "--accept-package-agreements", "--accept-source-agreements"] };
+    case "brew":
+      if (action.platform !== "macos") throw new Error("Homebrew is macOS-only.");
+      return { executable: "brew", args: ["install", action.packageId] };
+    case "apt-get":
+      if (action.platform !== "linux" || !action.requiresElevation) throw new Error("apt-get is available only as an elevated Linux adapter.");
+      return { executable: "apt-get", args: ["install", "--yes", "--no-install-recommends", action.packageId] };
+    case "dnf":
+      if (action.platform !== "linux" || !action.requiresElevation) throw new Error("dnf is available only as an elevated Linux adapter.");
+      return { executable: "dnf", args: ["install", "--assumeyes", action.packageId] };
+    case "pacman":
+      if (action.platform !== "linux" || !action.requiresElevation) throw new Error("pacman is available only as an elevated Linux adapter.");
+      return { executable: "pacman", args: ["-S", "--noconfirm", "--needed", action.packageId] };
+  }
+}
+
+export function validateProvisioningCatalog(catalog: readonly ProvisioningPackage[]): void {
+  const ids = new Set<string>();
+  for (const item of catalog) {
+    if (!item.entryId.trim() || ids.has(item.entryId)) throw new Error(`Invalid or duplicate provisioning entry: ${item.entryId}`);
+    ids.add(item.entryId);
+    if (!item.displayName.trim()) throw new Error(`Provisioning entry ${item.entryId} has no display name.`);
+    for (const [platform, target] of Object.entries(item.packages)) {
+      if (!target || !["windows", "linux", "macos"].includes(platform) ||
+          !["winget", "brew", "apt-get", "dnf", "pacman"].includes(target.manager) ||
+          !isSafePackageId(target.packageId)) {
+        throw new Error(`Provisioning entry ${item.entryId} has an unsafe package mapping.`);
+      }
+      if (target.manager === "winget" && platform !== "windows" ||
+          target.manager === "brew" && platform !== "macos" ||
+          ["apt-get", "dnf", "pacman"].includes(target.manager) && platform !== "linux") {
+        throw new Error(`Provisioning entry ${item.entryId} maps a package manager to the wrong platform.`);
+      }
+    }
+  }
+}
+
+function isSafePackageId(value: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9.+_@-]{0,127}$/u.test(value);
+}
+function stableActionId(value: unknown): string {
+  return `provision-${createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 20)}`;
+}
+function deduplicateCycles(cycles: string[][]): string[][] {
+  return [...new Map(cycles.map((cycle) => [cycle.slice().sort().join("|"), cycle.slice().sort()])).values()];
+}
+function blocked(action: ProvisioningAction, status: ProvisioningResult["status"], details: string): ProvisioningResult {
+  return { actionId: action.id, status, packageId: action.packageId, manager: action.manager, details };
+}
