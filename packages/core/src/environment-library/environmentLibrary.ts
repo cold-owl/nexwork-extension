@@ -91,7 +91,7 @@ export function validateEnvironmentCatalog(value: unknown): EnvironmentCatalogVa
   return { valid: errors.length === 0, errors };
 }
 
-export function normalizeEnvironmentName(value: string): string {export function normalizeEnvironmentName(value: string): string {
+export function normalizeEnvironmentName(value: string): string {
   const trimmed = value.trim().replaceAll("\\", "/");
   const baseName = (trimmed.startsWith("@") ? trimmed : trimmed.split("/").pop() ?? trimmed).toLowerCase();
   return baseName
