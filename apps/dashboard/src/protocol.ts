@@ -471,12 +471,17 @@ function isEnvironmentInventoryReport(value: unknown): value is EnvironmentInven
       !isRecord(value.summary)) {
     return false;
   }
+  const summary = value.summary;
+  if (!isRecord(summary)) {
+    return false;
+  }
   return ["observedNames", "recognizedObservations", "unrecognizedObservations",
-    "ambiguousObservations", "matchedEntries"].every((key) =>
-      typeof value.summary[key] === "number" &&
-      Number.isFinite(value.summary[key]) &&
-      value.summary[key] >= 0
-    );
+    "ambiguousObservations", "matchedEntries"].every((key) => {
+      const count = summary[key];
+      return typeof count === "number" &&
+        Number.isFinite(count) &&
+        count >= 0;
+    });
 }
 
 function isScanReport(value: unknown): value is ScanReport {
