@@ -209,7 +209,8 @@ describe("WorkspaceScanner", () => {
         path.join(root, "tsconfig.json")
       ],
       ciWorkflows: [path.join(root, ".github", "workflows", "ci.yml")],
-      documentationDirs: [path.join(root, "docs")]
+      documentationDirs: [path.join(root, "docs")],
+      environmentVariableNames: []
     });
   });
 
