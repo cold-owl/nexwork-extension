@@ -41,6 +41,24 @@ describe("EnvironmentProvisioner", () => {
     expect(graph.unresolved[0]?.reason).toContain("cannot guarantee version");
   });
 
+  it("does not discard duplicate version constraints", () => {
+    const graph = new EnvironmentProvisioner().resolve([
+      { entryId: "runtime.node" },
+      { entryId: "runtime.node", version: "22" }
+    ], "windows");
+    expect(graph.valid).toBe(false);
+    expect(graph.unresolved[0]?.reason).toContain("cannot guarantee version 22");
+  });
+
+  it("reports conflicting versions for the same requirement", () => {
+    const graph = new EnvironmentProvisioner().resolve([
+      { entryId: "runtime.node", version: "20" },
+      { entryId: "runtime.node", version: "22" }
+    ], "windows");
+    expect(graph.valid).toBe(false);
+    expect(graph.unresolved[0]?.reason).toContain("Conflicting requested versions");
+  });
+
   it("builds fixed argument arrays and never accepts package-manager flags as package IDs", () => {
     const action: ProvisioningAction = {
       id: "test", entryId: "runtime.node", displayName: "Node.js",
