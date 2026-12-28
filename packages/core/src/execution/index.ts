@@ -74,3 +74,22 @@ export type {
   ValidationStatus,
   VerificationStatus
 } from "./types.js";
+
+export {
+  EnvironmentProvisioner,
+  PROVISIONING_CATALOG,
+  buildPackageCommand,
+  validateProvisioningCatalog
+} from "./provisioning.js";
+export type {
+  EnvironmentRequirement,
+  EnvironmentProvisionerOptions,
+  ProvisioningAction,
+  ProvisioningApprovalRequest,
+  ProvisioningExecutionOptions,
+  ProvisioningGraph,
+  ProvisioningManager,
+  ProvisioningPackage,
+  ProvisioningPlatform,
+  ProvisioningResult
+} from "./provisioning.js";
