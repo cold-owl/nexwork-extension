@@ -54,6 +54,7 @@ describe("EnvironmentProvisioner", () => {
         "--scope", "user", "--accept-package-agreements", "--accept-source-agreements"]
     });
     expect(() => buildPackageCommand({ ...action, packageId: "--source;evil" })).toThrow();
+    expect(() => buildPackageCommand({ ...action, packageId: "Other.Publisher.Tool" })).toThrow();
   });
 
   it("detects dependency cycles and refuses execution graphs with cycles", () => {
