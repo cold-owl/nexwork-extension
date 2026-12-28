@@ -551,12 +551,22 @@ describe("OperationRegistry", () => {
     }
   );
 
-  it("rejects symlinks to another file inside the workspace", async () => {
+  it("rejects symlinks to another file inside the workspace", async ({ skip }) => {
     const root = await fixture();
     const real = path.join(root, "real.txt");
     const link = path.join(root, "linked.txt");
     await writeFile(real, "original");
-    await symlink(real, link);
+    try {
+      await symlink(real, link);
+    } catch (error) {
+      const code = typeof error === "object" && error !== null && "code" in error
+        ? error.code
+        : undefined;
+      if (code === "EPERM" || code === "EACCES" || code === "ENOTSUP" || code === "ENOSYS") {
+        skip();
+      }
+      throw error;
+    }
     const setupAction = action(root, {
       kind: "file-change",
       operation: "update",
