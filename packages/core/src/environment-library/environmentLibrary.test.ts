@@ -185,6 +185,7 @@ describe("EnvironmentLibrary", () => {
     const root = await fixture();
     await writeFile(path.join(root, "Cargo.toml"), '[package]\nname = "sample"\nversion = "0.1.0"\n');
     await writeFile(path.join(root, "Cargo.lock"), "# generated lockfile\n");
+    await writeFile(path.join(root, ".env.example"), "DATABASE_URL=postgres://localhost/sample\\nSECRET_TOKEN=example-only-placeholder\\n# COMMENTED_OUT=value\\n");
 
     const scan = await new WorkspaceScanner().scan(root);
     const inventory = buildEnvironmentInventory(scan, undefined, {
