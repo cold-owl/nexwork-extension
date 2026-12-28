@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { ProcessRunner } from "./processRunner.js";
 import type { ProcessResult } from "./types.js";
+import { ENVIRONMENT_CATALOG } from "../environment-library/catalog.js";
 
 export type ProvisioningPlatform = "windows" | "linux" | "macos";
 export type ProvisioningManager = "winget" | "brew" | "apt-get" | "dnf" | "pacman";
@@ -147,6 +148,8 @@ export interface ProvisioningExecutionOptions {
   /** Elevation is never requested or invoked by Nexwork; caller confirms host is already elevated. */
   elevatedHostConfirmed?: boolean;
   signal?: AbortSignal;
+  /** Must run a registered read-only probe after installation; success alone is not proof of a usable toolchain. */
+  verify: (action: ProvisioningAction) => Promise<{ verified: boolean; details: string }>;
   onResult?: (result: ProvisioningResult) => void | Promise<void>;
 }
 
@@ -169,6 +172,10 @@ export class EnvironmentProvisioner {
     const requested = new Map<string, EnvironmentRequirement>();
     const unresolved: ProvisioningGraph["unresolved"] = [];
     for (const requirement of requirements) {
+      if (!ENVIRONMENT_CATALOG.some((entry) => entry.id === requirement.entryId)) {
+        unresolved.push({ entryId: requirement.entryId, reason: "Requirement does not reference a known environment catalogue entry." });
+        continue;
+      }
       const previous = requested.get(requirement.entryId);
       if (previous?.version && requirement.version && previous.version !== requirement.version) {
         unresolved.push({ entryId: requirement.entryId, reason: `Conflicting requested versions: ${previous.version} and ${requirement.version}.` });
@@ -284,16 +291,31 @@ export class EnvironmentProvisioner {
           cwd: root, workspaceRoot: root, timeoutMs: 15 * 60 * 1000,
           ...(options.signal ? { signal: options.signal } : {})
         });
-        const result: ProvisioningResult = {
+        if (process.status !== "succeeded") {
+          return {
+            actionId: action.id,
+            status: process.status === "cancelled" ? "cancelled" : "failed",
+            packageId: action.packageId, manager: action.manager, process,
+            details: process.error ?? (process.stderr || `Package manager exited with status ${process.status}.`)
+          };
+        }
+        let verification: { verified: boolean; details: string };
+        try {
+          verification = await options.verify(action);
+        } catch (error) {
+          verification = {
+            verified: false,
+            details: error instanceof Error ? error.message : "Post-install verification failed."
+          };
+        }
+        return {
           actionId: action.id,
-          status: process.status === "succeeded" ? "succeeded" :
-            process.status === "cancelled" ? "cancelled" : "failed",
+          status: verification.verified ? "succeeded" : "failed",
           packageId: action.packageId, manager: action.manager, process,
-          details: process.status === "succeeded"
-            ? `Package manager completed installation of ${action.packageId}. A separate post-install probe is still required.`
-            : process.error ?? (process.stderr || `Package manager exited with status ${process.status}.`)
+          details: verification.verified
+            ? `Installed ${action.packageId}; post-install verification passed: ${verification.details}`
+            : `Package manager completed, but post-install verification did not pass: ${verification.details}`
         };
-        return result;
       }));
       for (const result of layerResults) {
         results.push(result);
