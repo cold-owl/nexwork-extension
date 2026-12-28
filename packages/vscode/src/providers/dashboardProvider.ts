@@ -32,6 +32,8 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   static readonly viewType = "nexwork.dashboard";
   private view?: vscode.WebviewView;
   private panel: vscode.WebviewPanel | undefined;
+  private messageQueue: Promise<void> = Promise.resolve();
+  private responseWebview: vscode.Webview | undefined;
   private lastScanState:
     | { report: ScanReport; dependencies: DependencyAnalysisReport; plan: SetupPlan }
     | undefined;
@@ -76,7 +78,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
     this.configureWebview(view.webview);
-    view.webview.onDidReceiveMessage((message: unknown) => this.handleMessage(message));
+    view.webview.onDidReceiveMessage((message: unknown) => this.enqueueWebviewMessage(message, view.webview));
   }
 
   openDashboard(): void {
@@ -97,7 +99,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     this.panel = panel;
     panel.onDidDispose(() => { this.panel = undefined; });
     this.configureWebview(panel.webview);
-    panel.webview.onDidReceiveMessage((message: unknown) => this.handleMessage(message));
+    panel.webview.onDidReceiveMessage((message: unknown) => this.enqueueWebviewMessage(message, panel.webview));
   }
 
   async scanWorkspace(): Promise<void> {
@@ -124,6 +126,23 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
         }
       }
     );
+  }
+
+  private enqueueWebviewMessage(message: unknown, source: vscode.Webview): void {
+    const next = this.messageQueue.then(async () => {
+      this.responseWebview = source;
+      try {
+        await this.handleMessage(message);
+      } catch (error) {
+        await source.postMessage({
+          type: "scan-error",
+          message: error instanceof Error ? error.message : "Dashboard request failed."
+        });
+      } finally {
+        this.responseWebview = undefined;
+      }
+    });
+    this.messageQueue = next.then(() => undefined, () => undefined);
   }
 
   private configureWebview(webview: vscode.Webview): void {
@@ -225,6 +244,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   }
 
   private async approveAction(planId: string, actionId: string): Promise<void> {
+    if (!await this.ensureWorkspaceTrusted()) return;
     const plan = this.setupPlanner.retrievePlan(planId);
     const action = plan?.actions.find((candidate) => candidate.id === actionId);
     if (!plan || !action) {
@@ -255,6 +275,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   }
 
   private async startExecution(planId: string): Promise<void> {
+    if (!await this.ensureWorkspaceTrusted()) return;
     const plan = this.setupPlanner.retrievePlan(planId);
     if (!plan) {
       await this.postError("The requested plan was not found.");
@@ -342,6 +363,14 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     await this.getWebview()?.postMessage({ type: "history-result", records });
   }
 
+  private async ensureWorkspaceTrusted(): Promise<boolean> {
+    if (vscode.workspace.isTrusted) return true;
+    await this.postError(
+      "Setup execution is disabled in Restricted Mode. Trust this workspace in VS Code before approving or running changes."
+    );
+    return false;
+  }
+
   private async isPlanCurrent(plan: SetupPlan): Promise<boolean> {
     const roots = vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath);
     if (!roots || roots.length === 0) {
@@ -362,7 +391,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   }
 
   private getWebview(): vscode.Webview | undefined {
-    return this.panel?.webview ?? this.view?.webview;
+    return this.responseWebview ?? this.panel?.webview ?? this.view?.webview;
   }
 
   private getHtml(webview: vscode.Webview): string {

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SetupPlanAction } from "../planner/types.js";
-import { OperationRegistry } from "./operationRegistry.js";
+import { arePipRequirementsSafe, OperationRegistry } from "./operationRegistry.js";
 import { ProcessRunner } from "./processRunner.js";
 import { RecoverySnapshotManager } from "./recovery.js";
 import { ToolchainProbe } from "./toolchainProbe.js";
@@ -101,6 +101,17 @@ function registryContext(
     recoveryManager: new RecoverySnapshotManager(path.join(root, "snapshots"))
   };
 }
+
+describe("pip requirements safety", () => {
+  it("rejects pip options that can override binary-only installation", () => {
+    expect(arePipRequirementsSafe("requests>=2.31\n")).toBe(true);
+    expect(arePipRequirementsSafe("--no-binary=:all:\nrequests==2.31\n")).toBe(false);
+    expect(arePipRequirementsSafe("requests==2.31 --no-binary=:all:\n")).toBe(false);
+    expect(arePipRequirementsSafe("--only-binary=:none:\nrequests==2.31\n")).toBe(false);
+    expect(arePipRequirementsSafe("-r other-requirements.txt\n")).toBe(false);
+    expect(arePipRequirementsSafe("example @ https://example.invalid/pkg.whl\n")).toBe(false);
+  });
+});
 
 describe("OperationRegistry", () => {
   it("runs npm install with lifecycle scripts disabled and verifies installation", async () => {

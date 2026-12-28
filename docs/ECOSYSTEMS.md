@@ -26,7 +26,7 @@
 ### Python
 
 - Project-local `.venv` creation.
-- pip requirements installation with `--only-binary=:all:` and rejection of editable (`-e`/`--editable`), included/constraint (`-r`/`-c`), custom index/link, and direct/VCS/URL source entries.
+- pip requirements installation with `--only-binary=:all:`; pip command-line options, continuations, editable/include directives, and direct/VCS/URL source entries are rejected so requirements files cannot override the binary-only policy.
 - uv (`--frozen --no-install-project --no-build`) and Poetry (`--only main --no-root`) lockfile-based installation.
 - Interpreter, virtual-environment, and `.venv` pip consistency validation.
 - Import checks and build/test/lint commands require separate explicit host-process approval.
@@ -46,7 +46,7 @@
 - Project script validation is explicit and host-process scoped.
 - Recovery for package installation and CMake partial output is limited.
 - User-scoped tool installs outside `defaultTrustedExecutableRoots()` (for example WinGet, `%LOCALAPPDATA%\Programs\Python`, `%APPDATA%\npm`, or custom `nvm`/`pyenv` prefixes) are reported unavailable unless explicitly configured.
-- Windows process termination kills only the direct child process, not grandchild processes.
+- Windows process termination uses `taskkill.exe /T /F` to terminate the spawned process tree. It is not a Windows Job Object and retains a narrow spawn/exit/PID-reuse race window.
 
 ## Unsupported
 

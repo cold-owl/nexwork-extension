@@ -507,6 +507,7 @@ describe("SetupPlanner", () => {
     await writeFile(path.join(root, "index.ts"), "export {};\n");
     await writeJson(path.join(root, "packages", "core", "package.json"), {
       name: "@nexwork/core",
+      dependencies: { "workspace-only-missing": "1.0.0" },
       scripts: { build: "tsc" }
     });
     await writeFile(path.join(root, "packages", "core", "index.ts"), "export {};\n");
@@ -522,12 +523,19 @@ describe("SetupPlanner", () => {
     const memberBuild = plan.actions.find(
       (item) => item.type === "validate-build" && item.targetProject === path.join(root, "packages", "core")
     );
+    const memberInstall = plan.actions.find(
+      (item) => item.type === "install-dependencies" && item.targetProject === path.join(root, "packages", "core")
+    );
 
     expect(runtimeActions).toHaveLength(1);
     expect(runtimeActions[0]?.targetProject).toBe(root);
     expect(pmActions).toHaveLength(1);
     expect(pmActions[0]?.targetProject).toBe(root);
     expect(memberBuild?.prerequisites).toContain(pmActions[0]?.id);
+    expect(memberInstall?.operation.kind).toBe("dependency-install");
+    if (memberInstall?.operation.kind === "dependency-install") {
+      expect(memberInstall.operation.cwd).toBe(root);
+    }
     expect(plan.graphValidation.valid).toBe(true);
   });
 });

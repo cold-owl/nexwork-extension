@@ -113,15 +113,29 @@ export class FileOperationJournal implements OperationJournal {
     await fs.mkdir(path.dirname(this.filePath), { recursive: true });
     try {
       const text = await fs.readFile(this.filePath, "utf8");
-      for (const line of text.split(/\r?\n/u)) {
-        if (!line.trim()) {
-          continue;
+      const lines = text.split(/\r?\n/u);
+      const validLines: string[] = [];
+      let discardedTruncatedTail = false;
+      for (let index = 0; index < lines.length; index += 1) {
+        const line = lines[index] ?? "";
+        if (!line.trim()) continue;
+        try {
+          const value: unknown = JSON.parse(line);
+          if (!isJournalRecord(value)) {
+            throw new Error("Operation journal contains an invalid record.");
+          }
+          this.records.set(value.operationId, value);
+          validLines.push(JSON.stringify(value));
+        } catch (error) {
+          const hasLaterRecords = lines.slice(index + 1).some((remaining) => remaining.trim().length > 0);
+          if (hasLaterRecords) throw error;
+          discardedTruncatedTail = true;
+          break;
         }
-        const value: unknown = JSON.parse(line);
-        if (!isJournalRecord(value)) {
-          throw new Error("Operation journal contains an invalid record.");
-        }
-        this.records.set(value.operationId, value);
+      }
+      const repairedText = validLines.length > 0 ? \`\${validLines.join("\n")}\n\` : "";
+      if (discardedTruncatedTail || repairedText !== text) {
+        await fs.writeFile(this.filePath, repairedText, "utf8");
       }
     } catch (error) {
       if (isErrorCode(error, "ENOENT")) {

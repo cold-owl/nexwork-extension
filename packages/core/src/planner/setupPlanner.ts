@@ -324,7 +324,8 @@ function generateActions(
         packageManager,
         missingDependencies,
         [...runtimeIds.values()],
-        effectivePmId
+        effectivePmId,
+        dependencyProject?.workspaceRoot ?? project.root
       ));
     }
 
@@ -512,7 +513,8 @@ function createInstallDependenciesAction(
   packageManager: PackageManager,
   missingDependencies: readonly DependencyRecord[],
   runtimeIds: readonly string[],
-  packageManagerId: string | undefined
+  packageManagerId: string | undefined,
+  installRoot: string
 ): SetupPlanAction {
   const prerequisites = [...runtimeIds, packageManagerId].filter((id): id is string => Boolean(id));
   const affectedFiles = [...new Set(missingDependencies.flatMap((dependency) =>
@@ -534,7 +536,7 @@ function createInstallDependenciesAction(
       kind: "dependency-install",
       packageManager,
       args: ["install"],
-      cwd: project.root
+      cwd: installRoot
     },
     affectedFiles,
     reversibility: "unknown",

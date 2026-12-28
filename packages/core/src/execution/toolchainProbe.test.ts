@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -114,11 +114,12 @@ describe("ToolchainProbe", () => {
     });
 
     const result = await probe.probeTool("node", root);
+    const canonicalFakeTool = await realpath(fakeTool);
 
     expect(result.status).toBe("blocked-by-policy");
-    expect(result.resolvedExecutable).toBe(fakeTool);
+    expect(result.resolvedExecutable).toBe(canonicalFakeTool);
     expect(result.error).toContain("Blocked by security policy");
-    expect(result.error).toContain(fakeTool);
+    expect(result.error).toContain(canonicalFakeTool);
     expect(result.error).toContain("trustedExecutableRoots");
   });
 });

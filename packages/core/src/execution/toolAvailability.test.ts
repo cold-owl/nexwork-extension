@@ -1,4 +1,4 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -27,7 +27,7 @@ function executableOnPath(name: string): string | undefined {
       const candidate = path.join(directory, `${name}${extension.toLowerCase()}`);
       try {
         if (existsSync(candidate) && statSync(candidate).isFile()) {
-          return candidate;
+          return realpathSync(candidate);
         }
       } catch {
         continue;

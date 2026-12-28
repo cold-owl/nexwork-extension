@@ -931,19 +931,9 @@ async function executePythonInstall(
       return blockedResult("pip setup requires a requirements.txt file.");
     }
     const requirementsText = await fs.readFile(requirements, "utf8");
-    const unsafeRequirements = requirementsText
-      .split(/\r?\n/u)
-      .map((line) => line.trim())
-      .filter((line) =>
-        line.length > 0 &&
-        !line.startsWith("#") &&
-        (/^(?:-e|--editable|-r|--requirement|-c|--constraint|-i|--index-url|--extra-index-url|-f|--find-links|--trusted-host|--no-index)\b/u.test(line) ||
-          /^(?:git\+|hg\+|svn\+|bzr\+|https?:\/\/|file:)/iu.test(line) ||
-          line.includes(" @ "))
-      );
-    if (unsafeRequirements.length > 0) {
+    if (!arePipRequirementsSafe(requirementsText)) {
       return blockedResult(
-        "pip requirements contain editable, included, custom-index, or direct-source entries that can execute arbitrary code or bypass supply-chain checks."
+        "pip requirements contain pip options, continuations, editable/include directives, or direct-source entries. These are blocked so the file cannot override Nexwork's binary-only install policy."
       );
     }
     executable = python;
@@ -1021,6 +1011,18 @@ async function executePythonInstall(
     stderr: `${result.stderr}${validation.checks.map((check) => check.stderr ?? "").join("\n")}`,
     recoveryStatus: "none"
   };
+}
+
+export function arePipRequirementsSafe(text: string): boolean {
+  for (const rawLine of text.split(/\r?\n/u)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    if (line.startsWith("-") || /(?:^|\s)-{1,2}[A-Za-z]/u.test(line)) return false;
+    if (line.endsWith("\\")) return false;
+    if (/^(?:git\+|hg\+|svn\+|bzr\+|https?:\/\/|file:)/iu.test(line) ||
+        line.includes(" @ ")) return false;
+  }
+  return true;
 }
 
 function javascriptInstallArgs(

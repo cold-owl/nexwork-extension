@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -72,6 +72,19 @@ describe("FileOperationJournal", () => {
     const updated = await new FileOperationJournal(filePath).get("operation");
     expect(updated?.status).toBe("succeeded");
     expect(updated?.exitCode).toBe(0);
+  });
+
+  it("recovers valid records before a truncated final JSONL record", async () => {
+    const root = await fixture();
+    const filePath = path.join(root, "journal.jsonl");
+    const valid = JSON.stringify(record());
+    await writeFile(filePath, valid + "\n{\"schemaVersion\":");
+
+    const recovered = await new FileOperationJournal(filePath).list();
+
+    expect(recovered).toHaveLength(1);
+    expect(recovered[0]?.operationId).toBe("operation");
+    expect(await readFile(filePath, "utf8")).toBe(valid + "\n");
   });
 
   it("rejects malformed journal records", async () => {

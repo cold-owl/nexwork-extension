@@ -9,9 +9,10 @@ export async function writeFileSafely(
   create: boolean,
   expectedHash?: string
 ): Promise<void> {
-  const workspace = await fs.realpath(workspaceRoot);
-  const target = path.resolve(workspaceRoot, targetPath);
-  if (!isWithinRoot(workspace, target)) {
+  const workspacePath = path.resolve(workspaceRoot);
+  const workspace = await fs.realpath(workspacePath);
+  const target = path.resolve(workspacePath, targetPath);
+  if (!isWithinRoot(workspacePath, target)) {
     throw new Error("Target is outside the workspace.");
   }
   const parent = path.dirname(target);

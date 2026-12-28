@@ -17,6 +17,12 @@
   "engines": {
     "vscode": "^1.95.0"
   },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Workspace scanning and read-only preflight are available in Restricted Mode. Approvals and setup execution require a trusted workspace."
+    }
+  },
   "categories": [
     "Other"
   ],
