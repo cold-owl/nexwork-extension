@@ -249,8 +249,7 @@ function entryMatchesObservation(
     case "package-manager":
       return aliases.includes(observed) || executables.includes(observed);
     case "environment-variable":
-      return entry.id === "infrastructure.environment-variables" ||
-        environmentVariables.includes(observation.name.toLowerCase());
+      return environmentVariables.includes(observation.name.toLowerCase());
   }
 }
 
