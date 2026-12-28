@@ -1,4 +1,3 @@
-import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -152,7 +151,7 @@ describe("ProcessRunner", () => {
     const processRunner = new ProcessRunner({
       allowedExecutableNames: ["npm"],
       allowedExecutablePaths: [process.execPath],
-      allowedExecutableRoots: [realpathSync(root)],
+      allowedExecutableRoots: [path.dirname(root)],
       pathEnv: bin
     });
     const result = await processRunner.run({

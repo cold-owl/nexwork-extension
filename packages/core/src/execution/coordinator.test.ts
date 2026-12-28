@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -133,8 +134,13 @@ describe("ExecutionCoordinator", () => {
     });
     const setupPlan = plan(root, [nodeAction, npmAction], [["node", "npm"]]);
     const journal = new FileOperationJournal(path.join(root, "journal.jsonl"));
+    const processRunner = new ProcessRunner({
+      trustedExecutableRoots: [path.dirname(realpathSync(process.execPath))]
+    });
     const coordinator = new ExecutionCoordinator({
       journal,
+      processRunner,
+      toolchainProbe: new ToolchainProbe({ processRunner }),
       now: () => new Date("2026-01-01T00:00:00Z")
     });
     const run = await coordinator.executePlan({
