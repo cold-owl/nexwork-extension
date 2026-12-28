@@ -546,10 +546,30 @@ describe("OperationRegistry", () => {
       await expect(new OperationRegistry().execute(
         setupAction.operation,
         registryContext(root, runner(root, "", []), setupAction)
-      )).rejects.toThrow("outside the workspace");
+      )).rejects.toThrow("Symbolic-link targets are unsupported");
       expect(await readFile(outside, "utf8")).toBe("outside");
     }
   );
+
+  it("rejects symlinks to another file inside the workspace", async () => {
+    const root = await fixture();
+    const real = path.join(root, "real.txt");
+    const link = path.join(root, "linked.txt");
+    await writeFile(real, "original");
+    await symlink(real, link);
+    const setupAction = action(root, {
+      kind: "file-change",
+      operation: "update",
+      path: link,
+      content: "changed"
+    });
+
+    await expect(new OperationRegistry().execute(
+      setupAction.operation,
+      registryContext(root, runner(root, "", []), setupAction)
+    )).rejects.toThrow("Symbolic-link targets are unsupported");
+    expect(await readFile(real, "utf8")).toBe("original");
+  });
 
   it.each([
     "-r other.txt",

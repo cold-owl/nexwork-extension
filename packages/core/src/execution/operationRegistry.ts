@@ -1183,6 +1183,10 @@ async function resolveContainedPath(workspaceRoot: string, target: string): Prom
   const workspace = await fs.realpath(workspaceRoot);
   const resolved = path.resolve(workspaceRoot, target);
   if (await pathExists(resolved)) {
+    const targetStat = await fs.lstat(resolved);
+    if (targetStat.isSymbolicLink()) {
+      throw new Error("Symbolic-link targets are unsupported.");
+    }
     const realTarget = await fs.realpath(resolved);
     if (!isWithinRoot(workspace, realTarget)) {
       throw new Error("Target path is outside the workspace.");

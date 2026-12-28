@@ -139,7 +139,7 @@ export class FileOperationJournal implements OperationJournal {
       }
       const repairedText = validLines.length > 0 ? validLines.join("\n") + "\n" : "";
       if (discardedTruncatedTail || repairedText !== text) {
-        await fs.writeFile(this.filePath, repairedText, "utf8");
+        await this.writeAll();
       }
     } catch (error) {
       if (isErrorCode(error, "ENOENT")) {
