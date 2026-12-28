@@ -448,6 +448,7 @@ async function inspectManifest(
       "cargo.toml": "cargo",
       "cargo.lock": "cargo",
       "go.mod": "go",
+      "go.sum": "go",
       "go.work": "go",
       "composer.json": "composer",
       "composer.lock": "composer",
