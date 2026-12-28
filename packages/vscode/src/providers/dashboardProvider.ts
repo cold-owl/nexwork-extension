@@ -638,6 +638,8 @@ async function detectRuntimeVersionConstraint(
       if (manifest.kind === "rust-toolchain") {
         const match = /channel\s*=\s*["']([^"']+)["']/u.exec(content);
         if (match?.[1]) return match[1];
+        const plainToolchain = content.trim();
+        if (plainToolchain && !plainToolchain.startsWith("[")) return plainToolchain;
       }
       if (manifest.kind === "go-mod") {
         const match = /^\s*go\s+([0-9.]+)/mu.exec(content);
