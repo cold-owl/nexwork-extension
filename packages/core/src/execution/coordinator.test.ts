@@ -135,7 +135,7 @@ describe("ExecutionCoordinator", () => {
     const setupPlan = plan(root, [nodeAction, npmAction], [["node", "npm"]]);
     const journal = new FileOperationJournal(path.join(root, "journal.jsonl"));
     const processRunner = new ProcessRunner({
-      trustedExecutableRoots: [path.dirname(realpathSync(process.execPath))]
+      trustedExecutableRoots: [path.dirname(path.dirname(realpathSync(process.execPath)))]
     });
     const coordinator = new ExecutionCoordinator({
       journal,
