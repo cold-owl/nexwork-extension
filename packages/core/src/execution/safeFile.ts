@@ -9,17 +9,19 @@ export async function writeFileSafely(
   create: boolean,
   expectedHash?: string
 ): Promise<void> {
-  const workspacePath = path.resolve(workspaceRoot);
-  const workspace = await fs.realpath(workspacePath);
-  const target = path.resolve(workspacePath, targetPath);
-  if (!isWithinRoot(workspacePath, target)) {
-    throw new Error("Target is outside the workspace.");
-  }
+  const workspace = await fs.realpath(workspaceRoot);
+  const target = path.resolve(workspaceRoot, targetPath);
   const parent = path.dirname(target);
   const existingAncestor = await findExistingAncestor(parent);
   const realAncestor = await fs.realpath(existingAncestor);
-  if (!isWithinRoot(workspace, realAncestor)) {
-    throw new Error("Target parent is outside the workspace.");
+  const canonicalParent = path.resolve(
+    realAncestor,
+    path.relative(existingAncestor, parent)
+  );
+  const canonicalTarget = path.join(canonicalParent, path.basename(target));
+  if (!isWithinRoot(workspace, canonicalParent) ||
+      !isWithinRoot(workspace, canonicalTarget)) {
+    throw new Error("Target parent or target is outside the workspace.");
   }
   await fs.mkdir(parent, { recursive: true });
   const realParent = await fs.realpath(parent);

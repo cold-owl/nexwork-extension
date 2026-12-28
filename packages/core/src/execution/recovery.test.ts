@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -108,6 +108,16 @@ describe("RecoverySnapshotManager", () => {
       "outside the workspace"
     );
     expect(existsSync(escapedDir)).toBe(false);
+  });
+
+  it("accepts canonical absolute target paths inside a workspace", async () => {
+    const root = await fixture();
+    const filePath = path.join(root, "canonical.json");
+    await writeFile(filePath, "before");
+
+    await writeFileSafely(root, await realpath(filePath), "after", false, hash("before"));
+
+    expect(await readFile(filePath, "utf8")).toBe("after");
   });
 
   it("preserves original content when atomic update detects concurrent modification", async () => {
