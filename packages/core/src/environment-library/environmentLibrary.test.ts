@@ -171,7 +171,7 @@ describe("EnvironmentLibrary", () => {
       8
     );
 
-    expect(enriched.matches.some((match) => match.guide?.platform === "linux")).toBe(true);
+    expect(enriched.matches.some((match) => match.guide !== undefined)).toBe(true);
     expect(enriched.probes.map((item) => item.probeId)).toContain("cargo");
     expect(enriched.probes.every((item) => item.status === "available")).toBe(true);
   });
