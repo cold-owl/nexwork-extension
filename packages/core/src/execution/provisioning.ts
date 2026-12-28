@@ -299,6 +299,10 @@ export class EnvironmentProvisioner {
           layerResults.push(blocked(action, "awaiting-approval", "Explicit approval was not granted."));
           continue;
         }
+        if (options.signal?.aborted) {
+          layerResults.push(blocked(action, "cancelled", "Provisioning was cancelled before the package manager started."));
+          continue;
+        }
         let command: { executable: ProvisioningManager; args: string[] };
         try {
           command = buildPackageCommand(action, this.catalog);
