@@ -14,7 +14,6 @@ export interface EnvironmentRequirement {
   version?: string;
   /** Other requirement IDs that must be provisioned first. */
   dependsOn?: readonly string[];
-  optional?: boolean;
 }
 
 export interface ProvisioningPackage {
@@ -137,7 +136,6 @@ export interface ProvisioningResult {
 export interface EnvironmentProvisionerOptions {
   processRunner?: ProcessRunner;
   catalog?: readonly ProvisioningPackage[];
-  now?: () => Date;
 }
 
 export interface ProvisioningExecutionOptions {
@@ -368,6 +366,7 @@ export function validateProvisioningCatalog(catalog: readonly ProvisioningPackag
     if (!item.entryId.trim() || ids.has(item.entryId)) throw new Error(`Invalid or duplicate provisioning entry: ${item.entryId}`);
     ids.add(item.entryId);
     if (!item.displayName.trim()) throw new Error(`Provisioning entry ${item.entryId} has no display name.`);
+    if (Object.keys(item.packages).length === 0) throw new Error(`Provisioning entry ${item.entryId} has no platform package mappings.`);
     for (const [platform, target] of Object.entries(item.packages)) {
       if (!target || !["windows", "linux", "macos"].includes(platform) ||
           !["winget", "brew", "apt-get", "dnf", "pacman"].includes(target.manager) ||
