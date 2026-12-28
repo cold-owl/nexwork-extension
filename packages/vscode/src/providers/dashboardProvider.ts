@@ -192,6 +192,11 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       }
     );
     if (!selected?.length) return;
+    if (state.plan.stale || !(await this.isPlanCurrent(state.plan))) {
+      await this.markPlanStale(state.plan);
+      await this.postError("The workspace changed while selecting requirements. Scan again before provisioning.");
+      return;
+    }
     const requirements = await Promise.all(selected.map(async (item) => {
       const entryId = item.description!;
       const version = await detectRuntimeVersionConstraint(state.report, entryId);
