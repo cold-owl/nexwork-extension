@@ -83,7 +83,7 @@ function runner(root: string, commandDir: string, names: string[]): ProcessRunne
   return new ProcessRunner({
     allowedExecutableNames: names,
     allowedExecutablePaths: [process.execPath],
-    allowedExecutableRoots: [path.dirname(root)],
+    allowedExecutableRoots: [commandDir || root],
     pathEnv: commandDir
   });
 }

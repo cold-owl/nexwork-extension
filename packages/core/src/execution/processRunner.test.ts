@@ -151,7 +151,7 @@ describe("ProcessRunner", () => {
     const processRunner = new ProcessRunner({
       allowedExecutableNames: ["npm"],
       allowedExecutablePaths: [process.execPath],
-      allowedExecutableRoots: [path.dirname(root)],
+      allowedExecutableRoots: [bin, scripts],
       pathEnv: bin
     });
     const result = await processRunner.run({
