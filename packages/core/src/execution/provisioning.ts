@@ -176,6 +176,14 @@ export class EnvironmentProvisioner {
         unresolved.push({ entryId: requirement.entryId, reason: `Conflicting requested versions: ${previous.version} and ${requirement.version}.` });
       } else if (!previous) {
         requested.set(requirement.entryId, requirement);
+      } else {
+        requested.set(requirement.entryId, {
+          ...previous,
+          ...(previous.version || !requirement.version ? {} : { version: requirement.version }),
+          ...(previous.dependsOn || requirement.dependsOn
+            ? { dependsOn: [...new Set([...(previous.dependsOn ?? []), ...(requirement.dependsOn ?? [])])] }
+            : {})
+        });
       }
     }
     const installed = new Set(installedEntryIds);
