@@ -48,8 +48,6 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   } },
   { entryId: "runtime.rust", displayName: "Rust toolchain", packages: {
     windows: { manager: "winget", packageId: "Rustlang.Rustup" },
-    linux: { manager: "apt-get", packageId: "rustup", requiresElevation: true },
-    macos: { manager: "brew", packageId: "rustup" }
   } },
   { entryId: "runtime.go", displayName: "Go", packages: {
     windows: { manager: "winget", packageId: "GoLang.Go" },
@@ -66,13 +64,11 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     macos: { manager: "brew", packageId: "cmake" }
   } },
   { entryId: "compiler.gcc", displayName: "GCC", packages: {
-    linux: { manager: "apt-get", packageId: "build-essential", requiresElevation: true },
-    macos: { manager: "brew", packageId: "gcc" }
+    linux: { manager: "apt-get", packageId: "build-essential", requiresElevation: true }
   } },
   { entryId: "compiler.clang", displayName: "Clang", packages: {
     windows: { manager: "winget", packageId: "LLVM.LLVM" },
-    linux: { manager: "apt-get", packageId: "clang", requiresElevation: true },
-    macos: { manager: "brew", packageId: "llvm" }
+    linux: { manager: "apt-get", packageId: "clang", requiresElevation: true }
   } },
   { entryId: "build.ninja", displayName: "Ninja", packages: {
     windows: { manager: "winget", packageId: "Ninja-build.Ninja" },
@@ -80,8 +76,7 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     macos: { manager: "brew", packageId: "ninja" }
   } },
   { entryId: "build.make", displayName: "GNU Make", packages: {
-    linux: { manager: "apt-get", packageId: "make", requiresElevation: true },
-    macos: { manager: "brew", packageId: "make" }
+    linux: { manager: "apt-get", packageId: "make", requiresElevation: true }
   } },
   { entryId: "database.sqlite", displayName: "SQLite", packages: {
     windows: { manager: "winget", packageId: "SQLite.SQLite" },
