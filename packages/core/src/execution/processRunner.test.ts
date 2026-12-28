@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -151,7 +152,7 @@ describe("ProcessRunner", () => {
     const processRunner = new ProcessRunner({
       allowedExecutableNames: ["npm"],
       allowedExecutablePaths: [process.execPath],
-      allowedExecutableRoots: [root],
+      allowedExecutableRoots: [realpathSync(root)],
       pathEnv: bin
     });
     const result = await processRunner.run({
@@ -161,7 +162,7 @@ describe("ProcessRunner", () => {
       workspaceRoot: root
     });
 
-    expect(result.status).toBe("succeeded");
+    expect(result.status, result.error ?? result.status).toBe("succeeded");
     expect(result.stdout).toBe("shim-ok");
   });
 

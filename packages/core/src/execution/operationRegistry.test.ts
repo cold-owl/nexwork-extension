@@ -151,7 +151,7 @@ describe("OperationRegistry", () => {
       setupAction.operation,
       registryContext(root, processRunner, setupAction)
     );
-    expect(result.status).toBe("succeeded");
+    expect(result.status, result.error ?? result.verificationDetails ?? result.status).toBe("succeeded");
     expect(result.commandCompleted).toBe(true);
     expect(result.setupOperationCompleted).toBe(true);
     expect(result.verificationStatus).toBe("verified");
