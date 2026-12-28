@@ -202,6 +202,13 @@ describe("EnvironmentLibrary", () => {
     )).toBe(true);
     expect(ids).toContain("language.rust");
     expect(ids).toContain("package-manager.cargo");
+    const projectVariables = inventory.observations.filter((item) =>
+      item.source === "environment-variable"
+    );
+    expect(projectVariables.map((item) => item.name)).toContain("DATABASE_URL");
+    expect(projectVariables.map((item) => item.name)).toContain("SECRET_TOKEN");
+    expect(projectVariables.map((item) => item.name)).not.toContain("COMMENTED_OUT");
+    expect(JSON.stringify(inventory)).not.toContain("example-only-placeholder");
     expect(inventory.summary.unrecognizedObservations).toBeGreaterThanOrEqual(0);
   });
 });

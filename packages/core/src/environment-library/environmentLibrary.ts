@@ -372,6 +372,13 @@ export function createProjectEnvironmentObservations(
       observations.push({ name: packageManager, source: "package-manager", location: project.root });
     }
   }
+  for (const name of scanReport.metadata?.environmentVariableNames ?? []) {
+    observations.push({
+      name,
+      source: "environment-variable",
+      location: scanReport.workspaceRoot
+    });
+  }
   for (const project of dependencyAnalysis?.projects ?? []) {
     if (project.packageManager !== "unknown" && project.packageManager !== "multiple") {
       observations.push({

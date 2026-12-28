@@ -92,7 +92,10 @@ const PROJECT_MANIFEST_NAMES = new Set([
   "mix.exs",
   "stack.yaml",
   "package.swift",
-  "package.resolved"
+  "package.resolved",
+  ".env.example",
+  ".env.sample",
+  ".env.template"
 ]);
 
 const LANGUAGE_EXTENSIONS: Readonly<Record<string, Language>> = {
@@ -161,6 +164,7 @@ export class WorkspaceScanner {
     const typescriptConfigs = new Set<string>();
     const ciWorkflows = new Set<string>();
     const documentationDirs = new Set<string>();
+    const environmentVariableNames = new Set<string>();
     let filesScanned = 0;
     let directoriesScanned = 0;
     let truncated = false;
@@ -209,6 +213,19 @@ export class WorkspaceScanner {
         }
         filesScanned += 1;
         const lowerFileName = entry.name.toLowerCase();
+        if (isEnvironmentTemplateName(lowerFileName)) {
+          try {
+            const templateContent = await readUtf8FileBounded(entryPath, this.options.maxMetadataFileBytes);
+            for (const variableName of extractEnvironmentVariableNames(templateContent)) {
+              environmentVariableNames.add(variableName);
+            }
+          } catch (error) {
+            warnings.push({
+              path: entryPath,
+              message: error instanceof Error ? error.message : "Unable to read environment template"
+            });
+          }
+        }
         if (/^tsconfig(?:\.[^.]+)?\.json$/u.test(lowerFileName)) {
           typescriptConfigs.add(entryPath);
         }
@@ -262,7 +279,8 @@ export class WorkspaceScanner {
     const workspaceStateFingerprint = createWorkspaceStateFingerprint(
       projectList,
       confirmedLanguages,
-      warnings
+      warnings,
+      [...environmentVariableNames].sort()
     );
 
     return {
@@ -280,10 +298,26 @@ export class WorkspaceScanner {
       metadata: {
         typescriptConfigs: [...typescriptConfigs].sort(),
         ciWorkflows: [...ciWorkflows].sort(),
-        documentationDirs: [...documentationDirs].sort()
+        documentationDirs: [...documentationDirs].sort(),
+        environmentVariableNames: [...environmentVariableNames].sort()
       }
     };
   }
+}
+
+function isEnvironmentTemplateName(name: string): boolean {
+  return /^\.env(?:\.[a-z0-9_-]+)*\.(?:example|sample|template)$/iu.test(name);
+}
+
+function extractEnvironmentVariableNames(content: string): string[] {
+  const names = new Set<string>();
+  for (const line of content.split(/\r?\n/u)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/u.exec(trimmed);
+    if (match?.[1]) names.add(match[1]);
+  }
+  return [...names].sort();
 }
 
 function isProjectManifestName(name: string): boolean {
@@ -521,7 +555,8 @@ function fingerprint(text: string): string {
 function createWorkspaceStateFingerprint(
     projects: readonly DetectedProject[],
     languages: readonly Language[],
-    warnings: readonly ScanWarning[]
+    warnings: readonly ScanWarning[],
+    environmentVariableNames: readonly string[] = []
   ): string {
     const state = {
       projects: projects.map((project) => ({
@@ -537,7 +572,8 @@ function createWorkspaceStateFingerprint(
         packageManagers: project.packageManagers
       })),
       languages,
-      warnings
+      warnings,
+      environmentVariableNames
     };
     return createHash("sha256").update(JSON.stringify(state)).digest("hex");
 }
