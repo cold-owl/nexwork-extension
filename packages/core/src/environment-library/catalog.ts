@@ -12,7 +12,7 @@ interface CatalogSeed {
   id: string;
   name: string;
   category: EnvironmentCategory;
-  description: string;
+  description?: string;
   aliases?: readonly string[];
   executables?: readonly string[];
   projectFiles?: readonly string[];
@@ -72,7 +72,7 @@ function makeEntry(seed: CatalogSeed): EnvironmentCatalogEntry {
     id: seed.id,
     name: seed.name,
     category: seed.category,
-    description: seed.description,
+    description: seed.description ?? `${seed.name} detection and setup metadata.`,
     aliases: seed.aliases ?? [],
     executables: seed.executables ?? [],
     projectFiles: seed.projectFiles ?? [],
