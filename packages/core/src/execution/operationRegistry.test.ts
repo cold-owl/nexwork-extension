@@ -1,4 +1,5 @@
-import { chmod, mkdtemp, mkdir, readFile, realpathSync, rm, symlink, writeFile } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import { chmod, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
