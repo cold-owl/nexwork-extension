@@ -14,7 +14,8 @@ export function activate(context: vscode.ExtensionContext): NexworkDashboardProv
     vscode.commands.registerCommand("nexwork.openDashboard", () => provider.openDashboard()),
     vscode.commands.registerCommand("nexwork.scanWorkspace", () => provider.scanWorkspace()),
     vscode.commands.registerCommand("nexwork.cancelExecution", () => provider.cancelExecution()),
-    vscode.commands.registerCommand("nexwork.inspectHistory", () => provider.inspectHistory())
+    vscode.commands.registerCommand("nexwork.inspectHistory", () => provider.inspectHistory()),
+    vscode.commands.registerCommand("nexwork.provisionEnvironment", () => provider.provisionMissingEnvironment())
   );
   return provider;
 }
