@@ -624,15 +624,15 @@ async function detectRuntimeVersionConstraint(
         }
       }
       if (manifest.kind === "pyproject") {
-        const match = /requires-python\\s*=\\s*["']([^"']+)["']/u.exec(content);
+        const match = /requires-python\s*=\s*["']([^"']+)["']/u.exec(content);
         if (match?.[1]) return match[1];
       }
       if (manifest.kind === "rust-toolchain") {
-        const match = /channel\\s*=\\s*["']([^"']+)["']/u.exec(content);
+        const match = /channel\s*=\s*["']([^"']+)["']/u.exec(content);
         if (match?.[1]) return match[1];
       }
       if (manifest.kind === "go-mod") {
-        const match = /^\\s*go\\s+([0-9.]+)/mu.exec(content);
+        const match = /^\s*go\s+([0-9.]+)/mu.exec(content);
         if (match?.[1]) return match[1];
       }
       if (manifest.kind === "global-json") {
@@ -647,7 +647,7 @@ async function detectRuntimeVersionConstraint(
         }
       }
       if (manifest.kind === "maven" || manifest.kind === "gradle") {
-        const match = /(?:JavaLanguageVersion\\.of|<maven\\.compiler\\.(?:release|source|target)>)[(>\\s]*["']?([0-9.]+)/u.exec(content);
+        const match = /(?:JavaLanguageVersion\.of|<maven\.compiler\.(?:release|source|target)>)[(>\s]*["']?([0-9.]+)/u.exec(content);
         if (match?.[1]) return match[1];
       }
     }
