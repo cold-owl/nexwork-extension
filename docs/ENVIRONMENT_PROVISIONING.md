@@ -46,7 +46,10 @@ runs `sudo`, requests UAC elevation, prompts for passwords or escalates privileg
 A successful package-manager exit is not treated as proof that the environment is usable.
 The caller must supply a `verify` callback that runs an appropriate registered read-only
 probe after installation. Failed or unavailable verification is reported as a failed
-provisioning result, not success.
+provisioning result, not success. Installers may update the operating-system PATH outside
+the already-running VS Code process; if a tool was installed but its probe reports
+`missing-executable`, reload the VS Code window and scan again before retrying. Nexwork
+does not claim the package was rolled back when post-install verification fails.
 
 The host should persist each result in the existing operation journal and invalidate/rebuild
 the environment inventory after execution. The core API exposes `onResult` for this purpose.
