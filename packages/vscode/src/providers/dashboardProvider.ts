@@ -202,7 +202,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     const provisioner = new EnvironmentProvisioner({ processRunner: this.processRunner });
     const graph = provisioner.resolve(requirements, platform, installedEntryIds);
     if (!graph.valid) {
-      const details = graph.unresolved.map((item) => `${item.entryId}: ${item.reason}`).join("\\n");
+      const details = graph.unresolved.map((item) => `${item.entryId}: ${item.reason}`).join("\n");
       await vscode.window.showWarningMessage(
         `Nexwork cannot safely provision this selection. ${details}`,
         { modal: true }
