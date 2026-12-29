@@ -278,7 +278,7 @@ export function createSetupPlan(
         if (reqFp) {
           actionInventoryFingerprints[actionId] = reqFp;
         }
-        const entry = findCatalogEntry(req.entryId);
+        const entry = findCatalogEntry(prov.catalogEntryId);
         const prerequisites = req.dependsOn
           .map((depId) => provisionActionIds.get(depId))
           .filter((id): id is string => Boolean(id));
@@ -286,7 +286,8 @@ export function createSetupPlan(
         const operation: SetupPlanAction["operation"] = {
           kind: "environment-provision",
           entryId: req.entryId,
-          displayName: req.displayName,
+          catalogEntryId: prov.catalogEntryId,
+          displayName: prov.catalogDisplayName,
           platform: prov.platform,
           manager: prov.manager,
           packageId: prov.packageId,
@@ -299,7 +300,7 @@ export function createSetupPlan(
           actions.push(createAction({
             id: actionId,
             type: "provision-environment",
-            title: `Install ${req.displayName} via ${prov.manager}`,
+            title: `Install ${prov.catalogDisplayName} to fulfil ${req.displayName} via ${prov.manager}`,
             explanation: req.reason,
             targetWorkspace: input.scanReport.workspaceRoot,
             targetProject: input.scanReport.workspaceRoot,
@@ -307,7 +308,7 @@ export function createSetupPlan(
             risk: prov.risk,
             approval: "explicit",
             prerequisites,
-            expectedOutcome: `${req.displayName} (${prov.packageId}) will be installed in ${prov.scope} scope and verified with read-only probes.`,
+            expectedOutcome: `${prov.catalogDisplayName} (${prov.packageId}) will be installed in ${prov.scope} scope to fulfil ${req.displayName}, then verified with read-only probes.`,
             operation,
             affectedFiles: [],
             reversibility: "irreversible",

@@ -145,6 +145,8 @@ export type ProposedOperation =
   | {
       kind: "environment-provision";
       entryId: string;
+      /** Optional concrete catalogue mapping when an alternative fulfils entryId. */
+      catalogEntryId?: string;
       displayName: string;
       platform: ProvisioningPlatform;
       manager: ProvisioningManager;

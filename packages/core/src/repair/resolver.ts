@@ -145,9 +145,6 @@ export function resolveRepairDependencies(
     const constraintMerge = mergeVersionConstraints(item.constraints);
     const probes = probesByEntry.get(item.entryId) ?? [];
     const availableProbe = probes.find((p) => p.status === "available");
-    const blockedProbe = probes.find((p) => p.status === "blocked-by-policy");
-    const unavailableProbe = probes.find((p) => p.status === "unavailable");
-
     // Check alternative providers if this entry itself isn't available.
     const availableAlternative = !availableProbe
       ? item.alternatives.find((altId) =>
@@ -165,19 +162,28 @@ export function resolveRepairDependencies(
         ? (probesByEntry.get(availableAlternative) ?? []).find((p) => p.status === "available")
         : undefined);
     const installedVersion = effectiveProbe?.version;
-    const resolvedExecutable = effectiveProbe?.resolvedExecutable ?? blockedProbe?.resolvedExecutable;
 
-    const providerDef = provisioningMap.get(item.entryId);
-    const platformMapping = providerDef?.packages[input.platform];
-    const resolvedProvider: ResolvedProviderInfo | undefined = platformMapping
+    const providerCandidates = [item.entryId, ...item.alternatives.filter((entryId) => entryId !== item.entryId)];
+    const providerEntryId = providerCandidates.find((entryId) =>
+      Boolean(provisioningMap.get(entryId)?.packages[input.platform])
+    );
+    const providerDef = providerEntryId ? provisioningMap.get(providerEntryId) : undefined;
+    const platformMapping = providerEntryId ? providerDef?.packages[input.platform] : undefined;
+    const providerProbes = providerEntryId ? probesByEntry.get(providerEntryId) ?? [] : [];
+    const blockedProviderProbe = providerProbes.find((p) => p.status === "blocked-by-policy");
+    const unavailableProviderProbe = providerProbes.find((p) => p.status === "unavailable");
+    const resolvedExecutable = effectiveProbe?.resolvedExecutable ?? blockedProviderProbe?.resolvedExecutable;
+    const resolvedProvider: ResolvedProviderInfo | undefined = providerEntryId && providerDef && platformMapping
       ? {
+          catalogEntryId: providerEntryId,
+          catalogDisplayName: providerDef.displayName,
           manager: platformMapping.manager,
           packageId: platformMapping.packageId,
           platform: input.platform,
           scope: platformMapping.requiresElevation ? "machine" : "user",
           requiresElevation: platformMapping.requiresElevation ?? false,
           risk: platformMapping.requiresElevation ? "critical" : "high",
-          supportsVersionPin: providerDef?.supportsVersionPin ?? false
+          supportsVersionPin: providerDef.supportsVersionPin ?? false
         }
       : undefined;
 
@@ -227,16 +233,16 @@ export function resolveRepairDependencies(
           ? `Satisfied by alternative provider ${availableAlternative}${installedVersion ? ` (${installedVersion})` : ""}.`
           : `Detected ${item.displayName}${installedVersion ? ` ${installedVersion}` : ""}${constraintMerge.merged ? ` matching ${constraintMerge.merged}` : ""}.`;
       }
-    } else if (blockedProbe || blockedAlternative) {
+    } else if (blockedProviderProbe) {
       status = "blocked-by-policy";
-      const bp = blockedProbe ?? (probesByEntry.get(blockedAlternative!) ?? []).find((p) => p.status === "blocked-by-policy")!;
-      reason = bp.error ?? `Executable for ${item.displayName} was found but blocked by trusted-root security policy.`;
+      reason = blockedProviderProbe.error ??
+        `The selected provider executable for ${item.displayName} was found but blocked by trusted-root security policy.`;
       conflicts.push({
         entryId: item.entryId,
         kind: "policy-blocked",
         message: reason
       });
-    } else if (unavailableProbe || probes.length > 0 && probes.every((p) => p.status === "unavailable")) {
+    } else if (unavailableProviderProbe) {
       if (!resolvedProvider) {
         status = item.alternatives.length > 0 ? "manual" : "unsupported";
         reason = item.alternatives.length > 0
@@ -256,7 +262,7 @@ export function resolveRepairDependencies(
         });
       } else {
         status = "missing";
-        reason = `${item.displayName} was confirmed missing by read-only probe and can be provisioned via ${resolvedProvider.manager} (${resolvedProvider.packageId}).`;
+        reason = `${item.displayName} was confirmed missing; ${resolvedProvider.catalogDisplayName} can fulfil the requirement via ${resolvedProvider.manager} (${resolvedProvider.packageId}).`;
       }
     } else if (probes.length === 0) {
       if (!resolvedProvider && item.category === "library") {

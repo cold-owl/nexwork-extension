@@ -56,6 +56,9 @@ export interface ExtractedEnvironmentRequirement {
 }
 
 export interface ResolvedProviderInfo {
+  /** Concrete catalogue entry used to fulfil this logical requirement. */
+  catalogEntryId: string;
+  catalogDisplayName: string;
   manager: ProvisioningManager;
   packageId: string;
   platform: ProvisioningPlatform;
