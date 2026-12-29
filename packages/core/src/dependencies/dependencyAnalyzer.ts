@@ -11,6 +11,24 @@ import {
   parseBunLock,
   parseCMakeFindPackages,
   parseConanRequirements,
+  parseCargoManifest,
+  parseComposerLock,
+  parseComposerManifest,
+  parseDenoLock,
+  parseDenoManifest,
+  parseGemfile,
+  parseGemfileLock,
+  parseGoMod,
+  parseGoSum,
+  parseGradleDependencies,
+  parseGradleLock,
+  parseMavenPom,
+  parseNugetLock,
+  parseNugetProject,
+  parsePubspecLock,
+  parsePubspecYaml,
+  parseSwiftPackageManifest,
+  parseSwiftResolved,
   parseJson,
   parsePackageLock,
   parsePnpmLock,
@@ -398,6 +416,132 @@ export class DependencyAnalyzer {
             });
           }
           manifestManagers.push("conan");
+        } else if (manifest.kind === "cargo") {
+          if (path.basename(manifest.path).toLowerCase() === "cargo.toml") {
+            for (const dependency of parseCargoManifest(text)) {
+              declarations.push({
+                name: dependency.name, requestedRange: dependency.requestedRange,
+                type: dependency.type, sourceKind: "cargo", sourceManifest: manifest.path
+              });
+            }
+            manifestManagers.push("cargo");
+          } else {
+            lockEntries.push(...parseTomlLock(text).map((entry) => ({ ...entry, manager: "cargo" as const })));
+            lockManagers.push("cargo");
+            lockfileManagers.push("cargo");
+          }
+        } else if (manifest.kind === "go-mod") {
+          if (path.basename(manifest.path).toLowerCase() === "go.mod") {
+            const parsed = parseGoMod(text);
+            for (const dependency of parsed.dependencies) {
+              declarations.push({
+                name: dependency.name, requestedRange: dependency.requestedRange,
+                type: dependency.type, sourceKind: "go", sourceManifest: manifest.path
+              });
+            }
+            if (parsed.goVersion) runtimeRequirement = parsed.goVersion;
+            manifestManagers.push("go");
+          } else if (path.basename(manifest.path).toLowerCase() === "go.sum") {
+            lockEntries.push(...parseGoSum(text).map((entry) => ({ ...entry, manager: "go" as const })));
+            lockManagers.push("go");
+            lockfileManagers.push("go");
+          }
+        } else if (manifest.kind === "composer") {
+          for (const dependency of parseComposerManifest(text)) {
+            declarations.push({
+              name: dependency.name, requestedRange: dependency.requestedRange,
+              type: dependency.type, sourceKind: "composer", sourceManifest: manifest.path
+            });
+          }
+          manifestManagers.push("composer");
+        } else if (manifest.kind === "composer-lock") {
+          lockEntries.push(...parseComposerLock(text).map((entry) => ({ ...entry, manager: "composer" as const })));
+          lockManagers.push("composer");
+          lockfileManagers.push("composer");
+        } else if (manifest.kind === "gemfile") {
+          for (const dependency of parseGemfile(text)) {
+            declarations.push({
+              name: dependency.name, requestedRange: dependency.requestedRange,
+              type: dependency.type, sourceKind: "bundler", sourceManifest: manifest.path
+            });
+          }
+          manifestManagers.push("bundler");
+        } else if (manifest.kind === "gemfile-lock") {
+          lockEntries.push(...parseGemfileLock(text).map((entry) => ({ ...entry, manager: "bundler" as const })));
+          lockManagers.push("bundler");
+          lockfileManagers.push("bundler");
+        } else if (manifest.kind === "deno") {
+          for (const dependency of parseDenoManifest(text)) {
+            declarations.push({
+              name: dependency.name, requestedRange: dependency.requestedRange,
+              type: dependency.type, sourceKind: "deno", sourceManifest: manifest.path
+            });
+          }
+          manifestManagers.push("deno");
+        } else if (manifest.kind === "deno-lock") {
+          lockEntries.push(...parseDenoLock(text).map((entry) => ({ ...entry, manager: "deno" as const })));
+          lockManagers.push("deno");
+          lockfileManagers.push("deno");
+        } else if (manifest.kind === "pubspec") {
+          for (const dependency of parsePubspecYaml(text)) {
+            declarations.push({
+              name: dependency.name, requestedRange: dependency.requestedRange,
+              type: dependency.type, sourceKind: "pub", sourceManifest: manifest.path
+            });
+          }
+          manifestManagers.push("pub");
+        } else if (manifest.kind === "pubspec-lock") {
+          lockEntries.push(...parsePubspecLock(text).map((entry) => ({ ...entry, manager: "pub" as const })));
+          lockManagers.push("pub");
+          lockfileManagers.push("pub");
+        } else if (manifest.kind === "dotnet-project") {
+          for (const dependency of parseNugetProject(text)) {
+            declarations.push({
+              name: dependency.name, requestedRange: dependency.requestedRange,
+              type: dependency.type, sourceKind: "nuget", sourceManifest: manifest.path
+            });
+          }
+          manifestManagers.push("nuget");
+        } else if (manifest.kind === "nuget-lock") {
+          lockEntries.push(...parseNugetLock(text).map((entry) => ({ ...entry, manager: "nuget" as const })));
+          lockManagers.push("nuget");
+          lockfileManagers.push("nuget");
+        } else if (manifest.kind === "maven") {
+          if (path.basename(manifest.path).toLowerCase() === "pom.xml") {
+            for (const dependency of parseMavenPom(text)) {
+              declarations.push({
+                name: dependency.name, requestedRange: dependency.requestedRange,
+                type: dependency.type, sourceKind: "maven", sourceManifest: manifest.path
+              });
+            }
+          }
+          manifestManagers.push("maven");
+        } else if (manifest.kind === "gradle") {
+          for (const dependency of parseGradleDependencies(text)) {
+            declarations.push({
+              name: dependency.name, requestedRange: dependency.requestedRange,
+              type: dependency.type, sourceKind: "gradle", sourceManifest: manifest.path
+            });
+          }
+          manifestManagers.push("gradle");
+        } else if (manifest.kind === "gradle-lock") {
+          lockEntries.push(...parseGradleLock(text).map((entry) => ({ ...entry, manager: "gradle" as const })));
+          lockManagers.push("gradle");
+          lockfileManagers.push("gradle");
+        } else if (manifest.kind === "swift-package") {
+          if (path.basename(manifest.path).toLowerCase() === "package.swift") {
+            for (const dependency of parseSwiftPackageManifest(text)) {
+              declarations.push({
+                name: dependency.name, requestedRange: dependency.requestedRange,
+                type: dependency.type, sourceKind: "swiftpm", sourceManifest: manifest.path
+              });
+            }
+            manifestManagers.push("swiftpm");
+          } else {
+            lockEntries.push(...parseSwiftResolved(text).map((entry) => ({ ...entry, manager: "swiftpm" as const })));
+            lockManagers.push("swiftpm");
+            lockfileManagers.push("swiftpm");
+          }
         } else if (manifest.kind === "python-version") {
           runtimeRequirement = text.trim();
         } else if (manifest.kind === "npm-lock") {
@@ -877,6 +1021,15 @@ function dependencyManagerFor(
   if (sourceKinds.has("conan")) {
     return "conan";
   }
+  const ecosystemManager: Readonly<Record<string, PackageManager>> = {
+    cargo: "cargo", go: "go", composer: "composer", bundler: "bundler",
+    deno: "deno", pub: "pub", nuget: "nuget", maven: "maven",
+    gradle: "gradle", swiftpm: "swiftpm"
+  };
+  for (const sourceKind of sourceKinds) {
+    const manager = ecosystemManager[sourceKind];
+    if (manager) return manager;
+  }
   if (sourceKinds.has("cmake")) {
     return "cmake";
   }
@@ -907,7 +1060,16 @@ function lockKindToPackageManager(kind: ProjectManifest["kind"]): PackageManager
     "bun-lock": "bun",
     "uv-lock": "uv",
     "poetry-lock": "poetry",
-    "conan-lock": "conan"
+    "conan-lock": "conan",
+    "cargo": "cargo",
+    "go-mod": "go",
+    "composer-lock": "composer",
+    "gemfile-lock": "bundler",
+    "deno-lock": "deno",
+    "pubspec-lock": "pub",
+    "nuget-lock": "nuget",
+    "gradle-lock": "gradle",
+    "swift-package": "swiftpm"
   };
   return managers[kind];
 }
@@ -1015,6 +1177,21 @@ function versionSatisfies(version: string, range: string, manager: PackageManage
   if (manager === "conan") {
     return conanVersionSatisfies(version, range);
   }
+  if (manager === "go") {
+    return version.replace(/^v/u, "") === range.replace(/^v/u, "");
+  }
+  if (manager === "bundler") {
+    return bundlerVersionSatisfies(version, range);
+  }
+  if (manager === "nuget" || manager === "maven" || manager === "gradle") {
+    return intervalVersionSatisfies(version, range) ??
+      semver.satisfies(semver.coerce(version) ?? version, range, { includePrerelease: true });
+  }
+  if (["cargo", "composer", "deno", "pub", "swiftpm"].includes(manager)) {
+    const candidate = semver.coerce(version);
+    return Boolean(candidate && semver.validRange(range) &&
+      semver.satisfies(candidate, range, { includePrerelease: true }));
+  }
   return version === range || range === "*";
 }
 
@@ -1038,7 +1215,56 @@ function isValidRange(range: string, manager: PackageManager, sourceKind?: strin
   if (manager === "conan") {
     return /^(?:>=|<=|>|<|=)?[0-9][0-9A-Za-z.*+_-]*$/u.test(range);
   }
+  if (manager === "bundler") {
+    return /^~>\s*[0-9][0-9A-Za-z.*+_-]*$/u.test(range) ||
+      semver.validRange(range) !== null ||
+      /^[0-9][0-9A-Za-z.*+_-]*$/u.test(range);
+  }
+  if (manager === "go") {
+    return /^v?[0-9]+\.[0-9]+\.[0-9A-Za-z.+_-]+$/u.test(range);
+  }
+  if (manager === "nuget" || manager === "maven" || manager === "gradle") {
+    return /^[[(]?\s*[0-9A-Za-z.+_-]*(?:\s*,\s*[0-9A-Za-z.+_-]*)?\s*[)\]]?$/u.test(range);
+  }
+  if (["cargo", "composer", "deno", "pub", "swiftpm"].includes(manager)) {
+    return semver.validRange(range) !== null || /^[0-9][0-9A-Za-z.*+_-]*$/u.test(range);
+  }
   return /^[0-9][0-9A-Za-z.*+_-]*$/u.test(range);
+}
+
+
+function bundlerVersionSatisfies(version: string, range: string): boolean {
+  const pessimistic = /^~>\s*([0-9]+(?:\.[0-9]+){0,2})$/u.exec(range);
+  if (!pessimistic) {
+    const candidate = semver.coerce(version);
+    return range === "*" || Boolean(candidate && semver.validRange(range) &&
+      semver.satisfies(candidate, range, { includePrerelease: true }));
+  }
+  const target = pessimistic[1]!;
+  const parts = target.split(".");
+  const upper = parts.length >= 3
+    ? `${parts[0]}.${Number(parts[1]) + 1}.0`
+    : `${Number(parts[0]) + 1}.0.0`;
+  const candidate = semver.coerce(version);
+  return Boolean(candidate && semver.satisfies(candidate, `>=${target} <${upper}`));
+}
+
+function intervalVersionSatisfies(version: string, range: string): boolean | undefined {
+  const match = /^([[(])\s*([^,\]]*)\s*(?:,\s*([^\])]*))?\s*([)\]])$/u.exec(range);
+  if (!match) return undefined;
+  const lower = match[2]?.trim();
+  const upper = match[3]?.trim();
+  const candidate = semver.coerce(version);
+  if (!candidate) return false;
+  if (lower) {
+    const bound = semver.coerce(lower);
+    if (!bound || (match[1] === "[" ? semver.lt(candidate, bound) : semver.lte(candidate, bound))) return false;
+  }
+  if (upper) {
+    const bound = semver.coerce(upper);
+    if (!bound || (match[4] === "]" ? semver.gt(candidate, bound) : semver.gte(candidate, bound))) return false;
+  }
+  return true;
 }
 
 function analyzeCompatibility(
