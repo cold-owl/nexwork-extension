@@ -132,13 +132,19 @@ describe("EnvironmentProvisioner", () => {
     expect(buildPackageCommand(supported.actions[0]!).args).toContain("--version");
     expect(buildPackageCommand(supported.actions[0]!).args).toContain("3.14.2");
 
-    for (const version of ["3.13.7", "3.12.8", "3.14"]) {
+    for (const version of ["3.13.7", "3.12.8"]) {
       const unsupported = provisioner.resolve([
         { entryId: "runtime.python", version }
       ], "windows");
       expect(unsupported.valid, version).toBe(false);
       expect(unsupported.unresolved[0]?.reason).toContain("Python 3.14");
     }
+
+    const partial = provisioner.resolve([
+      { entryId: "runtime.python", version: "3.14" }
+    ], "windows");
+    expect(partial.valid).toBe(false);
+    expect(partial.unresolved[0]?.reason).toContain("complete exact semantic version");
   });
 
   it("supports exact WinGet pins for additional curated toolchains", () => {
