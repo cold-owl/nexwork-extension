@@ -23,6 +23,7 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - npm, pnpm, Yarn, Bun, pip/uv/Poetry, CMake, Conan, Go modules, Cargo, Composer, Bundler, Deno, Dart Pub, NuGet including `Directory.Packages.props`, Maven, Gradle build scripts and `libs.versions.toml` aliases/bundles, SwiftPM, vcpkg, Bazel, SBT, Mix and Cabal dependency declaration analysis, with supported lockfile correlation (installed-state verification remains ecosystem-specific)
 - PHP runtime requirement extraction from .php-version and Composer platform constraints
 - Deno, Dart and Swift toolchain requirements from version files and ecosystem manifests; Go's go.mod directive is treated as a minimum version
+- Local Composer installed versions from the declared project's standard `vendor/composer/installed.json`, without executing Composer; absent packages/vendor metadata remain unknown
 - Declared, installed, lockfile, workspace, conflict, invalid-range, and mismatch status
 - Runtime and framework compatibility checks where installed metadata is available
 - Dependency dashboard metrics and analysis warnings

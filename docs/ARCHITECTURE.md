@@ -41,7 +41,8 @@ Nexwork uses a strict TypeScript monorepo with a VS Code-independent core.
 
 1. The VS Code adapter combines workspace scan reports.
 2. `DependencyAnalyzer` correlates JavaScript/TypeScript, Python, CMake/Conan, Go modules, Cargo, Composer, Bundler, Deno, Dart Pub, NuGet (including central `Directory.Packages.props`), Maven, Gradle (including `libs.versions.toml` aliases/bundles and lockfiles), Swift Package Manager, vcpkg, Bazel, Scala SBT, Elixir Mix and Haskell Cabal/Stack manifests and the lock formats that are supported.
-3. Parser depth varies by ecosystem. Declarations and lockfile-resolved versions are distinct from installed-state evidence; unavailable installed metadata remains unknown.
+3. Local installed-state metadata is read for Node packages, Python virtual environments and Composer's declared packages under `vendor/composer/installed.json`; other ecosystems remain unknown until explicit local evidence support is added.
+4. Parser depth varies by ecosystem. Declarations and lockfile-resolved versions are distinct from installed-state evidence; unavailable installed metadata remains unknown.
 4. Analysis concurrency is bounded by the active performance profile and can be cancelled.
 5. It reads local installed-package metadata only for ecosystems with explicit inspection support.
 4. It records declared, installed, missing, mismatch, conflict, invalid-range, unknown, and workspace states.
