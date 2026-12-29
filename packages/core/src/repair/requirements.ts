@@ -22,6 +22,7 @@ const RUNTIME_MANIFEST_KINDS: Readonly<Record<string, readonly string[]>> = {
   "runtime.java": ["maven", "gradle", "java-version", "tool-versions"],
   "runtime.ruby": ["ruby-version", "gemfile", "tool-versions"],
   "runtime.php": ["php-version", "composer"],
+  "runtime.deno": ["tool-versions"],
   "build.bazel": ["bazel-version"]
 };
 
@@ -319,7 +320,8 @@ async function extractVersionFromManifest(
       "runtime.go": ["golang", "go"],
       "runtime.java": ["java"],
       "runtime.ruby": ["ruby"],
-      "runtime.php": ["php"]
+      "runtime.php": ["php"],
+      "runtime.deno": ["deno"]
     };
     const acceptedNames = new Set(toolNames[entryId] ?? []);
     for (const line of content.split(/\r?\n/u)) {
