@@ -608,7 +608,7 @@ describe("DependencyAnalyzer", () => {
       "    <dependency><groupId>jakarta.servlet</groupId><artifactId>jakarta.servlet-api</artifactId><version>6.1.0</version><scope>provided</scope></dependency>",
       "  </dependencies>",
       "</project>"
-    ].join("\\n"));
+    ].join("\n"));
     const maven = await analyze(mavenRoot);
     expect(maven.projects[0]?.packageManager).toBe("maven");
     expect(maven.projects[0]?.dependencies).toEqual(expect.arrayContaining([
