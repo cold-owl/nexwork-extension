@@ -151,12 +151,6 @@ export function resolveRepairDependencies(
           (probesByEntry.get(altId) ?? []).some((p) => p.status === "available")
         )
       : undefined;
-    const blockedAlternative = !availableProbe && !availableAlternative
-      ? item.alternatives.find((altId) =>
-          (probesByEntry.get(altId) ?? []).some((p) => p.status === "blocked-by-policy")
-        )
-      : undefined;
-
     const effectiveProbe = availableProbe ??
       (availableAlternative
         ? (probesByEntry.get(availableAlternative) ?? []).find((p) => p.status === "available")
@@ -171,7 +165,8 @@ export function resolveRepairDependencies(
     const platformMapping = providerEntryId ? providerDef?.packages[input.platform] : undefined;
     const providerProbes = providerEntryId ? probesByEntry.get(providerEntryId) ?? [] : [];
     const blockedProviderProbe = providerProbes.find((p) => p.status === "blocked-by-policy");
-    const unavailableProviderProbe = providerProbes.find((p) => p.status === "unavailable");
+    const providerConfirmedMissing = providerProbes.length > 0 &&
+      providerProbes.every((p) => p.status === "unavailable");
     const resolvedExecutable = effectiveProbe?.resolvedExecutable ?? blockedProviderProbe?.resolvedExecutable;
     const resolvedProvider: ResolvedProviderInfo | undefined = providerEntryId && providerDef && platformMapping
       ? {
@@ -242,7 +237,7 @@ export function resolveRepairDependencies(
         kind: "policy-blocked",
         message: reason
       });
-    } else if (unavailableProviderProbe) {
+    } else if (providerEntryId && providerConfirmedMissing) {
       if (!resolvedProvider) {
         status = item.alternatives.length > 0 ? "manual" : "unsupported";
         reason = item.alternatives.length > 0
@@ -264,7 +259,14 @@ export function resolveRepairDependencies(
         status = "missing";
         reason = `${item.displayName} was confirmed missing; ${resolvedProvider.catalogDisplayName} can fulfil the requirement via ${resolvedProvider.manager} (${resolvedProvider.packageId}).`;
       }
-    } else if (probes.length === 0) {
+    } else if (!providerEntryId && probes.length > 0 && probes.every((p) => p.status === "unavailable")) {
+      status = item.alternatives.length > 0 ? "manual" : "unsupported";
+      reason = item.alternatives.length > 0
+        ? `No safe ${input.platform} provider mapping is available for ${item.displayName}; manual setup is required.`
+        : `No safe ${input.platform} provisioning adapter is registered for ${item.displayName}.`;
+      if (status === "manual") manualEntryIds.push(item.entryId);
+      else unsupportedEntryIds.push(item.entryId);
+    } else if (probes.length === 0 && providerProbes.length === 0) {
       if (!resolvedProvider && item.category === "library") {
         status = "manual";
         reason = `${item.displayName} requires manual installation or ecosystem package-manager verification.`;
@@ -274,8 +276,9 @@ export function resolveRepairDependencies(
         reason = `No read-only probe result is available yet for ${item.displayName}.`;
       }
     } else {
+      const inconclusive = providerProbes.length > 0 ? providerProbes : probes;
       status = "unknown";
-      reason = `Probe status for ${item.displayName} is inconclusive (${probes.map((p) => `${p.probeId}:${p.status}`).join(", ")}).`;
+      reason = `Probe status for ${item.displayName} is inconclusive (${inconclusive.map((p) => `${p.probeId}:${p.status}`).join(", ")}).`;
     }
 
     // Track missing declared dependencies in edges & conflicts.

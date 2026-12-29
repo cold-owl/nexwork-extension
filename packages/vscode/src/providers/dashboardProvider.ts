@@ -9,6 +9,7 @@ import {
   combineScanReports,
   computeActionInventoryFingerprint,
   computePathFingerprint,
+  findCatalogEntry,
   probeEnvironmentInventory,
   discoverPathExecutables,
   extractEnvironmentRequirements,
@@ -672,10 +673,30 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     const entryByProbe = new Map<string, Array<{ entryId: string; entryName: string }>>();
     for (const action of provisionActions) {
       if (action.operation.kind !== "environment-provision") continue;
+      const requirement = plan.repair.requirements.find((req) => req.entryId === action.operation.entryId);
+      const relevantEntryIds = new Set([
+        action.operation.entryId,
+        action.operation.catalogEntryId ?? action.operation.entryId,
+        ...(requirement?.alternatives ?? [])
+      ]);
+      for (const entryId of relevantEntryIds) {
+        const catalogEntry = findCatalogEntry(entryId);
+        for (const probeId of catalogEntry?.probeIds ?? []) {
+          probeIdsToRun.add(probeId);
+          const list = entryByProbe.get(probeId) ?? [];
+          if (!list.some((item) => item.entryId === entryId)) {
+            list.push({ entryId, entryName: catalogEntry?.name ?? action.operation.displayName });
+          }
+          entryByProbe.set(probeId, list);
+        }
+      }
       for (const probeId of action.operation.probeIds) {
         probeIdsToRun.add(probeId);
         const list = entryByProbe.get(probeId) ?? [];
-        list.push({ entryId: action.operation.entryId, entryName: action.operation.displayName });
+        const providerEntryId = action.operation.catalogEntryId ?? action.operation.entryId;
+        if (!list.some((item) => item.entryId === providerEntryId)) {
+          list.push({ entryId: providerEntryId, entryName: action.operation.displayName });
+        }
         entryByProbe.set(probeId, list);
       }
     }
