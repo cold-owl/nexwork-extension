@@ -285,7 +285,7 @@ export function resolveRepairDependencies(
         status = item.alternatives.length > 0 ? "manual" : "unsupported";
         reason = item.alternatives.length > 0
           ? `No automated ${input.platform} provider selected; install one of: ${item.alternatives.join(", ")}.`
-          : `No safe ${input.platform} provisioning adapter is registered for ${item.displayName}.`;
+          : `No detected package manager has a safe ${input.platform} mapping for ${item.displayName}.`;
         if (status === "manual") manualEntryIds.push(item.entryId);
         else unsupportedEntryIds.push(item.entryId);
       } else if (constraintMerge.merged && !resolvedProvider.supportsVersionPin) {
@@ -306,7 +306,7 @@ export function resolveRepairDependencies(
       status = item.alternatives.length > 0 ? "manual" : "unsupported";
       reason = item.alternatives.length > 0
         ? `No safe ${input.platform} package mapping matches the detected package manager(s); manual setup is required for ${item.displayName}.`
-        : `No safe ${input.platform} provisioning adapter is registered for ${item.displayName}.`;
+        : `No detected package manager has a safe ${input.platform} mapping for ${item.displayName}.`;
       if (status === "manual") manualEntryIds.push(item.entryId);
       else unsupportedEntryIds.push(item.entryId);
     } else if (probes.length === 0 && providerProbes.length === 0) {

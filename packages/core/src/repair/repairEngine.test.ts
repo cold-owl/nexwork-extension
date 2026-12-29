@@ -357,10 +357,13 @@ describe("dependency resolution", () => {
       makeReq("runtime.node", "Node.js", { dependsOn: ["runtime.rust"] }),
       makeReq("runtime.rust", "Rust")
     ];
-    const inventory = makeInventory("/workspace", [
-      { entryId: "runtime.node", entryName: "Node.js", probeId: "node", status: "unavailable" },
-      { entryId: "runtime.rust", entryName: "Rust", probeId: "rustc", status: "unavailable" }
-    ]);
+    const inventory = {
+      ...makeInventory("/workspace", [
+        { entryId: "runtime.node", entryName: "Node.js", probeId: "node", status: "unavailable" },
+        { entryId: "runtime.rust", entryName: "Rust", probeId: "rustc", status: "unavailable" }
+      ]),
+      observations: [{ name: "apt-get", source: "executable", location: "/usr/bin/apt-get" }]
+    };
     const result = resolveRepairDependencies({ platform: "linux", requirements, inventory });
 
     expect(result.requirements.find((item) => item.entryId === "runtime.rust")?.status)
