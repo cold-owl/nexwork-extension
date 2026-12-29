@@ -148,13 +148,14 @@ export class ExecutionCoordinator {
       return run;
     }
     this.executionInProgress = true;
+    let abortListener: (() => void) | undefined;
     try {
       await this.journal.recoverInterrupted?.(
         (this.options.now?.() ?? new Date()).toISOString()
       );
     const controller = new AbortController();
     this.activeAbortController = controller;
-    const abortListener = (): void => controller.abort();
+    abortListener = (): void => controller.abort();
     request.signal?.addEventListener("abort", abortListener, { once: true });
     if (request.signal?.aborted) {
       controller.abort();
@@ -166,7 +167,6 @@ export class ExecutionCoordinator {
       run.status = controller.signal.aborted ? "cancelled" : "blocked";
       run.error = validationError;
       run.finishedAt = (this.options.now?.() ?? new Date()).toISOString();
-      request.signal?.removeEventListener("abort", abortListener);
       this.activeAbortController = undefined;
       this.executionInProgress = false;
       return run;
@@ -176,7 +176,6 @@ export class ExecutionCoordinator {
       run.status = "blocked";
       run.error = "The workspace changed after the plan was generated.";
       run.finishedAt = (this.options.now?.() ?? new Date()).toISOString();
-      request.signal?.removeEventListener("abort", abortListener);
       this.activeAbortController = undefined;
       this.executionInProgress = false;
       return run;
@@ -305,6 +304,7 @@ export class ExecutionCoordinator {
       run.finishedAt = (this.options.now?.() ?? new Date()).toISOString();
       return run;
     } finally {
+      if (abortListener) request.signal?.removeEventListener("abort", abortListener);
       this.executionInProgress = false;
       this.activeAbortController = undefined;
     }
