@@ -16,6 +16,7 @@ export interface ScannerOptions {
   maxDirectoryEntries?: number;
   maxMetadataFileBytes?: number;
   maxNestedProjectProbeEntries?: number;
+  maxNestedProjectProbeDirectories?: number;
   profile?: PerformanceProfile;
 }
 
@@ -225,8 +226,12 @@ export class WorkspaceScanner {
     let filesScanned = 0;
     let directoriesScanned = 0;
     let directoryLimitReached = false;
+    const maxNestedProjectProbeDirectories = Number.isSafeInteger(this.options.maxNestedProjectProbeDirectories) &&
+      (this.options.maxNestedProjectProbeDirectories ?? 0) > 0
+      ? this.options.maxNestedProjectProbeDirectories!
+      : budget.maxNestedProjectProbeDirectories;
     let nestedProjectProbeEntriesRemaining = maxNestedProjectProbeEntries;
-    let nestedProjectProbeDirectoriesRemaining = budget.maxNestedProjectProbeDirectories;
+    let nestedProjectProbeDirectoriesRemaining = maxNestedProjectProbeDirectories;
     let nestedProjectProbeLimitWarningEmitted = false;
     let truncated = false;
 
