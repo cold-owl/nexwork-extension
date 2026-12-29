@@ -204,3 +204,52 @@ button:focus-visible { outline-color: var(--vscode-focusBorder, #8fe9ff); }
   .dashboard-nav a { flex: 0 0 auto; }
   .coverage-strip { grid-template-columns: 1fr; }
 }
+
+/* Workspace browsing and section navigation. */
+.dashboard-nav a[aria-current="location"] {
+  color: var(--vscode-button-foreground, #dcf8ff);
+  background: var(--vscode-button-background, #0f2d38);
+  border-color: var(--vscode-focusBorder, #45d6ff);
+  text-decoration: none;
+}
+.section-heading > div:first-child { min-width: 0; }
+.project-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+  margin: 12px 0 14px;
+}
+.project-filter > span {
+  grid-column: 1 / -1;
+  color: var(--vscode-descriptionForeground, #8795a8);
+  font-size: 12px;
+  font-weight: 600;
+}
+.project-filter input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #273140));
+  border-radius: 6px;
+  padding: 9px 11px;
+  color: var(--vscode-input-foreground, var(--vscode-foreground, #e8edf5));
+  background: var(--vscode-input-background, var(--vscode-editor-background, #0d1118));
+  font: inherit;
+}
+.project-filter input:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #45d6ff);
+  outline-offset: 2px;
+}
+.project-filter input::placeholder {
+  color: var(--vscode-input-placeholderForeground, #8795a8);
+}
+.filter-empty {
+  padding: 24px 16px;
+  margin-top: 12px;
+}
+.filter-empty h3 { margin: 0; font-size: 15px; }
+.filter-empty p { margin-bottom: 0; }
+@media (max-width: 420px) {
+  .project-filter { grid-template-columns: 1fr; }
+  .project-filter button { justify-self: start; }
+}

@@ -517,30 +517,63 @@ function Dashboard(): ReactElement {
 
           <section className="panel" id="detected-projects" aria-label="Detected projects">
             <div className="section-heading">
-              <h2>Projects ({report.projects.length})</h2>
-              {dependencies && (
-                <span className="muted-summary">
-                  {dependencies.summary.total} {dependencies.summary.total === 1 ? "dependency" : "dependencies"} ·{" "}
-                  {dependencyProblemCount} {dependencyProblemCount === 1 ? "problem" : "problems"}
-                </span>
-              )}
+              <div>
+                <h2>Projects ({report.projects.length})</h2>
+                {dependencies && (
+                  <span className="muted-summary">
+                    {dependencies.summary.total} {dependencies.summary.total === 1 ? "dependency" : "dependencies"} ·{" "}
+                    {dependencyProblemCount} {dependencyProblemCount === 1 ? "problem" : "problems"}
+                  </span>
+                )}
+              </div>
+              <span className="muted-summary" aria-live="polite">
+                {filteredProjectsCountLabel(sortedProjects.length, projectFilter, filteredProjects.length)}
+              </span>
             </div>
             {report.projects.length === 0 ? (
               <p>No project manifests or source files were found.</p>
             ) : (
-              <div className="project-cards">
-                {sortedProjects.map((project) => {
-                  const depProject = dependencies?.projects.find((item) => item.root === project.root);
-                  return (
-                    <ProjectCard
-                      key={project.root}
-                      workspaceRoot={report.workspaceRoot}
-                      project={project}
-                      dependencyProject={depProject}
-                    />
-                  );
-                })}
-              </div>
+              <>
+                <label className="project-filter">
+                  <span>Filter projects and dependencies</span>
+                  <input
+                    type="search"
+                    value={projectFilter}
+                    onChange={(event) => setProjectFilter(event.currentTarget.value)}
+                    placeholder="Project, package, manifest, framework, version or status…"
+                    aria-label="Filter projects and dependencies"
+                  />
+                  {projectFilter && (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => setProjectFilter("")}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </label>
+                {filteredProjects.length === 0 ? (
+                  <div className="empty filter-empty" role="status">
+                    <h3>No matching projects</h3>
+                    <p>Try a project path, manifest type, package name, version or status such as “missing”.</p>
+                  </div>
+                ) : (
+                  <div className="project-cards">
+                    {filteredProjects.map((project) => {
+                      const depProject = dependencies?.projects.find((item) => item.root === project.root);
+                      return (
+                        <ProjectCard
+                          key={project.root}
+                          workspaceRoot={report.workspaceRoot}
+                          project={project}
+                          dependencyProject={depProject}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+              </>
             )}
           </section>
 
