@@ -1309,8 +1309,13 @@ const environmentProvisionDefinition: OperationDefinition = {
           !operation.probeIds.every((id) => typeof id === "string")) {
         return false;
       }
-      if (!findCatalogEntry(operation.entryId)) return false;
-      const expectedProbeIds = findCatalogEntry(operation.catalogEntryId ?? operation.entryId)?.probeIds ?? [];
+      const logicalEntry = findCatalogEntry(operation.entryId);
+      const providerEntryId = operation.catalogEntryId ?? operation.entryId;
+      const providerEntry = findCatalogEntry(providerEntryId);
+      if (!logicalEntry || !providerEntry) return false;
+      const allowedProviders = logicalEntry.providerAlternatives ?? [logicalEntry.id];
+      if (!allowedProviders.includes(providerEntryId)) return false;
+      const expectedProbeIds = providerEntry.probeIds ?? [];
       const suppliedProbeIds = new Set(operation.probeIds);
       return expectedProbeIds.length > 0 &&
         suppliedProbeIds.size === operation.probeIds.length &&

@@ -83,6 +83,8 @@ export interface EnvironmentCatalogEntry {
   frameworkNames: readonly string[];
   environmentVariables: readonly string[];
   probeIds: readonly string[];
+  /** Curated catalogue providers that can fulfil this logical compiler requirement. */
+  providerAlternatives?: readonly string[];
   lifecycle: EnvironmentLifecycle;
   evidenceCaveat?: string;
   guides: Readonly<Record<EnvironmentPlatform, EnvironmentGuide>>;

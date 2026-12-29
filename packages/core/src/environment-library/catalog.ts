@@ -21,6 +21,7 @@ interface CatalogSeed {
   frameworkNames?: readonly string[];
   environmentVariables?: readonly string[];
   probeIds?: readonly string[];
+  providerAlternatives?: readonly string[];
   lifecycle?: EnvironmentLifecycle;
   evidenceCaveat?: string;
   setupScope?: EnvironmentGuide["setupScope"];
@@ -83,6 +84,7 @@ function makeEntry(seed: CatalogSeed): EnvironmentCatalogEntry {
     frameworkNames: seed.frameworkNames ?? [],
     environmentVariables: seed.environmentVariables ?? [],
     probeIds: seed.probeIds ?? [],
+    ...(seed.providerAlternatives ? { providerAlternatives: seed.providerAlternatives } : {}),
     lifecycle: seed.lifecycle ?? "catalog-only",
     ...(seed.evidenceCaveat ? { evidenceCaveat: seed.evidenceCaveat } : {}),
     guides
@@ -139,8 +141,8 @@ export const ENVIRONMENT_CATALOG: readonly EnvironmentCatalogEntry[] = [
   makeEntry({ id: "package-manager.apt", name: "APT", category: "package-manager", aliases: ["apt", "apt-get"], executables: ["apt", "apt-get"], probeIds: ["apt", "apt-get"], probePlatforms: { apt: ["linux"], "apt-get": ["linux"] }, lifecycle: "catalog-only", setupScope: "machine", guide: "Check distribution and repository provenance; any privileged package change requires explicit approval." }),
   makeEntry({ id: "package-manager.dnf", name: "DNF", category: "package-manager", aliases: ["dnf"], executables: ["dnf"], probeIds: ["dnf"], probePlatforms: { dnf: ["linux"] }, lifecycle: "catalog-only", setupScope: "machine", guide: "Check repository provenance and transaction impact before a privileged package change." }),
   makeEntry({ id: "package-manager.pacman", name: "Pacman", category: "package-manager", aliases: ["pacman"], executables: ["pacman"], probeIds: ["pacman"], probePlatforms: { pacman: ["linux"] }, lifecycle: "catalog-only", setupScope: "machine", guide: "Review the package and transaction summary before system package changes." }),
-  makeEntry({ id: "compiler.gcc", name: "GCC", category: "compiler", aliases: ["gcc"], executables: ["gcc"], languageNames: ["c", "cpp"], probeIds: ["gcc"], lifecycle: "partial", setupScope: "machine", guide: "Check compiler version, target architecture, C++ support and selected toolchain before building." }),
-  makeEntry({ id: "compiler.gxx", name: "G++", category: "compiler", aliases: ["g++", "gxx"], executables: ["g++"], languageNames: ["cpp"], probeIds: ["g++"], lifecycle: "partial", setupScope: "machine", guide: "Check the C++ compiler version and whether the project requires a specific standard or ABI." }),
+  makeEntry({ id: "compiler.gcc", name: "GCC", category: "compiler", aliases: ["gcc"], executables: ["gcc"], languageNames: ["c", "cpp"], probeIds: ["gcc"], providerAlternatives: ["compiler.gcc", "compiler.clang", "compiler.msvc"], lifecycle: "partial", setupScope: "machine", guide: "Check compiler version, target architecture, C++ support and selected toolchain before building." }),
+  makeEntry({ id: "compiler.gxx", name: "G++", category: "compiler", aliases: ["g++", "gxx"], executables: ["g++"], languageNames: ["cpp"], probeIds: ["g++"], providerAlternatives: ["compiler.gxx", "compiler.clang", "compiler.msvc"], lifecycle: "partial", setupScope: "machine", guide: "Check the C++ compiler version and whether the project requires a specific standard or ABI." }),
   makeEntry({ id: "compiler.clang", name: "Clang/LLVM", category: "compiler", aliases: ["clang", "llvm"], executables: ["clang", "clang++", "clang-cl"], languageNames: ["c", "cpp"], probeIds: ["clang", "clang++"], lifecycle: "partial", setupScope: "machine", guide: "Check compiler and linker availability, target triple and compatibility with the selected SDK." }),
   makeEntry({ id: "compiler.msvc", name: "Microsoft C++ Build Tools", category: "compiler", aliases: ["msvc", "visual c++", "visual studio build tools"], executables: ["cl", "link"], languageNames: ["c", "cpp"], probeIds: ["cl"], probePlatforms: { cl: ["windows"] }, lifecycle: "partial", setupScope: "machine", guide: "Check Visual Studio installation, C++ workload, MSVC toolset and Windows SDK selection." }),
   makeEntry({ id: "compiler.rustc", name: "rustc", category: "compiler", aliases: ["rustc"], executables: ["rustc"], probeIds: ["rustc"], lifecycle: "catalog-only", setupScope: "user", guide: "Check rustc against the toolchain selected by rustup and the project." }),

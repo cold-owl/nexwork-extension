@@ -34,7 +34,7 @@ export function validateEnvironmentCatalog(value: unknown): EnvironmentCatalogVa
   const scopes = new Set(["project", "user", "machine", "manual"]);
   const platforms = new Set(["windows", "linux", "macos"]);
   const operations = new Set(["dependency-install", "python-virtual-environment", "cmake-configure", "build-validation", "workspace-bootstrap"]);
-  const lists = ["aliases", "executables", "projectFiles", "dependencyNames", "languageNames", "frameworkNames", "environmentVariables", "probeIds"] as const;
+  const lists = ["aliases", "executables", "projectFiles", "dependencyNames", "languageNames", "frameworkNames", "environmentVariables", "probeIds", "providerAlternatives"] as const;
   for (const [index, item] of value.entries()) {
     if (!isRecord(item)) { errors.push(`Entry ${index} must be an object.`); continue; }
     const id = item.id;
@@ -47,6 +47,13 @@ export function validateEnvironmentCatalog(value: unknown): EnvironmentCatalogVa
     if (typeof item.category !== "string" || !VALID_CATEGORIES.has(item.category as EnvironmentCategory)) errors.push(`Entry ${label} has an unsupported category.`);
     if (typeof item.lifecycle !== "string" || !lifecycles.has(item.lifecycle)) errors.push(`Entry ${label} has an unsupported lifecycle.`);
     for (const key of lists) if (!isStringArray(item[key]) || (item[key] as string[]).some((entry) => !entry.trim())) errors.push(`Entry ${label} has an invalid ${key} list.`);
+    if (item.providerAlternatives !== undefined &&
+        (item.category !== "compiler" || !isStringArray(item.providerAlternatives) ||
+          (item.providerAlternatives as string[]).length === 0 ||
+          new Set(item.providerAlternatives as string[]).size !== (item.providerAlternatives as string[]).length ||
+          !(item.providerAlternatives as string[]).includes(label))) {
+      errors.push(`Entry ${label} has an invalid provider alternatives list.`);
+    }
     if (item.evidenceCaveat !== undefined && (typeof item.evidenceCaveat !== "string" || !item.evidenceCaveat.trim())) errors.push(`Entry ${label} has an invalid evidence caveat.`);
     if (!isRecord(item.guides)) { errors.push(`Entry ${label} is missing platform guides.`); continue; }
     for (const probeId of isStringArray(item.probeIds) ? item.probeIds : []) {
@@ -85,6 +92,18 @@ export function validateEnvironmentCatalog(value: unknown): EnvironmentCatalogVa
               typeof step.operation !== "string" || !operations.has(step.operation) ||
               typeof step.description !== "string" || !step.description.trim()) errors.push(`Entry ${label} has an invalid existing-operation step in its ${platform} guide.`);
         } else errors.push(`Entry ${label} has an unknown guide step kind in its ${platform} guide.`);
+      }
+    }
+  }
+  const catalogById = new Map(
+    value.filter(isRecord).map((item) => [item.id, item] as const)
+  );
+  for (const item of value.filter(isRecord)) {
+    if (!isStringArray(item.providerAlternatives)) continue;
+    for (const providerId of item.providerAlternatives) {
+      const provider = catalogById.get(providerId);
+      if (!provider || provider.category !== "compiler") {
+        errors.push(`Entry ${String(item.id)} references an unknown or non-compiler provider: ${providerId}.`);
       }
     }
   }

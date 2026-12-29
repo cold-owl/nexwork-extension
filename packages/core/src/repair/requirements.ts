@@ -23,9 +23,6 @@ const RUNTIME_MANIFEST_KINDS: Readonly<Record<string, readonly string[]>> = {
   "runtime.ruby": ["ruby-version", "gemfile", "tool-versions"]
 };
 
-const C_COMPILER_ALTERNATIVES = ["compiler.gcc", "compiler.clang", "compiler.msvc"] as const;
-const CXX_COMPILER_ALTERNATIVES = ["compiler.gxx", "compiler.clang", "compiler.msvc"] as const;
-
 const BUILD_TOOL_MANIFESTS: Readonly<Record<string, string>> = {
   cmake: "build.cmake",
   "cmake-presets": "build.cmake",
@@ -187,9 +184,7 @@ export async function extractEnvironmentRequirements(
       const cmakeManifest = project.manifests.find((m) => m.kind === "cmake");
       const isCppProject = allLanguages.has("cpp");
       const compilerEntryId = isCppProject ? "compiler.gxx" : "compiler.gcc";
-      const compilerAlternatives = isCppProject
-        ? CXX_COMPILER_ALTERNATIVES
-        : C_COMPILER_ALTERNATIVES;
+      const compilerAlternatives = findCatalogEntry(compilerEntryId)?.providerAlternatives ?? [compilerEntryId];
       add(
         compilerEntryId,
         {

@@ -135,6 +135,23 @@ describe("OperationRegistry", () => {
     expect(result.error).toContain("failed input validation");
   });
 
+  it("rejects a package provider that is not an allowed alternative for the logical requirement", () => {
+    const registry = new OperationRegistry();
+    const operation = {
+      kind: "environment-provision" as const,
+      entryId: "compiler.gcc",
+      catalogEntryId: "runtime.node",
+      displayName: "Node.js",
+      platform: "windows" as const,
+      manager: "winget" as const,
+      packageId: "OpenJS.NodeJS.LTS",
+      requiresElevation: false,
+      probeIds: ["node"],
+      cwd: "C:\\workspace"
+    };
+    expect(registry.get("environment-provision")?.validate(operation)).toBe(false);
+  });
+
   it("runs npm install with lifecycle scripts disabled and verifies installation", async () => {
     const root = await fixture();
     const commands = await commandDirectory(root);
