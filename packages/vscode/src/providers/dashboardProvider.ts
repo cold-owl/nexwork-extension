@@ -211,7 +211,21 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     const allRequirements = await extractEnvironmentRequirements(state.report, state.environmentInventory, {
       readFile: readWorkspaceFileBounded
     });
-    const selectedRequirements = allRequirements.filter((req) => selectedEntryIds.has(req.entryId));
+    // Include the full transitive requirement closure. A selected tool must not
+    // be provisioned while a declared prerequisite is silently omitted.
+    const requirementsById = new Map(allRequirements.map((requirement) => [requirement.entryId, requirement]));
+    const requirementClosure = new Set(selectedEntryIds);
+    const pendingRequirements = [...selectedEntryIds];
+    while (pendingRequirements.length > 0) {
+      const current = pendingRequirements.pop()!;
+      for (const dependencyId of requirementsById.get(current)?.dependsOn ?? []) {
+        if (!requirementClosure.has(dependencyId)) {
+          requirementClosure.add(dependencyId);
+          pendingRequirements.push(dependencyId);
+        }
+      }
+    }
+    const selectedRequirements = allRequirements.filter((req) => requirementClosure.has(req.entryId));
     const unifiedPlan = this.setupPlanner.generateUnifiedPlan({
       scanReport: state.report,
       dependencyAnalysis: state.dependencies,
@@ -222,16 +236,17 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     });
     const repair = unifiedPlan.repair;
     const blockingConflicts = (repair?.conflicts ?? []).filter((conflict) =>
-      selectedEntryIds.has(conflict.entryId)
+      requirementClosure.has(conflict.entryId)
     );
     const provisionActions = unifiedPlan.actions.filter(
-      (action) => action.operation.kind === "environment-provision" && selectedEntryIds.has(action.operation.entryId)
+      (action) => action.operation.kind === "environment-provision" &&
+        requirementClosure.has(action.operation.entryId)
     );
     if (!repair?.dependencyGraph.valid || blockingConflicts.length > 0 || provisionActions.length === 0) {
       const details = [
         ...blockingConflicts.map((c) => `${c.entryId}: ${c.message}`),
         ...(repair?.requirements ?? [])
-          .filter((req) => selectedEntryIds.has(req.entryId) && req.status !== "missing")
+          .filter((req) => requirementClosure.has(req.entryId) && req.status !== "missing")
           .map((req) => `${req.entryId}: ${req.reason}`)
       ].join("\n") || "No provisionable actions were generated for the selected requirements.";
       await vscode.window.showWarningMessage(
@@ -258,7 +273,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
         `Install ${action.operation.displayName}?`,
         {
           modal: true,
-          detail: `${action.explanation}\nRisk: ${action.risk}\nPackage: ${action.operation.packageId} (${action.operation.manager})\n${action.securityDisclosure}`
+          detail: `${selectedEntryIds.has(action.operation.entryId) ? "Selected requirement" : "Required prerequisite"}\n${action.explanation}\nRisk: ${action.risk}\nPackage: ${action.operation.packageId} (${action.operation.manager})\n${action.securityDisclosure}`
         },
         "Approve installation"
       );
@@ -298,6 +313,24 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       }
     }
 
+    let executionPlan: SetupPlan;
+    try {
+      // Execute only the selected provisioning actions and their prerequisite
+      // closure, not unrelated project installs, scripts, or validation tasks.
+      const scoped = this.setupPlanner.createExecutionSubset(
+        unifiedPlan.id,
+        provisionActions.map((action) => action.id)
+      );
+      if (!scoped || !scoped.graphValidation.valid) {
+        await this.postError("The selected provisioning actions do not form a valid executable dependency graph.");
+        return;
+      }
+      executionPlan = scoped;
+    } catch (error) {
+      await this.postError(error instanceof Error ? error.message : "Unable to isolate the provisioning action graph.");
+      return;
+    }
+
     const run = await vscode.window.withProgress(
       {
         location: vscode.ProgressLocation.Notification,
@@ -309,7 +342,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
         const cancellation = token.onCancellationRequested(() => controller.abort());
         try {
           return await this.executionCoordinator.executePlan({
-            plan: unifiedPlan,
+            plan: executionPlan,
             workspaceId,
             preflightOnly: false,
             approvals: approvedIds,

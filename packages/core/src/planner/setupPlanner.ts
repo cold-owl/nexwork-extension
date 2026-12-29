@@ -172,6 +172,58 @@ export class SetupPlanner {
     return plan;
   }
 
+  /**
+   * Produce an isolated execution view containing selected actions and their
+   * complete prerequisite closure. The stored user-facing plan is not mutated.
+   */
+  createExecutionSubset(planId: string, rootActionIds: readonly string[]): SetupPlan | undefined {
+    const source = this.plans.get(planId);
+    if (!source) return undefined;
+    if (rootActionIds.length === 0) {
+      throw new Error("At least one root action is required for an execution subset.");
+    }
+
+    const actionById = new Map(source.actions.map((action) => [action.id, action]));
+    const included = new Set<string>();
+    const visit = (actionId: string): void => {
+      if (included.has(actionId)) return;
+      const action = actionById.get(actionId);
+      if (!action) {
+        throw new Error(`Execution subset references unknown action ${actionId}.`);
+      }
+      included.add(actionId);
+      for (const prerequisite of action.prerequisites) visit(prerequisite);
+    };
+    for (const actionId of rootActionIds) visit(actionId);
+
+    const actions = source.actions
+      .filter((action) => included.has(action.id))
+      .map((action) => ({
+        ...action,
+        prerequisites: [...action.prerequisites],
+        affectedFiles: [...action.affectedFiles],
+        blockedBy: [...action.blockedBy],
+        diagnostic: { ...action.diagnostic, evidence: [...action.diagnostic.evidence] }
+      }));
+    const subset: SetupPlan = {
+      ...source,
+      actions,
+      ...(source.repair
+        ? {
+            repair: {
+              ...source.repair,
+              actionStates: Object.fromEntries(
+                Object.entries(source.repair.actionStates)
+                  .filter(([actionId]) => included.has(actionId))
+              )
+            }
+          }
+        : {})
+    };
+    recomputePlan(subset);
+    return subset;
+  }
+
   transitionActionState(
     planId: string,
     actionId: string,

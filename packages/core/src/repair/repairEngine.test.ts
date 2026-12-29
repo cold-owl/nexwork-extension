@@ -564,6 +564,53 @@ describe("unified planning, security, and execution", () => {
     expect(createPlanStateFingerprint(scan, deps, plan1.repair?.inventoryFingerprint)).toBe(plan1.stateFingerprint);
   });
 
+  it("creates an isolated execution subset with transitive prerequisites", () => {
+    const root = "C:\\workspace";
+    const planner = new SetupPlanner();
+    const inventory = makeInventory(root, [
+      { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "unavailable" },
+      { entryId: "build.ninja", entryName: "Ninja", probeId: "ninja", status: "unavailable" },
+      { entryId: "database.sqlite", entryName: "SQLite", probeId: "sqlite3", status: "unavailable" }
+    ]);
+    const plan = planner.generateUnifiedPlan({
+      scanReport: makeScanReport(root),
+      dependencyAnalysis: makeDeps(),
+      environmentInventory: inventory,
+      requirements: [
+        makeReq("build.cmake", "CMake", { category: "build-system" }),
+        makeReq("build.ninja", "Ninja", { category: "build-system", dependsOn: ["build.cmake"] }),
+        makeReq("database.sqlite", "SQLite", { category: "database" })
+      ],
+      platform: "windows",
+      architecture: "x64"
+    });
+    const ninja = plan.actions.find((action) =>
+      action.operation.kind === "environment-provision" && action.operation.entryId === "build.ninja"
+    )!;
+    const subset = planner.createExecutionSubset(plan.id, [ninja.id]);
+
+    expect(subset).toBeDefined();
+    expect(subset?.id).toBe(plan.id);
+    expect(subset?.stateFingerprint).toBe(plan.stateFingerprint);
+    expect(subset?.actions.map((action) =>
+      action.operation.kind === "environment-provision" ? action.operation.entryId : action.id
+    )).toEqual(["build.cmake", "build.ninja"]);
+    expect(subset?.executionOrder).toEqual([
+      plan.actions.find((action) => action.operation.kind === "environment-provision" &&
+        action.operation.entryId === "build.cmake")!.id,
+      ninja.id
+    ]);
+    expect(plan.actions).toHaveLength(3);
+  });
+
+  it("rejects unknown action identifiers when creating an execution subset", () => {
+    const root = "C:\\workspace";
+    const planner = new SetupPlanner();
+    const plan = planner.generatePlan(makeScanReport(root), makeDeps());
+    expect(() => planner.createExecutionSubset(plan.id, ["missing-action"]))
+      .toThrow(/unknown action/);
+  });
+
   it("rejects tampered package IDs and un-elevated Linux privileged installs", () => {
     const registry = new OperationRegistry();
     const definition = registry.get("environment-provision");

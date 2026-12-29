@@ -11,7 +11,7 @@ Environment provisioning is now integrated into Nexwork's unified repair pipelin
 - Policy, explicit approval binding, serialized layer execution, journaling, and post-install read-only verification live in `ExecutionPolicy`, `ApprovalManager`, `ExecutionCoordinator`, and `OperationRegistry` (`environment-provision`).
 - The curated package allowlist and `buildPackageCommand()` live in `packages/core/src/execution/provisioning.ts` (which also retains `EnvironmentProvisioner` for backwards-compatible programmatic use).
 
-The VS Code command `Nexwork: Provision Missing Environment Tools` delegates directly to the unified pipeline: it builds a unified `SetupPlan`, obtains per-action explicit approvals through the single `ApprovalManager`, revalidates workspace state after approval prompts, executes through `ExecutionCoordinator` (recording lifecycle state and verification results in `FileOperationJournal`), and re-scans the workspace afterward.
+The VS Code command `Nexwork: Provision Missing Environment Tools` delegates directly to the unified pipeline: it builds a unified `SetupPlan`, expands selected requirements to their transitive prerequisite closure, obtains per-action explicit approvals for selected tools and required prerequisites, revalidates workspace state after approval prompts, executes an isolated prerequisite-complete action graph through `ExecutionCoordinator` (recording lifecycle state and verification results in `FileOperationJournal`), and re-scans the workspace afterward.
 
 ## Resolution
 
