@@ -427,6 +427,13 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     }
 
     const workspaceId = createWorkspaceIdentity(plan.workspaceRoot);
+    // Every registered action has a bounded timeout (the longest is 15 minutes).
+    // Batch approvals stay valid for the worst-case sequential plan duration,
+    // then are revoked in finally as soon as this execution finishes.
+    const batchApprovalLifetimeMs = Math.max(
+      5 * 60 * 1000,
+      plan.executionOrder.length * (16 * 60 * 1000)
+    );
     const approvalRequests = plan.actions.flatMap((action) => {
       if (action.excluded) return [];
       const decision = this.executionPolicy.evaluate(action.operation);
@@ -438,7 +445,8 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
         actionId: action.id,
         operation: action.operation,
         risk: action.risk,
-        scope: this.executionPolicy.approvalScope(action.operation)
+        scope: this.executionPolicy.approvalScope(action.operation),
+        expiresInMs: batchApprovalLifetimeMs
       }];
     });
     this.approvalManager.revokeApprovals(plan.id);
@@ -483,10 +491,15 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       await this.markPlanStale(plan);
     }
     const changedWorkspace = run.operations.some((operation) => {
-      if (operation.status !== "succeeded") return false;
       const action = plan.actions.find((candidate) => candidate.id === operation.actionId);
-      return Boolean(action && action.operation.kind !== "read-only-check" &&
-        action.operation.kind !== "compiler-detection" && action.operation.kind !== "manual-review");
+      const mayHaveChangedWorkspace = operation.status === "succeeded" ||
+        operation.commandCompleted === true ||
+        operation.setupOperationCompleted === true ||
+        (operation.affectedFiles?.length ?? 0) > 0;
+      return Boolean(action && mayHaveChangedWorkspace &&
+        action.operation.kind !== "read-only-check" &&
+        action.operation.kind !== "compiler-detection" &&
+        action.operation.kind !== "manual-review");
     });
     if (changedWorkspace) await this.scanWorkspace();
     await this.postExecutionResult(run);
