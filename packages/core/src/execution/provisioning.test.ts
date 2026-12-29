@@ -119,6 +119,19 @@ describe("EnvironmentProvisioner", () => {
     expect(graph.actions[0]?.packageId).toBe("g++");
   });
 
+  it("installs Rust and Cargo together on Fedora using curated package IDs", () => {
+    const graph = new EnvironmentProvisioner().resolve([
+      { entryId: "runtime.rust" }
+    ], "linux", [], ["dnf"]);
+    expect(graph.valid).toBe(true);
+    expect(graph.actions[0]?.packageId).toBe("rust");
+    expect(graph.actions[0]?.additionalPackageIds).toEqual(["cargo"]);
+    expect(buildPackageCommand(graph.actions[0]!)).toEqual({
+      executable: "dnf",
+      args: ["install", "--assumeyes", "rust", "cargo"]
+    });
+  });
+
   it("uses fixed distro-specific command arguments for DNF and Pacman", () => {
     const base: ProvisioningAction = {
       id: "linux-node",

@@ -63,6 +63,7 @@ export interface ResolvedProviderInfo {
   catalogDisplayName: string;
   manager: ProvisioningManager;
   packageId: string;
+  additionalPackageIds?: string[];
   platform: ProvisioningPlatform;
   scope: "user" | "machine";
   requiresElevation: boolean;

@@ -207,6 +207,9 @@ export function resolveRepairDependencies(
           catalogDisplayName: providerDef.displayName,
           manager: platformMapping.manager,
           packageId: platformMapping.packageId,
+          ...(platformMapping.additionalPackageIds
+            ? { additionalPackageIds: [...platformMapping.additionalPackageIds] }
+            : {}),
           platform: input.platform,
           scope: platformMapping.requiresElevation ? "machine" : "user",
           requiresElevation: platformMapping.requiresElevation ?? false,

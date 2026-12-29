@@ -19,6 +19,8 @@ export interface EnvironmentRequirement {
 export interface ProvisioningPackageTarget {
   manager: ProvisioningManager;
   packageId: string;
+  /** Additional curated package IDs required to provide the complete verified toolchain. */
+  additionalPackageIds?: readonly string[];
   /** True when the package manager requires an already-elevated host process. */
   requiresElevation?: boolean;
 }
@@ -102,7 +104,7 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     linux: { manager: "apt-get", packageId: "cargo", requiresElevation: true }
   }, alternativePackages: {
     linux: [
-      { manager: "dnf", packageId: "rust", requiresElevation: true },
+      { manager: "dnf", packageId: "rust", additionalPackageIds: ["cargo"], requiresElevation: true },
       { manager: "pacman", packageId: "rust", requiresElevation: true }
     ]
   } },
@@ -192,6 +194,7 @@ export interface ProvisioningAction {
   platform: ProvisioningPlatform;
   manager: ProvisioningManager;
   packageId: string;
+  additionalPackageIds?: string[];
   version?: string;
   requiresElevation: boolean;
   prerequisites: string[];
@@ -325,10 +328,15 @@ export class EnvironmentProvisioner {
       const prerequisites = (requirement.dependsOn ?? [])
         .filter((id) => !installed.has(id) && actions.has(id))
         .map((id) => actions.get(id)!.id);
-      const id = stableActionId({ entryId, platform, manager: target.manager, packageId: target.packageId, version: requirement.version });
+      const additionalPackageIds = [...(target.additionalPackageIds ?? [])];
+      const id = stableActionId({
+        entryId, platform, manager: target.manager, packageId: target.packageId,
+        additionalPackageIds, version: requirement.version
+      });
       actions.set(entryId, {
         id, entryId, displayName: definition.displayName, platform,
         manager: target.manager, packageId: target.packageId,
+        ...(additionalPackageIds.length > 0 ? { additionalPackageIds } : {}),
         ...(requirement.version ? { version: requirement.version } : {}),
         requiresElevation: target.requiresElevation ?? false,
         prerequisites, risk: target.requiresElevation ? "critical" : "high",
@@ -392,9 +400,10 @@ export class EnvironmentProvisioner {
           layerResults.push(blocked(action, "blocked", "This package requires administrator/root privileges. Nexwork will not invoke sudo, UAC, or an elevation prompt. Start the host with the required privileges only if you explicitly choose to do so."));
           continue;
         }
+        const packageIds = [action.packageId, ...(action.additionalPackageIds ?? [])];
         const approved = await options.approve({
           action,
-          summary: `Install ${action.displayName} (${action.packageId}) using ${action.manager} on ${action.platform}. Risk: ${action.risk}. Network access and third-party installer code are involved. ${action.securityDisclosure}`
+          summary: `Install ${action.displayName} (${packageIds.join(", ")}) using ${action.manager} on ${action.platform}. Risk: ${action.risk}. Network access and third-party installer code are involved. ${action.securityDisclosure}`
         });
         if (!approved) {
           layerResults.push(blocked(action, "awaiting-approval", "Explicit approval was not granted."));
@@ -464,10 +473,19 @@ export function buildPackageCommand(
         candidate.manager === action.manager && candidate.packageId === action.packageId
       )
     : undefined;
+  const expectedAdditional = [...(target?.additionalPackageIds ?? [])];
+  const suppliedAdditional = [...(action.additionalPackageIds ?? [])];
+  const packageIds = [action.packageId, ...suppliedAdditional];
   if (!target ||
       (target.requiresElevation ?? false) !== action.requiresElevation ||
-      !isSafePackageId(action.packageId) || action.version) {
+      JSON.stringify(expectedAdditional) !== JSON.stringify(suppliedAdditional) ||
+      !packageIds.every(isSafePackageId) ||
+      new Set(packageIds).size !== packageIds.length ||
+      action.version) {
     throw new Error("Provisioning action does not exactly match a curated package mapping.");
+  }
+  if (["winget", "brew"].includes(action.manager) && packageIds.length !== 1) {
+    throw new Error(`${action.manager} mappings must contain exactly one package ID.`);
   }
   switch (action.manager) {
     case "winget":
@@ -478,13 +496,13 @@ export function buildPackageCommand(
       return { executable: "brew", args: ["install", action.packageId] };
     case "apt-get":
       if (action.platform !== "linux" || !action.requiresElevation) throw new Error("apt-get is available only as an elevated Linux adapter.");
-      return { executable: "apt-get", args: ["install", "--yes", "--no-install-recommends", action.packageId] };
+      return { executable: "apt-get", args: ["install", "--yes", "--no-install-recommends", ...packageIds] };
     case "dnf":
       if (action.platform !== "linux" || !action.requiresElevation) throw new Error("dnf is available only as an elevated Linux adapter.");
-      return { executable: "dnf", args: ["install", "--assumeyes", action.packageId] };
+      return { executable: "dnf", args: ["install", "--assumeyes", ...packageIds] };
     case "pacman":
       if (action.platform !== "linux" || !action.requiresElevation) throw new Error("pacman is available only as an elevated Linux adapter.");
-      return { executable: "pacman", args: ["-S", "--noconfirm", "--needed", action.packageId] };
+      return { executable: "pacman", args: ["-S", "--noconfirm", "--needed", ...packageIds] };
   }
 }
 
@@ -502,9 +520,11 @@ export function validateProvisioningCatalog(catalog: readonly ProvisioningPackag
       )
     ];
     for (const { platform, target } of mappings) {
+      const packageIds = [target.packageId, ...(target.additionalPackageIds ?? [])];
       if (!target || !["windows", "linux", "macos"].includes(platform) ||
           !["winget", "brew", "apt-get", "dnf", "pacman"].includes(target.manager) ||
-          !isSafePackageId(target.packageId)) {
+          !packageIds.every(isSafePackageId) ||
+          new Set(packageIds).size !== packageIds.length) {
         throw new Error(`Provisioning entry ${item.entryId} has an unsafe package mapping.`);
       }
       if (target.manager === "winget" && platform !== "windows" ||
