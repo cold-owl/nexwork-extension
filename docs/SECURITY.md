@@ -14,6 +14,7 @@
 - `pip` requirements checks reject editable (`-e`/`--editable`), nested include/constraint (`-r`/`--requirement`/`-c`/`--constraint`), custom index/link (`-i`/`--index-url`/`--extra-index-url`/`-f`/`--find-links`/`--trusted-host`/`--no-index`), and direct VCS/URL/file entries (`git+`, `hg+`, `svn+`, `bzr+`, `http(s)://`, `file:`, ` @ `).
 - CMake configure/build and project scripts execute repository-controlled code and require host-process approval.
 - `shell: false` is NOT an OS-level sandbox. No operation provides OS-level isolation or claims sandboxing.
+- Environment provisioning accepts only curated `PROVISIONING_CATALOG` mappings via `buildPackageCommand()`, rejects version pins unless an adapter explicitly supports them, rejects unsafe package identifiers, serializes provisioning calls within each DAG layer to protect package-manager locks, refuses automatic elevation (`sudo`/UAC), and requires post-install verification using registered read-only probes (`verification_failed` when exit code is 0 but the probe fails).
 - Approvals are bound to workspace identity, plan fingerprint, action ID, canonically fingerprinted operation arguments, risk, scope, nonce-protected ID, and expiry.
 - Operation logs are redacted before persistence (covering bearer tokens, key/value secrets, URL credentials, `--token`/`--password` CLI flags, and common token prefixes such as `ghp_`, `npm_`, `sk-`, `AKIA`). Environment dumps and secret values are not stored.
 - The execution coordinator never executes an action absent from a current validated plan.
@@ -37,6 +38,7 @@
 | CMake configure/build | Yes | Dependencies/modules may execute | Possible | Explicit, host-process |
 | Project script | Yes | Possible | Possible | Explicit, host-process |
 | File change | No | No | No | Explicit |
+| Curated environment provision (`environment-provision`) | No | Package installer / maintainer scripts may execute | Required | Explicit (high/critical; `elevatedHostConfirmed` required on Linux) |
 
 ## Recovery limitations
 

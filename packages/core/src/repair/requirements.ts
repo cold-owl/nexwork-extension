@@ -1,0 +1,330 @@
+import path from "node:path";
+import { findCatalogEntry } from "../environment-library/catalog.js";
+import type { EnvironmentInventoryReport } from "../environment-library/types.js";
+import { readUtf8FileBounded } from "../readUtf8FileBounded.js";
+import type { ScanReport } from "../scanner/types.js";
+import type {
+  ExtractedEnvironmentRequirement,
+  RequirementProvenance
+} from "./types.js";
+
+export interface RequirementExtractionOptions {
+  /** Optional custom file reader (for tests or VS Code workspace.fs). Defaults to bounded fs read. */
+  readFile?: (filePath: string) => Promise<string | undefined>;
+}
+
+const RUNTIME_MANIFEST_KINDS: Readonly<Record<string, readonly string[]>> = {
+  "runtime.node": ["node-version", "package-json"],
+  "runtime.python": ["python-version", "pyproject"],
+  "runtime.rust": ["rust-toolchain", "cargo"],
+  "runtime.go": ["go-mod"],
+  "runtime.dotnet": ["global-json", "dotnet-project"],
+  "runtime.java": ["maven", "gradle"]
+};
+
+const COMPILER_ALTERNATIVES = ["compiler.gcc", "compiler.clang", "compiler.msvc"] as const;
+
+const BUILD_TOOL_MANIFESTS: Readonly<Record<string, string>> = {
+  cmake: "build.cmake",
+  "cmake-presets": "build.cmake",
+  makefile: "build.make"
+};
+
+/**
+ * Extract typed, provenance-preserving environment requirements from a workspace scan
+ * and optional environment inventory. Never executes project code or modifies files.
+ */
+export async function extractEnvironmentRequirements(
+  scanReport: ScanReport,
+  inventory?: EnvironmentInventoryReport,
+  options: RequirementExtractionOptions = {}
+): Promise<ExtractedEnvironmentRequirement[]> {
+  const readFile = options.readFile ?? defaultSafeReadFile;
+  const byEntryId = new Map<string, ExtractedEnvironmentRequirement>();
+
+  const add = (
+    entryId: string,
+    provenance: RequirementProvenance,
+    extras: {
+      optional?: boolean;
+      versionConstraint?: string;
+      dependsOn?: readonly string[];
+      alternatives?: readonly string[];
+    } = {}
+  ): void => {
+    const entry = findCatalogEntry(entryId);
+    if (!entry) return;
+    const existing = byEntryId.get(entryId);
+    const versionConstraint = extras.versionConstraint?.trim() || undefined;
+    if (!existing) {
+      byEntryId.set(entryId, {
+        entryId,
+        displayName: entry.name,
+        category: entry.category,
+        optional: extras.optional ?? false,
+        ...(versionConstraint ? { versionConstraint } : {}),
+        ...(extras.dependsOn ? { dependsOn: [...new Set(extras.dependsOn)] } : {}),
+        ...(extras.alternatives ? { alternatives: [...new Set(extras.alternatives)] } : {}),
+        provenance: [provenance],
+        ...(entry.evidenceCaveat ? { evidenceCaveat: entry.evidenceCaveat } : {})
+      });
+      return;
+    }
+    const duplicateProv = existing.provenance.some((item) =>
+      item.source === provenance.source &&
+      item.location === provenance.location &&
+      item.versionConstraint === provenance.versionConstraint &&
+      item.detail === provenance.detail
+    );
+    if (!duplicateProv) {
+      existing.provenance.push(provenance);
+    }
+    // Required wins over optional when any source demands the requirement.
+    if (!extras.optional) {
+      existing.optional = false;
+    }
+    if (versionConstraint && !existing.versionConstraint) {
+      existing.versionConstraint = versionConstraint;
+    }
+    if (extras.dependsOn) {
+      existing.dependsOn = [...new Set([...(existing.dependsOn ?? []), ...extras.dependsOn])];
+    }
+    if (extras.alternatives) {
+      existing.alternatives = [...new Set([...(existing.alternatives ?? []), ...extras.alternatives])];
+    }
+  };
+
+  for (const project of scanReport.projects) {
+    const allLanguages = new Set([...project.languages, ...(project.inferredLanguages ?? [])]);
+
+    // Runtimes with version extraction
+    for (const [entryId, manifestKinds] of Object.entries(RUNTIME_MANIFEST_KINDS)) {
+      const matchedManifests = project.manifests.filter((m) => manifestKinds.includes(m.kind));
+      for (const manifest of matchedManifests) {
+        const version = await extractVersionFromManifest(project.root, manifest.path, manifest.kind, readFile);
+        const source = manifest.kind.endsWith("-version") ? "version-file" : "manifest";
+        add(
+          entryId,
+          {
+            source,
+            location: manifest.path,
+            projectRoot: project.root,
+            manifestKind: manifest.kind,
+            ...(version ? { versionConstraint: version } : {}),
+            detail: version
+              ? `Declared ${version} in ${path.basename(manifest.path)}.`
+              : `Required by ${path.basename(manifest.path)}.`
+          },
+          version ? { versionConstraint: version } : {}
+        );
+      }
+    }
+
+    // Build systems from manifests
+    for (const manifest of project.manifests) {
+      const buildEntryId = BUILD_TOOL_MANIFESTS[manifest.kind];
+      if (buildEntryId) {
+        add(buildEntryId, {
+          source: "manifest",
+          location: manifest.path,
+          projectRoot: project.root,
+          manifestKind: manifest.kind,
+          detail: `Detected ${path.basename(manifest.path)}.`
+        });
+      }
+      if (manifest.kind === "cmake-presets") {
+        const content = await readContainedFile(project.root, manifest.path, readFile);
+        if (content && /"generator"\s*:\s*"Ninja/iu.test(content)) {
+          add("build.ninja", {
+            source: "manifest",
+            location: manifest.path,
+            projectRoot: project.root,
+            manifestKind: manifest.kind,
+            detail: `CMake preset selects the Ninja generator in ${path.basename(manifest.path)}.`
+          });
+        }
+      }
+      if (manifest.kind === "conan") {
+        add("package-manager.conan", {
+          source: "manifest",
+          location: manifest.path,
+          projectRoot: project.root,
+          manifestKind: manifest.kind,
+          detail: `Conan manifest detected at ${path.basename(manifest.path)}.`
+        });
+      }
+      if (manifest.kind === "vcpkg" || manifest.kind === "vcpkg-config") {
+        add("package-manager.vcpkg", {
+          source: "manifest",
+          location: manifest.path,
+          projectRoot: project.root,
+          manifestKind: manifest.kind,
+          detail: `vcpkg manifest detected at ${path.basename(manifest.path)}.`
+        });
+      }
+    }
+
+    // Native C/C++ compiler requirement (explicit alternatives, never silently guessed)
+    if (allLanguages.has("c") || allLanguages.has("cpp") ||
+        project.manifests.some((m) => m.kind === "cmake")) {
+      const hasCMake = project.manifests.some((m) => m.kind === "cmake");
+      const cmakeManifest = project.manifests.find((m) => m.kind === "cmake");
+      add(
+        "compiler.gcc",
+        {
+          source: cmakeManifest ? "manifest" : "environment-inventory",
+          location: cmakeManifest?.path ?? project.root,
+          projectRoot: project.root,
+          ...(cmakeManifest ? { manifestKind: cmakeManifest.kind } : {}),
+          detail: hasCMake
+            ? "C/C++ CMake project requires a compatible C/C++ compiler (GCC, Clang, or MSVC)."
+            : "C/C++ source files require a compatible compiler (GCC, Clang, or MSVC)."
+        },
+        { alternatives: COMPILER_ALTERNATIVES }
+      );
+    }
+
+    // Optional native/package manager links from package.json / Python
+    if (project.packageManagers.includes("pnpm")) {
+      add("package-manager.pnpm", {
+        source: "manifest",
+        location: project.root,
+        projectRoot: project.root,
+        detail: "Project uses pnpm."
+      }, { dependsOn: ["runtime.node"] });
+    } else if (project.packageManagers.includes("yarn")) {
+      add("package-manager.yarn", {
+        source: "manifest",
+        location: project.root,
+        projectRoot: project.root,
+        detail: "Project uses Yarn."
+      }, { dependsOn: ["runtime.node"] });
+    } else if (project.packageManagers.includes("bun")) {
+      add("package-manager.bun", {
+        source: "manifest",
+        location: project.root,
+        projectRoot: project.root,
+        detail: "Project uses Bun."
+      });
+    }
+  }
+
+  // Pull in inventory-matched native libraries & SDKs explicitly marked with caveats
+  if (inventory) {
+    for (const match of inventory.matches) {
+      if (match.category === "library" || match.category === "sdk") {
+        const projectObs = match.observations.filter((o) => o.source !== "executable" && o.source !== "environment-variable");
+        if (projectObs.length === 0) continue;
+        const first = projectObs[0]!;
+        add(match.entryId, {
+          source: "environment-inventory",
+          location: first.location ?? inventory.workspaceRoot,
+          detail: `Referenced by ${first.source} "${first.name}".`
+        }, { optional: false });
+      }
+    }
+  }
+
+  return [...byEntryId.values()].sort((a, b) => a.entryId.localeCompare(b.entryId));
+}
+
+export async function detectRuntimeVersionConstraint(
+  scanReport: ScanReport,
+  entryId: string,
+  options: RequirementExtractionOptions = {}
+): Promise<string | undefined> {
+  const manifestKinds = RUNTIME_MANIFEST_KINDS[entryId];
+  if (!manifestKinds) return undefined;
+  const readFile = options.readFile ?? defaultSafeReadFile;
+  for (const project of scanReport.projects) {
+    for (const manifest of project.manifests) {
+      if (!manifestKinds.includes(manifest.kind)) continue;
+      const version = await extractVersionFromManifest(project.root, manifest.path, manifest.kind, readFile);
+      if (version) return version;
+    }
+  }
+  return undefined;
+}
+
+async function readContainedFile(
+  projectRoot: string,
+  manifestPath: string,
+  readFile: (filePath: string) => Promise<string | undefined>
+): Promise<string | undefined> {
+  const target = path.resolve(projectRoot, manifestPath);
+  const relative = path.relative(path.resolve(projectRoot), target);
+  if (relative.startsWith("..") || path.isAbsolute(relative)) {
+    return undefined;
+  }
+  return readFile(target);
+}
+
+async function extractVersionFromManifest(
+  projectRoot: string,
+  manifestPath: string,
+  manifestKind: string,
+  readFile: (filePath: string) => Promise<string | undefined>
+): Promise<string | undefined> {
+  const content = await readContainedFile(projectRoot, manifestPath, readFile);
+  if (!content) return undefined;
+
+  if (manifestKind === "node-version" || manifestKind === "python-version") {
+    const value = content.trim();
+    return value || undefined;
+  }
+  if (manifestKind === "package-json") {
+    try {
+      const parsed: unknown = JSON.parse(content);
+      if (typeof parsed === "object" && parsed !== null &&
+          "engines" in parsed && typeof parsed.engines === "object" &&
+          parsed.engines !== null && "node" in parsed.engines &&
+          typeof parsed.engines.node === "string" && parsed.engines.node.trim()) {
+        return parsed.engines.node.trim();
+      }
+    } catch {
+      return undefined;
+    }
+  }
+  if (manifestKind === "pyproject") {
+    const match = /requires-python\s*=\s*["']([^"']+)["']/u.exec(content);
+    return match?.[1]?.trim() || undefined;
+  }
+  if (manifestKind === "rust-toolchain") {
+    const match = /channel\s*=\s*["']([^"']+)["']/u.exec(content);
+    if (match?.[1]?.trim()) return match[1].trim();
+    const plain = content.trim();
+    if (plain && !plain.startsWith("[")) {
+      return plain.split(/\r?\n/u)[0]?.trim() || undefined;
+    }
+  }
+  if (manifestKind === "go-mod") {
+    const match = /^\s*go\s+([0-9]+(?:\.[0-9]+){0,2})/mu.exec(content);
+    return match?.[1] || undefined;
+  }
+  if (manifestKind === "global-json") {
+    try {
+      const parsed: unknown = JSON.parse(content);
+      if (typeof parsed === "object" && parsed !== null &&
+          "sdk" in parsed && typeof parsed.sdk === "object" &&
+          parsed.sdk !== null && "version" in parsed.sdk &&
+          typeof parsed.sdk.version === "string" && parsed.sdk.version.trim()) {
+        return parsed.sdk.version.trim();
+      }
+    } catch {
+      return undefined;
+    }
+  }
+  if (manifestKind === "maven" || manifestKind === "gradle") {
+    const match = /(?:JavaLanguageVersion\.of|<maven\.compiler\.(?:release|source|target)>)[(>\s]*["']?([0-9.]+)/u.exec(content);
+    return match?.[1] || undefined;
+  }
+  return undefined;
+}
+
+async function defaultSafeReadFile(filePath: string): Promise<string | undefined> {
+  try {
+    return await readUtf8FileBounded(filePath, 256 * 1024);
+  } catch {
+    return undefined;
+  }
+}

@@ -14,6 +14,19 @@ import type {
 } from "../scanner/types.js";
 import { buildPlanGraph } from "./graph.js";
 import type {
+  EnvironmentInventoryReport,
+  EnvironmentPlatform
+} from "../environment-library/types.js";
+import { findCatalogEntry } from "../environment-library/catalog.js";
+import { resolveEnvironmentPlatform } from "../environment-library/environmentLibrary.js";
+import { resolveRepairDependencies } from "../repair/resolver.js";
+import { assertRepairStateTransition } from "../repair/stateMachine.js";
+import type {
+  ExtractedEnvironmentRequirement,
+  RepairActionState,
+  RepairPlanMetadata
+} from "../repair/types.js";
+import type {
   BlockedPlanAction,
   SetupEcosystem,
   SetupPlan,
@@ -147,6 +160,31 @@ export class SetupPlanner {
   getPlanState(planId: string): string | undefined {
     return this.plans.get(planId)?.stateFingerprint;
   }
+
+  generateUnifiedPlan(input: SetupPlanInput): SetupPlan {
+    const plan = createSetupPlan(input, this.options);
+    for (const existing of this.plans.values()) {
+      if (existing.stateFingerprint !== plan.stateFingerprint) {
+        existing.stale = true;
+      }
+    }
+    this.plans.set(plan.id, plan);
+    return plan;
+  }
+
+  transitionActionState(
+    planId: string,
+    actionId: string,
+    nextState: RepairActionState
+  ): SetupPlan | undefined {
+    const plan = this.plans.get(planId);
+    if (!plan?.repair) {
+      return undefined;
+    }
+    const current = plan.repair.actionStates[actionId] ?? "discovered";
+    plan.repair.actionStates[actionId] = assertRepairStateTransition(current, nextState, actionId);
+    return plan;
+  }
 }
 
 export function createSetupPlan(
@@ -154,13 +192,125 @@ export function createSetupPlan(
   options: SetupPlannerOptions = {}
 ): SetupPlan {
   const actions = generateActions(input.scanReport, input.dependencyAnalysis);
+  let repair: RepairPlanMetadata | undefined;
+
+  if (input.environmentInventory || input.requirements) {
+    const platform: EnvironmentPlatform = input.platform ?? resolveEnvironmentPlatform();
+    const architecture = input.architecture ?? process.arch;
+    const resolution = resolveRepairDependencies({
+      requirements: input.requirements ?? [],
+      platform,
+      ...(input.environmentInventory ? { inventory: input.environmentInventory } : {})
+    });
+    const provisionActionIds = new Map<string, string>();
+    for (const req of resolution.requirements) {
+      if (req.status === "missing" && req.resolvedProvider) {
+        const actionId = createStableActionId(
+          input.scanReport.workspaceRoot,
+          input.scanReport.workspaceRoot,
+          "provision-environment",
+          `${req.entryId}:${platform}:${req.resolvedProvider.packageId}`
+        );
+        provisionActionIds.set(req.entryId, actionId);
+      }
+    }
+    const actionStates: Record<string, RepairActionState> = {};
+    for (const req of resolution.requirements) {
+      const actionId = provisionActionIds.get(req.entryId);
+      if (req.status === "missing" && req.resolvedProvider && actionId) {
+        const entry = findCatalogEntry(req.entryId);
+        const prerequisites = req.dependsOn
+          .map((depId) => provisionActionIds.get(depId))
+          .filter((id): id is string => Boolean(id));
+        const prov = req.resolvedProvider;
+        const operation: SetupPlanAction["operation"] = {
+          kind: "environment-provision",
+          entryId: req.entryId,
+          displayName: req.displayName,
+          platform: prov.platform,
+          manager: prov.manager,
+          packageId: prov.packageId,
+          requiresElevation: prov.requiresElevation,
+          probeIds: [...(entry?.probeIds ?? [])],
+          cwd: input.scanReport.workspaceRoot,
+          ...(req.mergedConstraint ? { version: req.mergedConstraint } : {})
+        };
+        if (!actions.some((candidate) => candidate.id === actionId)) {
+          actions.push(createAction({
+            id: actionId,
+            type: "provision-environment",
+            title: `Install ${req.displayName} via ${prov.manager}`,
+            explanation: req.reason,
+            targetWorkspace: input.scanReport.workspaceRoot,
+            targetProject: input.scanReport.workspaceRoot,
+            ecosystem: "workspace",
+            risk: prov.risk,
+            approval: "explicit",
+            prerequisites,
+            expectedOutcome: `${req.displayName} (${prov.packageId}) will be installed in ${prov.scope} scope and verified with read-only probes.`,
+            operation,
+            affectedFiles: [],
+            reversibility: "irreversible",
+            rollbackStrategy: "Unavailable: system/user package installations must be removed manually via the package manager.",
+            diagnostic: {
+              status: "confirmed",
+              evidence: req.provenance.map((item) => item.detail),
+              source: "scan"
+            },
+            excludable: true,
+            optional: req.optional
+          }));
+        }
+        actionStates[actionId] = "planned";
+      } else if (req.status === "satisfied") {
+        actionStates[req.id] = "already_satisfied";
+      } else if (req.status === "manual") {
+        actionStates[req.id] = "requires_manual_action";
+      } else if (req.status === "blocked-by-policy" || req.status === "conflict" || req.status === "incompatible" || req.status === "unsupported") {
+        actionStates[req.id] = "blocked";
+      } else {
+        actionStates[req.id] = "discovered";
+      }
+    }
+    for (const action of actions) {
+      if (!(action.id in actionStates)) {
+        actionStates[action.id] = action.type === "provision-environment" ? "awaiting_approval" : "planned";
+      }
+    }
+    repair = {
+      version: 2,
+      platform,
+      architecture,
+      inventoryFingerprint: resolution.inventoryFingerprint,
+      requirements: resolution.requirements,
+      dependencyGraph: resolution.dependencyGraph,
+      actionStates,
+      conflicts: resolution.conflicts,
+      manualEntryIds: resolution.manualEntryIds,
+      unsupportedEntryIds: resolution.unsupportedEntryIds,
+      summary: {
+        totalRequirements: resolution.requirements.length,
+        satisfied: resolution.requirements.filter((r) => r.status === "satisfied").length,
+        missing: resolution.requirements.filter((r) => r.status === "missing").length,
+        incompatible: resolution.requirements.filter((r) => r.status === "incompatible").length,
+        blockedByPolicy: resolution.requirements.filter((r) => r.status === "blocked-by-policy").length,
+        manual: resolution.requirements.filter((r) => r.status === "manual").length,
+        unsupported: resolution.requirements.filter((r) => r.status === "unsupported").length,
+        conflicts: resolution.conflicts.length,
+        unknown: resolution.requirements.filter((r) => r.status === "unknown").length
+      }
+    };
+  }
+
+  actions.sort((a, b) => a.id.localeCompare(b.id));
   const graph = buildPlanGraph(actions);
   applyGraphState(actions, graph);
   const summary = summarizeActions(actions, graph);
   const warnings = createPlanWarnings(graph);
   const stateFingerprint = createPlanStateFingerprint(
     input.scanReport,
-    input.dependencyAnalysis
+    input.dependencyAnalysis,
+    repair?.inventoryFingerprint
   );
   return {
     id: createPlanId(input.scanReport.workspaceRoot, stateFingerprint),
@@ -177,17 +327,20 @@ export function createSetupPlan(
     blockedActions: graph.blockedActions,
     graphValidation: graph.validation,
     summary,
-    warnings
+    warnings,
+    ...(repair ? { repair } : {})
   };
 }
 
 export function createPlanStateFingerprint(
   scanReport: ScanReport,
-  dependencyAnalysis: DependencyAnalysisReport
+  dependencyAnalysis: DependencyAnalysisReport,
+  inventoryFingerprint?: string
 ): string {
   return hashState({
     scan: scanReport.workspaceStateFingerprint,
-    dependencies: dependencyAnalysis.stateFingerprint
+    dependencies: dependencyAnalysis.stateFingerprint,
+    ...(inventoryFingerprint ? { inventory: inventoryFingerprint } : {})
   });
 }
 
@@ -1295,6 +1448,10 @@ function describeOperation(operation: SetupPlanAction["operation"]): string {
       return "Writes only the exact approved project-local file content after hash verification.";
     case "manual-review":
       return "No executable operation is performed.";
+    case "environment-provision":
+      return operation.requiresElevation
+        ? `Installs ${operation.packageId} via ${operation.manager} using an already-elevated host process. Accesses a package repository and may run maintainer scripts. Not OS-sandboxed.`
+        : `Installs ${operation.packageId} via ${operation.manager} in user scope. Accesses a package repository and may execute installer-provided code. Not OS-sandboxed.`;
   }
 }
 

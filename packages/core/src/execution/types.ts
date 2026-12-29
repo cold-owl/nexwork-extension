@@ -4,6 +4,7 @@ import type {
   SetupPlan,
   SetupRisk
 } from "../planner/types.js";
+import type { RepairActionState } from "../repair/types.js";
 
 export type ProcessStatus =
   | "succeeded"
@@ -246,6 +247,7 @@ export interface ExecutionRun {
   };
   cancelled: boolean;
   error?: string;
+  actionStates?: Record<string, RepairActionState>;
 }
 
 export interface ExecutionProgress {
@@ -263,6 +265,7 @@ export interface ExecutionRequest {
   preflightOnly?: boolean;
   approvals?: readonly ApprovalRecord[];
   signal?: AbortSignal;
+  elevatedHostConfirmed?: boolean;
   onProgress?: (progress: ExecutionProgress) => void | Promise<void>;
 }
 

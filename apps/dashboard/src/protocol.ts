@@ -211,6 +211,94 @@ export interface ProposedOperation {
   executables?: string[];
   instructions?: string;
   script?: string;
+  entryId?: string;
+  displayName?: string;
+  platform?: string;
+  manager?: string;
+  packageId?: string;
+  requiresElevation?: boolean;
+  probeIds?: string[];
+  version?: string;
+}
+
+export interface RepairRequirementProvenance {
+  source: string;
+  location: string;
+  projectRoot?: string;
+  manifestKind?: string;
+  versionConstraint?: string;
+  detail: string;
+  optional?: boolean;
+}
+
+export interface RepairResolvedProviderInfo {
+  manager: string;
+  packageId: string;
+  platform: string;
+  scope: "user" | "machine";
+  requiresElevation: boolean;
+  risk: string;
+  supportsVersionPin: boolean;
+}
+
+export interface RepairResolvedRequirement {
+  id: string;
+  entryId: string;
+  displayName: string;
+  category: string;
+  status: string;
+  optional: boolean;
+  versionConstraints: string[];
+  mergedConstraint?: string;
+  installedVersion?: string;
+  resolvedExecutable?: string;
+  resolvedProvider?: RepairResolvedProviderInfo;
+  alternatives: string[];
+  dependsOn: string[];
+  provenance: RepairRequirementProvenance[];
+  reason: string;
+  evidenceCaveat?: string;
+}
+
+export interface RepairConflict {
+  entryId: string;
+  kind: string;
+  message: string;
+  constraints?: string[];
+  relatedEntryIds?: string[];
+}
+
+export interface RepairDependencyGraph {
+  nodes: string[];
+  edges: Array<{ from: string; to: string; kind: string }>;
+  executionOrder: string[];
+  parallelGroups: string[][];
+  cycles: string[][];
+  valid: boolean;
+}
+
+export interface RepairPlanMetadata {
+  version: 2;
+  platform: string;
+  architecture: string;
+  inventoryFingerprint: string;
+  requirements: RepairResolvedRequirement[];
+  dependencyGraph: RepairDependencyGraph;
+  actionStates: Record<string, string>;
+  conflicts: RepairConflict[];
+  manualEntryIds: string[];
+  unsupportedEntryIds: string[];
+  summary: {
+    totalRequirements: number;
+    satisfied: number;
+    missing: number;
+    incompatible: number;
+    blockedByPolicy: number;
+    manual: number;
+    unsupported: number;
+    conflicts: number;
+    unknown: number;
+  };
 }
 
 export interface SetupPlanSummary {
@@ -262,6 +350,7 @@ export interface SetupPlan {
   graphValidation: SetupPlanGraphValidation;
   summary: SetupPlanSummary;
   warnings: SetupPlanWarning[];
+  repair?: RepairPlanMetadata;
 }
 
 export interface ExecutionOperationResult {
@@ -302,6 +391,7 @@ export interface ExecutionRun {
   };
   cancelled: boolean;
   error?: string;
+  actionStates?: Record<string, string>;
 }
 
 export interface ExecutionProgress {
@@ -654,7 +744,8 @@ function isSetupPlan(value: unknown): value is SetupPlan {
     Array.isArray(value.blockedActions) && value.blockedActions.every(isBlockedPlanAction) &&
     isGraphValidation(value.graphValidation) &&
     isSetupPlanSummary(value.summary) &&
-    Array.isArray(value.warnings) && value.warnings.every(isSetupPlanWarning);
+    Array.isArray(value.warnings) && value.warnings.every(isSetupPlanWarning) &&
+    (value.repair === undefined || isRepairPlanMetadata(value.repair));
 }
 
 function isSetupPlanAction(value: unknown): value is SetupPlanAction {
@@ -736,6 +827,17 @@ function isProposedOperation(value: unknown): value is ProposedOperation {
     return typeof value.executable === "string" &&
       isStringArray(value.args) &&
       typeof value.cwd === "string";
+  }
+  if (value.kind === "environment-provision") {
+    return typeof value.entryId === "string" &&
+      typeof value.displayName === "string" &&
+      typeof value.platform === "string" &&
+      typeof value.manager === "string" &&
+      typeof value.packageId === "string" &&
+      typeof value.requiresElevation === "boolean" &&
+      isStringArray(value.probeIds) &&
+      typeof value.cwd === "string" &&
+      (value.version === undefined || typeof value.version === "string");
   }
   return false;
 }
@@ -821,7 +923,8 @@ function isExecutionRun(value: unknown): value is ExecutionRun {
     (value.currentActionId === undefined || typeof value.currentActionId === "string") &&
     isExecutionProgressSummary(value.progress) &&
     typeof value.cancelled === "boolean" &&
-    (value.error === undefined || typeof value.error === "string");
+    (value.error === undefined || typeof value.error === "string") &&
+    (value.actionStates === undefined || isStringRecord(value.actionStates));
 }
 
 function isExecutionOperationResult(value: unknown): value is ExecutionOperationResult {
@@ -921,6 +1024,109 @@ function isRecovery(value: unknown): boolean {
 
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isStringRecord(value: unknown): value is Record<string, string> {
+  return isRecord(value) && Object.values(value).every((item) => typeof item === "string");
+}
+
+function isRepairPlanMetadata(value: unknown): value is RepairPlanMetadata {
+  if (!isRecord(value) || value.version !== 2) {
+    return false;
+  }
+  return typeof value.platform === "string" &&
+    typeof value.architecture === "string" &&
+    typeof value.inventoryFingerprint === "string" &&
+    Array.isArray(value.requirements) && value.requirements.every(isRepairResolvedRequirement) &&
+    isRepairDependencyGraph(value.dependencyGraph) &&
+    isStringRecord(value.actionStates) &&
+    Array.isArray(value.conflicts) && value.conflicts.every(isRepairConflict) &&
+    isStringArray(value.manualEntryIds) &&
+    isStringArray(value.unsupportedEntryIds) &&
+    isRepairSummary(value.summary);
+}
+
+function isRepairResolvedRequirement(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.entryId === "string" &&
+    typeof value.displayName === "string" &&
+    typeof value.category === "string" &&
+    typeof value.status === "string" &&
+    typeof value.optional === "boolean" &&
+    isStringArray(value.versionConstraints) &&
+    (value.mergedConstraint === undefined || typeof value.mergedConstraint === "string") &&
+    (value.installedVersion === undefined || typeof value.installedVersion === "string") &&
+    (value.resolvedExecutable === undefined || typeof value.resolvedExecutable === "string") &&
+    (value.resolvedProvider === undefined || isRepairResolvedProvider(value.resolvedProvider)) &&
+    isStringArray(value.alternatives) &&
+    isStringArray(value.dependsOn) &&
+    Array.isArray(value.provenance) && value.provenance.every(isRepairProvenance) &&
+    typeof value.reason === "string" &&
+    (value.evidenceCaveat === undefined || typeof value.evidenceCaveat === "string");
+}
+
+function isRepairResolvedProvider(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.manager === "string" &&
+    typeof value.packageId === "string" &&
+    typeof value.platform === "string" &&
+    (value.scope === "user" || value.scope === "machine") &&
+    typeof value.requiresElevation === "boolean" &&
+    typeof value.risk === "string" &&
+    typeof value.supportsVersionPin === "boolean";
+}
+
+function isRepairProvenance(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.source === "string" &&
+    typeof value.location === "string" &&
+    (value.projectRoot === undefined || typeof value.projectRoot === "string") &&
+    (value.manifestKind === undefined || typeof value.manifestKind === "string") &&
+    (value.versionConstraint === undefined || typeof value.versionConstraint === "string") &&
+    typeof value.detail === "string" &&
+    (value.optional === undefined || typeof value.optional === "boolean");
+}
+
+function isRepairConflict(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.entryId === "string" &&
+    typeof value.kind === "string" &&
+    typeof value.message === "string" &&
+    (value.constraints === undefined || isStringArray(value.constraints)) &&
+    (value.relatedEntryIds === undefined || isStringArray(value.relatedEntryIds));
+}
+
+function isRepairDependencyGraph(value: unknown): boolean {
+  return isRecord(value) &&
+    isStringArray(value.nodes) &&
+    Array.isArray(value.edges) && value.edges.every((edge) =>
+      isRecord(edge) &&
+      typeof edge.from === "string" &&
+      typeof edge.to === "string" &&
+      typeof edge.kind === "string"
+    ) &&
+    isStringArray(value.executionOrder) &&
+    Array.isArray(value.parallelGroups) && value.parallelGroups.every(isStringArray) &&
+    Array.isArray(value.cycles) && value.cycles.every(isStringArray) &&
+    typeof value.valid === "boolean";
+}
+
+function isRepairSummary(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return [
+    "totalRequirements",
+    "satisfied",
+    "missing",
+    "incompatible",
+    "blockedByPolicy",
+    "manual",
+    "unsupported",
+    "conflicts",
+    "unknown"
+  ].every((key) => typeof value[key] === "number" && Number.isFinite(value[key]) && value[key] >= 0);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

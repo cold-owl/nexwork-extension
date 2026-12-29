@@ -6,4 +6,5 @@
 4. Secure execution foundation - implemented for read-only probes, policy, approvals, coordination, journal, and recovery
 5. Production hardening, unified validation, recovery audit, and Extension Host verification - implemented
 6. Release candidate readiness (Windows process-tree termination, isolated multi-root Extension Host tests, cross-platform CI, UX polish, documentation, clean VSIX verification) - implemented
-7. Additional ecosystem adapters and public Marketplace release - planned
+7. Environment Repair Engine v2 (unified pipeline, provenance-preserving requirement extraction, dependency-graph resolver, repair plan metadata, `environment-provision` execution integration, post-install verification) - implemented
+8. Additional ecosystem/provisioning adapters, version-manager/version-pin support, and public Marketplace release - planned

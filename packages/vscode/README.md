@@ -18,7 +18,7 @@ Nexwork DevSetup is a VS Code development environment control center that perfor
 - **Nexwork: Scan Workspace**
 - **Nexwork: Cancel Execution**
 - **Nexwork: Inspect History**
-- **Nexwork: Provision Missing Environment Tools** — offers only tools confirmed missing by registered read-only probes; each package installation requires a separate modal approval.
+- **Nexwork: Provision Missing Environment Tools** — uses the unified repair pipeline to offer only tools confirmed missing by registered read-only probes; each package installation requires explicit approval bound through `ApprovalManager`, runs via `ExecutionCoordinator`, records verification results in the operation journal, and re-scans afterward.
 
 ## Install and uninstall (VSIX)
 

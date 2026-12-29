@@ -135,6 +135,19 @@ export class ExecutionPolicy {
           networkAccess: "none",
           reason: "Manual review actions are not executable operations."
         };
+      case "environment-provision":
+        return {
+          allowed: true,
+          category: "global-system-change",
+          approvalRequirement: "explicit",
+          requiresNetwork: true,
+          executesRepositoryCode: false,
+          executesThirdPartyCode: true,
+          networkAccess: "required",
+          reason: operation.requiresElevation
+            ? `Installs curated package ${operation.packageId} via ${operation.manager} using an already-elevated host process. Requires explicit approval.`
+            : `Installs curated package ${operation.packageId} via ${operation.manager} in user scope. Requires explicit approval and post-install read-only verification.`
+        };
     }
   }
 

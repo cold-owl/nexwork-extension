@@ -22,9 +22,11 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - Declared, installed, lockfile, workspace, conflict, invalid-range, and mismatch status
 - Runtime and framework compatibility checks where installed metadata is available
 - Dependency dashboard metrics and analysis warnings
-- Pure, deterministic setup planner with dependency-aware DAG ordering
-- Setup Center with real plan generation, action details, stale warnings, and optional exclusion controls
-- Plan stale detection tied to scanner and dependency state fingerprints
+- Pure, deterministic setup planner with dependency-aware DAG ordering and unified Environment Repair Engine v2 (`packages/core/src/repair`)
+- Provenance-preserving requirement extraction, deterministic dependency resolution, version-constraint merging/conflict detection, cycle detection, alternative provider matching, and repair-plan metadata integrated directly into `SetupPlan`
+- Unified execution pipeline: `environment-provision` operations execute through `ExecutionPolicy`, `ApprovalManager`, `ExecutionCoordinator` (serialized per DAG layer to avoid package-manager lock contention), `OperationRegistry`, and `FileOperationJournal`, with separate command-completion and post-install read-only probe verification statuses (`succeeded` vs `verification_failed`)
+- Setup Center with real plan generation, Environment Requirements & Repair Graph view, action lifecycle state badges, action details, stale warnings, and optional exclusion controls
+- Plan stale detection tied to scanner, dependency, and environment-inventory state fingerprints
 - Secure editor-independent process runner with structured arguments, allowlisted environment, timeouts and cancellation
 - Read-only version probes for supported runtimes, package managers, compilers, build tools, SDK utilities, databases and developer tools
 - Policy-bound approvals, execution coordinator, persistent redacted operation journal, and recovery snapshots
@@ -68,6 +70,7 @@ The debug configuration uses `.vscode/launch.json` and the extension entry point
 - `Nexwork: Scan Workspace`
 - `Nexwork: Cancel Execution`
 - `Nexwork: Inspect History`
+- `Nexwork: Provision Missing Environment Tools`
 
 The command `Nexwork: Scan Workspace` also works from the Command Palette. It is read-only and does not install packages or edit files. Environment inventory records executable names and paths from PATH plus environment-variable names only; it never reads environment-variable values or executes unknown commands.
 
@@ -83,9 +86,10 @@ This creates `nexwork-devsetup.vsix` at the repository root.
 
 - `packages/core`: editor-independent scanner and shared types
 - `packages/core/src/environment-library`: typed environment catalogue, deterministic matching, bounded machine inventory and platform guide resolution
+- `packages/core/src/repair`: provenance-preserving requirement extraction, deterministic dependency graph resolver, version-constraint merging, conflict/cycle detection, and repair action lifecycle state machine
 - `packages/core/src/dependencies`: editor-independent dependency analysis
-- `packages/core/src/planner`: editor-independent setup planning and graph validation
-- `packages/core/src/execution`: process runner, probes, policy, approvals, coordinator, journal, and recovery
+- `packages/core/src/planner`: editor-independent setup planning, unified repair-plan generation, and graph validation
+- `packages/core/src/execution`: process runner, probes, curated provisioning catalog (`provisioning.ts`), operation registry, policy, approvals, coordinator, journal, and recovery
 - `packages/vscode`: VS Code activation, commands, webview provider, and CSP
 - `apps/dashboard`: React UI
 
@@ -110,4 +114,4 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ECOSYSTEMS.md](docs/ECOS
 
 Nexwork does not provide OS-level sandboxing. CMake configuration/build and project scripts can execute repository-controlled code. Python package installation can execute third-party build backends. JavaScript installs require an existing lockfile, use immutable modes, and disable lifecycle scripts.
 
-A process exit code is not treated as project readiness. Setup completion and verification are reported separately. Package installation and CMake partial output recovery are limited; external side effects are not rolled back. The Environment Knowledge Library is deterministic and bundled; its platform guides are structured reference data, not executable shell scripts. Global OS package/toolchain installation is still unsupported, and catalogue-only/partial entries must not be presented as automatically repairable.
+A process exit code is not treated as project readiness. Setup completion and verification are reported separately. Package installation and CMake partial output recovery are limited; external side effects are not rolled back. The Environment Knowledge Library is deterministic and bundled; its platform guides are structured reference data, not executable shell scripts. Environment provisioning is limited to a curated per-platform package allowlist (Windows user-scope `winget`, macOS `brew`, and Linux `apt-get` only when the host is already elevated); version pins, unsupported platforms, and catalogue-only/partial entries remain explicit and manual.

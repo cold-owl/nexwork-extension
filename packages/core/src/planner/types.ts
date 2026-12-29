@@ -2,6 +2,18 @@ import type {
   DependencyAnalysisReport,
   PackageManager
 } from "../dependencies/types.js";
+import type {
+  EnvironmentInventoryReport,
+  EnvironmentPlatform
+} from "../environment-library/types.js";
+import type {
+  ProvisioningManager,
+  ProvisioningPlatform
+} from "../execution/provisioning.js";
+import type {
+  ExtractedEnvironmentRequirement,
+  RepairPlanMetadata
+} from "../repair/types.js";
 import type { ScanReport } from "../scanner/types.js";
 
 export type SetupEcosystem =
@@ -53,7 +65,8 @@ export type SetupActionType =
   | "review-malformed-config"
   | "skip-runtime"
   | "skip-dependency-install"
-  | "remove-virtual-environment";
+  | "remove-virtual-environment"
+  | "provision-environment";
 
 export type SetupRisk = "informational" | "low" | "medium" | "high" | "critical";
 export type ApprovalRequirement = "automatic" | "required" | "explicit";
@@ -128,6 +141,18 @@ export type ProposedOperation =
       executable: string;
       args: string[];
       cwd: string;
+    }
+  | {
+      kind: "environment-provision";
+      entryId: string;
+      displayName: string;
+      platform: ProvisioningPlatform;
+      manager: ProvisioningManager;
+      packageId: string;
+      requiresElevation: boolean;
+      probeIds: string[];
+      cwd: string;
+      version?: string;
     };
 
 export interface SetupDiagnostic {
@@ -227,11 +252,16 @@ export interface SetupPlan {
   graphValidation: SetupPlanGraphValidation;
   summary: SetupPlanSummary;
   warnings: SetupPlanWarning[];
+  repair?: RepairPlanMetadata;
 }
 
 export interface SetupPlanInput {
   scanReport: ScanReport;
   dependencyAnalysis: DependencyAnalysisReport;
+  environmentInventory?: EnvironmentInventoryReport;
+  requirements?: readonly ExtractedEnvironmentRequirement[];
+  platform?: EnvironmentPlatform;
+  architecture?: string;
 }
 
 export interface SetupPlannerOptions {

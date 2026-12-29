@@ -5,6 +5,7 @@ import type {
   ProposedOperation,
   SetupPlanAction
 } from "../planner/types.js";
+import { buildPackageCommand, PROVISIONING_CATALOG } from "./provisioning.js";
 import { ProcessRunner, redactSecrets } from "./processRunner.js";
 import { writeFileSafely } from "./safeFile.js";
 import { ValidationEngine } from "./validation.js";
@@ -42,6 +43,7 @@ export interface OperationExecutionContext {
   toolchainProbe: ToolchainProbe;
   recoveryManager: RecoverySnapshotManager;
   signal?: AbortSignal;
+  elevatedHostConfirmed?: boolean;
   now?: () => Date;
 }
 
@@ -92,6 +94,7 @@ export class OperationRegistry {
     this.register(scriptRunDefinition);
     this.register(compilerDetectionDefinition);
     this.register(pythonValidationDefinition);
+    this.register(environmentProvisionDefinition);
   }
 
   register(definition: OperationDefinition): void {
@@ -1278,3 +1281,137 @@ function isErrorCode(error: unknown, code: string): boolean {
   return typeof error === "object" && error !== null &&
     "code" in error && error.code === code;
 }
+
+const environmentProvisionDefinition: OperationDefinition = {
+  identifier: "environment-provision",
+  inputSchema: "entryId, displayName, platform, manager, packageId, requiresElevation, probeIds[], cwd, version?",
+  validate: (operation) => {
+    if (operation.kind !== "environment-provision") return false;
+    try {
+      buildPackageCommand({
+        id: "validate",
+        entryId: operation.entryId,
+        displayName: operation.displayName,
+        platform: operation.platform,
+        manager: operation.manager,
+        packageId: operation.packageId,
+        requiresElevation: operation.requiresElevation,
+        ...(operation.version ? { version: operation.version } : {}),
+        prerequisites: [],
+        risk: operation.requiresElevation ? "critical" : "high",
+        networkAccess: "required",
+        executesThirdPartyCode: true,
+        securityDisclosure: ""
+      }, PROVISIONING_CATALOG);
+      return Array.isArray(operation.probeIds) && operation.probeIds.every((id) => typeof id === "string");
+    } catch {
+      return false;
+    }
+  },
+  requiredPermissions: ["network", "process-execution"],
+  riskClassification: "high",
+  preconditions: [
+    "curated package catalogue match",
+    "explicit user approval bound to exact package mapping",
+    "elevated host confirmation when requiresElevation is true"
+  ],
+  execute: async ({ action, workspaceRoot, processRunner, toolchainProbe, signal, elevatedHostConfirmed }) => {
+    const operation = action.operation;
+    if (operation.kind !== "environment-provision") {
+      return blockedResult("Environment provisioning operation input was invalid.");
+    }
+    if (operation.requiresElevation && !elevatedHostConfirmed) {
+      return blockedResult(
+        "This package requires administrator/root privileges. Nexwork will not invoke sudo, UAC, or an elevation prompt. Start the host with the required privileges only if you explicitly choose to do so."
+      );
+    }
+    let command: { executable: string; args: string[] };
+    try {
+      command = buildPackageCommand({
+        id: action.id,
+        entryId: operation.entryId,
+        displayName: operation.displayName,
+        platform: operation.platform,
+        manager: operation.manager,
+        packageId: operation.packageId,
+        requiresElevation: operation.requiresElevation,
+        ...(operation.version ? { version: operation.version } : {}),
+        prerequisites: action.prerequisites,
+        risk: operation.requiresElevation ? "critical" : "high",
+        networkAccess: "required",
+        executesThirdPartyCode: true,
+        securityDisclosure: action.securityDisclosure
+      }, PROVISIONING_CATALOG);
+    } catch (error) {
+      return blockedResult(error instanceof Error ? error.message : "Provisioning action failed catalogue validation.");
+    }
+    const result = await processRunner.run({
+      executable: command.executable,
+      args: command.args,
+      cwd: operation.cwd,
+      workspaceRoot,
+      timeoutMs: 15 * 60 * 1000,
+      ...(signal ? { signal } : {})
+    });
+    const stdout = redactSecrets(result.stdout);
+    const stderr = redactSecrets(result.stderr);
+    if (result.status !== "succeeded") {
+      return {
+        status: result.status === "cancelled" ? "cancelled" : result.status === "blocked-by-policy" ? "blocked" : "failed",
+        commandCompleted: false,
+        setupOperationCompleted: false,
+        verificationStatus: "unavailable",
+        verificationDetails: "Post-install verification skipped because the package manager did not complete cleanly.",
+        ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
+        durationMs: result.durationMs,
+        stdout,
+        stderr,
+        error: result.error ?? (stderr || `Package manager exited with status ${result.status}.`),
+        affectedFiles: []
+      };
+    }
+    if (operation.probeIds.length === 0) {
+      return {
+        status: "failed",
+        commandCompleted: true,
+        setupOperationCompleted: false,
+        verificationStatus: "unavailable",
+        verificationDetails: "Package manager exited 0, but no registered read-only verification probe exists for this catalogue entry.",
+        ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
+        durationMs: result.durationMs,
+        stdout,
+        stderr,
+        affectedFiles: []
+      };
+    }
+    const checks = await Promise.all(operation.probeIds.map((probeId) =>
+      toolchainProbe.probeTool(probeId, workspaceRoot, undefined, signal)
+    ));
+    const verified = checks.every((check) => check.status === "available");
+    const hasMissingAfterInstall = checks.some((check) => check.status === "unavailable");
+    const summary = checks.map((check) => `${check.tool}: ${check.status}${check.version ? ` (${check.version})` : ""}`).join("; ");
+    return {
+      status: verified ? "succeeded" : "failed",
+      commandCompleted: true,
+      setupOperationCompleted: verified,
+      verificationStatus: verified ? "verified" : "failed",
+      verificationDetails: verified
+        ? `Installed ${operation.packageId}; post-install verification passed (${summary}).`
+        : hasMissingAfterInstall
+          ? `Package manager completed, but post-install verification failed (${summary}). If the installer updated PATH, reload VS Code and scan again.`
+          : `Package manager completed, but post-install verification failed (${summary}).`,
+      ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
+      durationMs: result.durationMs,
+      stdout,
+      stderr,
+      ...(!verified ? { error: `Post-install verification failed (${summary}).` } : {}),
+      affectedFiles: []
+    };
+  },
+  expectedOutcomes: ["The curated package is installed and verified by registered read-only probes."],
+  postconditions: ["Registered read-only probes confirm the tool is available."],
+  timeoutMs: 15 * 60 * 1000,
+  cancellationBehavior: "Terminate the package manager process tree.",
+  recoveryStrategy: "No automatic rollback; remove the package manually via the package manager if needed.",
+  resultSchema: "status, commandCompleted, setupOperationCompleted, verificationStatus, verificationDetails"
+};

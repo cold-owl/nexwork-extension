@@ -1,4 +1,5 @@
 export * from "./environment-library/index.js";
+export * from "./repair/index.js";
 export { WorkspaceScanner } from "./scanner/workspaceScanner.js";
 export { combineScanReports } from "./scanner/combineReports.js";
 export { DependencyAnalyzer } from "./dependencies/dependencyAnalyzer.js";

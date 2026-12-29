@@ -3,15 +3,13 @@ import { randomBytes } from "node:crypto";
 import path from "node:path";
 import {
   ApprovalManager,
-  EnvironmentProvisioner,
   PROVISIONING_CATALOG,
-  ENVIRONMENT_CATALOG,
-  buildPackageCommand,
   resolveEnvironmentPlatform,
   buildEnvironmentInventory,
   combineScanReports,
   probeEnvironmentInventory,
   discoverPathExecutables,
+  extractEnvironmentRequirements,
   DependencyAnalyzer,
   ExecutionCoordinator,
   ExecutionPolicy,
@@ -131,7 +129,6 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
           const reports = await Promise.all(roots.map((root) => this.scanner.scan(root)));
           const report = combineScanReports(reports);
           const dependencies = await this.dependencyAnalyzer.analyze(report);
-          const plan = this.setupPlanner.generatePlan(report, dependencies);
           const pathInventory = await discoverPathExecutables();
           const discoveredInventory = buildEnvironmentInventory(report, dependencies, pathInventory);
           const environmentInventory = await probeEnvironmentInventory(
@@ -139,6 +136,17 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
             undefined,
             this.toolchainProbe
           );
+          const requirements = await extractEnvironmentRequirements(report, environmentInventory, {
+            readFile: readWorkspaceFileBounded
+          });
+          const plan = this.setupPlanner.generateUnifiedPlan({
+            scanReport: report,
+            dependencyAnalysis: dependencies,
+            environmentInventory,
+            requirements,
+            platform: resolveEnvironmentPlatform(),
+            architecture: process.arch
+          });
           this.lastScanState = { report, dependencies, plan, environmentInventory };
           await this.postReport(report, dependencies, plan, environmentInventory);
         } catch (error) {
@@ -197,28 +205,98 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       await this.postError("The workspace changed while selecting requirements. Scan again before provisioning.");
       return;
     }
-    const requirements = await Promise.all(selected.map(async (item) => {
-      const entryId = item.description!;
-      const version = await detectRuntimeVersionConstraint(state.report, entryId);
-      return { entryId, ...(version ? { version } : {}) };
-    }));
-    const installedEntryIds = state.environmentInventory.matches
-      .map((match) => match.entryId)
-      .filter((entryId) => {
-        const probes = state.environmentInventory.probes.filter((probe) => probe.entryId === entryId);
-        return probes.length > 0 && probes.every((probe) => probe.status === "available");
-      });
-    const provisioner = new EnvironmentProvisioner({ processRunner: this.processRunner });
-    const graph = provisioner.resolve(requirements, platform, installedEntryIds);
-    if (!graph.valid) {
-      const details = graph.unresolved.map((item) => `${item.entryId}: ${item.reason}`).join("\n");
+    const selectedEntryIds = new Set(selected.map((item) => item.description!));
+    const allRequirements = await extractEnvironmentRequirements(state.report, state.environmentInventory, {
+      readFile: readWorkspaceFileBounded
+    });
+    const selectedRequirements = allRequirements.filter((req) => selectedEntryIds.has(req.entryId));
+    const unifiedPlan = this.setupPlanner.generateUnifiedPlan({
+      scanReport: state.report,
+      dependencyAnalysis: state.dependencies,
+      environmentInventory: state.environmentInventory,
+      requirements: selectedRequirements,
+      platform,
+      architecture: process.arch
+    });
+    const repair = unifiedPlan.repair;
+    const blockingConflicts = (repair?.conflicts ?? []).filter((conflict) =>
+      selectedEntryIds.has(conflict.entryId)
+    );
+    const provisionActions = unifiedPlan.actions.filter(
+      (action) => action.operation.kind === "environment-provision" && selectedEntryIds.has(action.operation.entryId)
+    );
+    if (!repair?.dependencyGraph.valid || blockingConflicts.length > 0 || provisionActions.length === 0) {
+      const details = [
+        ...blockingConflicts.map((c) => `${c.entryId}: ${c.message}`),
+        ...(repair?.requirements ?? [])
+          .filter((req) => selectedEntryIds.has(req.entryId) && req.status !== "missing")
+          .map((req) => `${req.entryId}: ${req.reason}`)
+      ].join("\n") || "No provisionable actions were generated for the selected requirements.";
       await vscode.window.showWarningMessage(
         `Nexwork cannot safely provision this selection. ${details}`,
         { modal: true }
       );
       return;
     }
-    const results = await vscode.window.withProgress(
+
+    // Collect explicit approvals bound through the single authoritative ApprovalManager.
+    const workspaceId = createWorkspaceIdentity(unifiedPlan.workspaceRoot);
+    const elevatedHostConfirmed = process.platform === "linux" && process.getuid?.() === 0;
+    const approvedIds: ApprovalRecord[] = [];
+    for (const action of provisionActions) {
+      if (action.operation.kind !== "environment-provision") continue;
+      if (action.operation.requiresElevation && !elevatedHostConfirmed) {
+        await vscode.window.showWarningMessage(
+          `Cannot install ${action.title}: administrator/root privileges are required. Nexwork will not invoke sudo, UAC, or an elevation prompt.`,
+          { modal: true }
+        );
+        continue;
+      }
+      const choice = await vscode.window.showWarningMessage(
+        `Install ${action.operation.displayName}?`,
+        {
+          modal: true,
+          detail: `${action.explanation}\nRisk: ${action.risk}\nPackage: ${action.operation.packageId} (${action.operation.manager})\n${action.securityDisclosure}`
+        },
+        "Approve installation"
+      );
+      if (choice === "Approve installation") {
+        approvedIds.push(this.approvalManager.createApproval({
+          workspaceId,
+          planId: unifiedPlan.id,
+          planFingerprint: unifiedPlan.stateFingerprint,
+          actionId: action.id,
+          operation: action.operation,
+          risk: action.risk,
+          scope: this.executionPolicy.approvalScope(action.operation)
+        }));
+      }
+    }
+    if (approvedIds.length === 0) {
+      await vscode.window.showInformationMessage("No provisioning actions were approved.");
+      return;
+    }
+
+    // Revalidate workspace state after approval prompts before executing via ExecutionCoordinator.
+    if (unifiedPlan.stale || !(await this.isPlanCurrent(unifiedPlan))) {
+      await this.markPlanStale(unifiedPlan);
+      await this.postError("The workspace changed during approval. Scan again before provisioning.");
+      return;
+    }
+
+    // Exclude non-selected actions so ExecutionCoordinator runs only the approved provisioning subset.
+    for (const action of unifiedPlan.actions) {
+      if (action.excludable && action.optional &&
+          !provisionActions.some((candidate) => candidate.id === action.id)) {
+        try {
+          this.setupPlanner.excludeAction(unifiedPlan.id, action.id);
+        } catch {
+          // Leave required non-optional actions alone.
+        }
+      }
+    }
+
+    const run = await vscode.window.withProgress(
       {
         location: vscode.ProgressLocation.Notification,
         title: "Nexwork: provisioning environment",
@@ -228,79 +306,26 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
         const controller = new AbortController();
         const cancellation = token.onCancellationRequested(() => controller.abort());
         try {
-          return await provisioner.execute(graph, {
-            workspaceRoot: state.report.workspaceRoot,
-            elevatedHostConfirmed: process.platform === "linux" && process.getuid?.() === 0,
+          return await this.executionCoordinator.executePlan({
+            plan: unifiedPlan,
+            workspaceId,
+            preflightOnly: false,
+            approvals: approvedIds,
+            elevatedHostConfirmed,
             signal: controller.signal,
-            approve: async ({ action, summary }) => {
-              const choice = await vscode.window.showWarningMessage(
-                `Install ${action.displayName}?`,
-                { modal: true, detail: summary },
-                "Approve installation"
-              );
-              return choice === "Approve installation";
-            },
-            verify: async (action) => {
-              const entry = ENVIRONMENT_CATALOG.find((candidate) => candidate.id === action.entryId);
-              const probes = entry?.probeIds ?? [];
-              if (probes.length === 0) {
-                return { verified: false, details: "No registered read-only verification probe exists for this catalogue entry." };
-              }
-              const checks = await Promise.all(probes.map((probeId) =>
-                this.toolchainProbe.probeTool(probeId, state.report.workspaceRoot, undefined, controller.signal)
-              ));
-              const verified = checks.every((check) => check.status === "available");
-              return {
-                verified,
-                details: checks.map((check) => `${check.tool}: ${check.status}`).join("; ")
-              };
-            },
-            onResult: async (result) => {
-              const action = graph.actions.find((candidate) => candidate.id === result.actionId);
-              if (!action) return;
-              const processResult = result.process;
-              const startedAt = processResult?.startedAt ?? new Date().toISOString();
-              const finishedAt = processResult?.finishedAt ?? new Date().toISOString();
-              const command = buildPackageCommand(action);
-              const record: OperationJournalRecord = {
-                schemaVersion: 1,
-                operationId: `environment-${result.actionId}-${Date.now()}`,
-                planId: state.plan.id,
-                actionId: result.actionId,
-                workspaceId: createWorkspaceIdentity(state.report.workspaceRoot),
-                operationType: "environment-provisioning",
-                startedAt,
-                finishedAt,
-                executable: processResult?.resolvedExecutable ?? command.executable,
-                args: command.args,
-                cwd: state.report.workspaceRoot,
-                status: result.status === "succeeded" ? "succeeded" :
-                  result.status === "failed" ? "failed" :
-                    result.status === "cancelled" ? "cancelled" :
-                      result.status === "awaiting-approval" ? "awaiting-approval" : "blocked",
-                ...(processResult?.exitCode !== undefined ? { exitCode: processResult.exitCode } : {}),
-                ...(processResult ? { durationMs: processResult.durationMs } : {}),
-                commandCompleted: processResult?.status === "succeeded",
-                setupOperationCompleted: result.status === "succeeded",
-                verificationStatus: result.status === "succeeded" ? "verified" :
-                  processResult?.status === "succeeded" ? "failed" : "unavailable",
-                verificationDetails: result.details,
-                stdout: processResult?.stdout ?? "",
-                stderr: processResult?.stderr ?? "",
-                ...(result.status !== "succeeded" ? { error: result.details } : {}),
-                affectedFiles: [],
-                reversibility: "irreversible"
-              };
-              await this.journal.append(record);
-            }
+            onProgress: async (progress) => this.postExecutionProgress(progress)
           });
         } finally {
           cancellation.dispose();
         }
       }
     );
-    const succeeded = results.filter((result) => result.status === "succeeded").length;
-    const failed = results.length - succeeded;
+    const provisionOps = run.operations.filter((op) =>
+      provisionActions.some((action) => action.id === op.actionId)
+    );
+    const succeeded = provisionOps.filter((op) => op.status === "succeeded").length;
+    const failed = provisionOps.length - succeeded;
+    await this.postExecutionResult(run);
     await vscode.window.showInformationMessage(
       `Nexwork provisioning finished: ${succeeded} verified, ${failed} not completed. The environment inventory will now be refreshed.`
     );
@@ -560,7 +585,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     const reports = await Promise.all(roots.map((root) => this.scanner.scan(root)));
     const report = combineScanReports(reports);
     const dependencies = await this.dependencyAnalyzer.analyze(report);
-    return createPlanStateFingerprint(report, dependencies) === plan.stateFingerprint;
+    return createPlanStateFingerprint(report, dependencies, plan.repair?.inventoryFingerprint) === plan.stateFingerprint;
   }
 
   private async postExecutionCancelled(): Promise<void> {
@@ -597,81 +622,14 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
 }
 
 
-async function detectRuntimeVersionConstraint(
-  report: ScanReport,
-  entryId: string
-): Promise<string | undefined> {
-  const relevantKinds: Readonly<Record<string, readonly string[]>> = {
-    "runtime.node": ["node-version", "package-json"],
-    "runtime.python": ["python-version", "pyproject"],
-    "runtime.rust": ["rust-toolchain"],
-    "runtime.go": ["go-mod"],
-    "runtime.dotnet": ["global-json"],
-    "runtime.java": ["maven", "gradle"]
-  };
-  const kinds = relevantKinds[entryId];
-  if (!kinds) return undefined;
-  for (const project of report.projects) {
-    for (const manifest of project.manifests) {
-      if (!kinds.includes(manifest.kind)) continue;
-      const target = path.resolve(project.root, manifest.path);
-      const relative = path.relative(path.resolve(project.root), target);
-      if (relative.startsWith("..") || path.isAbsolute(relative)) continue;
-      let content: string;
-      try {
-        content = new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.file(target)));
-      } catch {
-        continue;
-      }
-      if (manifest.kind === "node-version" || manifest.kind === "python-version") {
-        const value = content.trim();
-        if (value) return value;
-      }
-      if (manifest.kind === "package-json") {
-        try {
-          const parsed: unknown = JSON.parse(content);
-          if (typeof parsed === "object" && parsed !== null &&
-              "engines" in parsed && typeof parsed.engines === "object" &&
-              parsed.engines !== null && "node" in parsed.engines &&
-              typeof parsed.engines.node === "string" && parsed.engines.node.trim()) {
-            return parsed.engines.node.trim();
-          }
-        } catch {
-          // Invalid manifests are handled by the existing scanner/planner diagnostics.
-        }
-      }
-      if (manifest.kind === "pyproject") {
-        const match = /requires-python\s*=\s*["']([^"']+)["']/u.exec(content);
-        if (match?.[1]) return match[1];
-      }
-      if (manifest.kind === "rust-toolchain") {
-        const match = /channel\s*=\s*["']([^"']+)["']/u.exec(content);
-        if (match?.[1]) return match[1];
-        const plainToolchain = content.trim();
-        if (plainToolchain && !plainToolchain.startsWith("[")) return plainToolchain;
-      }
-      if (manifest.kind === "go-mod") {
-        const match = /^\s*go\s+([0-9.]+)/mu.exec(content);
-        if (match?.[1]) return match[1];
-      }
-      if (manifest.kind === "global-json") {
-        try {
-          const parsed: unknown = JSON.parse(content);
-          if (typeof parsed === "object" && parsed !== null &&
-              "sdk" in parsed && typeof parsed.sdk === "object" &&
-              parsed.sdk !== null && "version" in parsed.sdk &&
-              typeof parsed.sdk.version === "string") return parsed.sdk.version;
-        } catch {
-          // Invalid manifests are handled by the existing scanner/planner diagnostics.
-        }
-      }
-      if (manifest.kind === "maven" || manifest.kind === "gradle") {
-        const match = /(?:JavaLanguageVersion\.of|<maven\.compiler\.(?:release|source|target)>)[(>\s]*["']?([0-9.]+)/u.exec(content);
-        if (match?.[1]) return match[1];
-      }
-    }
+async function readWorkspaceFileBounded(filePath: string): Promise<string | undefined> {
+  try {
+    const stat = await vscode.workspace.fs.stat(vscode.Uri.file(filePath));
+    if (stat.size > 256 * 1024) return undefined;
+    return new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.file(filePath)));
+  } catch {
+    return undefined;
   }
-  return undefined;
 }
 
 function createNonce(): string {

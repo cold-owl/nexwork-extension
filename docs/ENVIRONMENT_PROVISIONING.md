@@ -1,10 +1,17 @@
 # Environment provisioning
 
-The core provisioning API is implemented in `packages/core/src/execution/provisioning.ts`.
-It is deliberately separate from the workspace planner: callers convert confirmed missing
-catalogue entries into `EnvironmentRequirement` records, resolve the dependency graph, show
-the resulting actions and risk disclosures, and then invoke execution after an explicit
-user approval.
+Environment provisioning is now integrated into Nexwork's unified repair pipeline:
+
+**Workspace Discovery → Environment Inventory → Requirement Resolution → Dependency Graph → Repair Plan → Approval → Execution → Verification → Updated Inventory**
+
+- Requirement extraction lives in `packages/core/src/repair/requirements.ts`.
+- Dependency resolution, constraint merging, conflict/cycle detection, alternative provider matching, and repair graph generation live in `packages/core/src/repair/resolver.ts`.
+- Lifecycle state transitions live in `packages/core/src/repair/stateMachine.ts`.
+- Unified plan generation lives in `SetupPlanner.generateUnifiedPlan()` (`packages/core/src/planner/setupPlanner.ts`).
+- Policy, explicit approval binding, serialized layer execution, journaling, and post-install read-only verification live in `ExecutionPolicy`, `ApprovalManager`, `ExecutionCoordinator`, and `OperationRegistry` (`environment-provision`).
+- The curated package allowlist and `buildPackageCommand()` live in `packages/core/src/execution/provisioning.ts` (which also retains `EnvironmentProvisioner` for backwards-compatible programmatic use).
+
+The VS Code command `Nexwork: Provision Missing Environment Tools` delegates directly to the unified pipeline: it builds a unified `SetupPlan`, obtains per-action explicit approvals through the single `ApprovalManager`, revalidates workspace state after approval prompts, executes through `ExecutionCoordinator` (recording lifecycle state and verification results in `FileOperationJournal`), and re-scans the workspace afterward.
 
 ## Resolution
 
@@ -37,24 +44,12 @@ filtering, timeout and cancellation behavior. No shell is used.
 
 ## Approval and verification
 
-Every action is presented to the host through the `approve` callback. The host must back
-this callback with a real explicit user confirmation; returning `true` without user approval
-would violate the API contract. Machine-level Linux package installation additionally
-requires the caller to confirm that the host process is already elevated. Nexwork never
-runs `sudo`, requests UAC elevation, prompts for passwords or escalates privileges itself.
+Every `environment-provision` action passes through the single authoritative `ExecutionPolicy` and `ApprovalManager`. Approval is bound to workspace identity, plan fingerprint (including the inventory fingerprint), action ID, exact package mapping, risk, scope, and expiry. Machine-level Linux package installation additionally requires `elevatedHostConfirmed: true` (the host process is already running as root). Nexwork never runs `sudo`, requests UAC elevation, prompts for passwords, or escalates privileges itself.
 
 A successful package-manager exit is not treated as proof that the environment is usable.
-The caller must supply a `verify` callback that runs an appropriate registered read-only
-probe after installation. Failed or unavailable verification is reported as a failed
-provisioning result, not success. Installers may update the operating-system PATH outside
-the already-running VS Code process; if a tool was installed but its probe reports
-`missing-executable`, reload the VS Code window and scan again before retrying. Nexwork
-does not claim the package was rolled back when post-install verification fails.
+`OperationRegistry` runs every registered read-only probe listed in `operation.probeIds` after installation. Failed or unavailable verification is recorded as `verification_failed` (with `commandCompleted: true`, `verificationStatus: "failed"`), not `succeeded`. Installers may update the operating-system PATH outside the already-running VS Code process; if a tool was installed but its probe reports `unavailable`, reload the VS Code window and scan again before retrying. Nexwork does not claim the package was rolled back when post-install verification fails.
 
-The host should persist each result in the existing operation journal and invalidate/rebuild
-the environment inventory after execution. The core API exposes `onResult` for this purpose.
-Provisioning does not silently modify PATH, shell startup files, SDK workloads, drivers,
-services or project files.
+Execution results and verification statuses are persisted in `FileOperationJournal`, and the VS Code command triggers a fresh workspace scan afterward. Provisioning does not silently modify PATH, shell startup files, SDK workloads, drivers, services, or project files.
 
 ## Deliberate limitations
 

@@ -6,9 +6,10 @@ Nexwork uses a strict TypeScript monorepo with a VS Code-independent core.
 
 - `packages/core` contains the filesystem scanner and shared result types. It does not depend on VS Code APIs.
 - `packages/core/src/environment-library` contains the static, typed Environment Knowledge Library, cross-platform guide metadata, inventory matching and bounded PATH/environment-variable discovery.
+- `packages/core/src/repair` contains the Environment Repair Engine v2: provenance-preserving requirement extraction, deterministic dependency-graph resolution, version-constraint merging/conflict detection, cycle detection, alternative provider matching, and the action lifecycle state machine.
 - `packages/core/src/dependencies` contains normalized dependency analysis. It consumes scan reports and reads manifests, lockfiles, local `node_modules`, and local Python virtual-environment metadata without executing project code.
-- `packages/core/src/planner` converts scan and dependency results into a deterministic setup DAG. It performs no filesystem writes, command execution, or package installation.
-- `packages/core/src/execution` provides structured process execution, toolchain probes, approval binding, plan coordination, persistent journaling, and recovery snapshots. It remains editor-independent and does not import VS Code APIs.
+- `packages/core/src/planner` converts scan, dependency, environment inventory, and requirement results into a single unified setup DAG (`SetupPlan` with optional `RepairPlanMetadata`). It performs no filesystem writes, command execution, or package installation.
+- `packages/core/src/execution` provides structured process execution, toolchain probes, curated provisioning command builders, operation registry, approval binding, plan coordination, persistent journaling, and recovery snapshots. It remains editor-independent and does not import VS Code APIs.
 - `packages/vscode` is the editor adapter. It activates the extension, registers commands and the activity bar view, validates webview messages, and applies a restrictive Content Security Policy.
 - `apps/dashboard` is a React user interface. It is bundled into static assets and loaded through the VS Code webview.
 
@@ -41,10 +42,21 @@ Nexwork uses a strict TypeScript monorepo with a VS Code-independent core.
 5. It performs runtime/framework compatibility checks only when local metadata is sufficient.
 6. A structured `DependencyAnalysisReport` is posted to the dashboard.
 
+## Unified repair pipeline (v2)
+
+`Workspace Discovery → Environment Inventory → Requirement Resolution → Dependency Graph → Repair Plan → Approval → Execution → Verification → Updated Inventory`
+
+1. `extractEnvironmentRequirements()` reads bounded, workspace-contained manifests and version files (`.nvmrc`, `.node-version`, `package.json#engines.node`, `.python-version`, `pyproject.toml#requires-python`, `rust-toolchain*`, `Cargo.toml`, `go.mod`, `global.json`, `.csproj`, `pom.xml`, `build.gradle*`, `CMakeLists.txt`, `CMakePresets.json`, `Makefile`, `conan`, `vcpkg`) and attaches provenance and `evidenceCaveat` metadata without executing project code.
+2. `resolveRepairDependencies()` deduplicates equivalent requirements by stable catalogue `entryId`, merges or rejects conflicting version constraints (`semver`), detects dependency cycles and missing prerequisites, resolves alternative providers (e.g., `compiler.gcc` / `compiler.clang` / `compiler.msvc`), preserves `blocked-by-policy` states honestly, forces `manual` status whenever an `evidenceCaveat` prevents treating a single executable probe as a complete SDK/library, and maps confirmed missing entries to curated `PROVISIONING_CATALOG` providers.
+3. `SetupPlanner.generateUnifiedPlan()` embeds `RepairPlanMetadata` (requirements, DAG, conflicts, manual/unsupported lists, action states, inventory fingerprint) into `SetupPlan` and generates typed `provision-environment` actions alongside regular setup/validation actions.
+4. `ExecutionPolicy`, `ApprovalManager`, `ExecutionCoordinator`, `OperationRegistry`, and `FileOperationJournal` execute both regular setup actions and `environment-provision` actions through one authoritative pathway. Provisioning actions are serialized within each DAG layer to avoid shared package-manager lock contention.
+5. `environment-provision` verifies completion using registered read-only `TOOLCHAIN_DEFINITIONS` probes. Installer exit code `0` with a failing probe is recorded as `verification_failed` (not `succeeded`).
+6. The VS Code `provisionMissingEnvironment` command delegates to this same unified pipeline and re-scans the workspace afterward.
+
 ## Planning flow
 
-1. `SetupPlanner` creates a workspace-state fingerprint from scanner and dependency fingerprints.
-2. It proposes typed read-only checks, dependency-install operations, file-change operations, manual reviews, workspace bootstrap, and script validation.
+1. `SetupPlanner` creates a workspace-state fingerprint from scanner, dependency, and (when present) environment-inventory fingerprints.
+2. It proposes typed read-only checks, dependency-install operations, `environment-provision` operations, file-change operations, manual reviews, workspace bootstrap, and script validation.
 3. It validates duplicate IDs, cycles, impossible prerequisites, and contradictory actions.
 4. It produces deterministic execution layers and blocked-action explanations.
 5. The VS Code adapter posts the plan to the dashboard.
@@ -86,4 +98,4 @@ Validation never invents a result. Missing tools, unavailable evidence, and skip
 
 The scanner and environment inventory never execute project code or write to the workspace. PATH discovery is bounded by directory, file and observation limits. Environment-variable values are deliberately excluded. The library is deterministic and does not require an AI provider.
 
-Global OS package installation, PATH editing, driver/SDK replacement and service provisioning are still outside the supported executor. Catalogue-only and partial entries provide discovery and guidance, not a promise of automatic repair.
+Environment provisioning is limited to the curated `PROVISIONING_CATALOG` allowlist (Windows user-scope `winget`, macOS `brew`, and Linux `apt-get` only when the host is already elevated). Arbitrary shell commands, PATH editing, automatic elevation (`sudo`/UAC), driver/SDK replacement, version-pinned installs, and service provisioning remain outside the supported executor. Catalogue-only and partial entries provide discovery and guidance, not a promise of automatic repair.

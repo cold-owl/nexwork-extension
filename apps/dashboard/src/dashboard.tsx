@@ -10,6 +10,7 @@ import {
   type ExecutionRun,
   type EnvironmentInventoryReport,
   type OperationJournalRecord,
+  type RepairResolvedRequirement,
   type ScanReport,
   type SetupPlan,
   type SetupPlanAction
@@ -526,6 +527,12 @@ function Dashboard(): ReactElement {
                   This plan is stale. Regenerate it before relying on its recommendations.
                 </p>
               )}
+              {plan.repair && (
+                <RepairRequirementsPanel
+                  workspaceRoot={report.workspaceRoot}
+                  repair={plan.repair}
+                />
+              )}
               <div className="execution-controls" role="group" aria-label="Execution controls">
                 <button
                   type="button"
@@ -640,6 +647,10 @@ function Dashboard(): ReactElement {
                     key={action.id}
                     workspaceRoot={report.workspaceRoot}
                     action={action}
+                    lifecycleState={
+                      activeExecutionRun?.actionStates?.[action.id] ??
+                      plan.repair?.actionStates?.[action.id]
+                    }
                     expanded={expandedActions.has(action.id)}
                     approved={Boolean(approvals[action.id])}
                     stale={plan.stale}
@@ -822,9 +833,140 @@ function ProjectCard(props: {
   );
 }
 
+function RepairRequirementsPanel(props: {
+  workspaceRoot: string;
+  repair: NonNullable<SetupPlan["repair"]>;
+}): ReactElement {
+  const { workspaceRoot, repair } = props;
+  return (
+    <div className="repair-panel" role="region" aria-label="Environment requirements and repair graph">
+      <div className="section-heading">
+        <h3>Environment requirements ({repair.summary.totalRequirements})</h3>
+        <span className="muted-summary">
+          {repair.platform} · {repair.architecture} · graph {repair.dependencyGraph.valid ? "valid" : "has conflicts"}
+        </span>
+      </div>
+      <div className="repair-summary">
+        <span>Satisfied: <strong>{repair.summary.satisfied}</strong></span>
+        <span>Missing: <strong>{repair.summary.missing}</strong></span>
+        <span>Incompatible: <strong>{repair.summary.incompatible}</strong></span>
+        <span>Policy blocked: <strong>{repair.summary.blockedByPolicy}</strong></span>
+        <span>Manual: <strong>{repair.summary.manual}</strong></span>
+        <span>Unsupported: <strong>{repair.summary.unsupported}</strong></span>
+        <span>Conflicts: <strong>{repair.summary.conflicts}</strong></span>
+      </div>
+      {repair.conflicts.length > 0 && (
+        <div className="analysis-warnings" role="region" aria-label="Repair conflicts">
+          {repair.conflicts.map((conflict, index) => (
+            <p key={`${conflict.entryId}-${conflict.kind}-${index}`}>
+              <strong>{conflict.entryId} ({conflict.kind}):</strong> {conflict.message}
+            </p>
+          ))}
+        </div>
+      )}
+      {repair.requirements.length === 0 ? (
+        <p className="muted-summary">No explicit environment requirements extracted for this workspace.</p>
+      ) : (
+        <div className="project-cards">
+          {repair.requirements.map((req) => (
+            <RepairRequirementRow
+              key={req.id}
+              workspaceRoot={workspaceRoot}
+              requirement={req}
+            />
+          ))}
+        </div>
+      )}
+      {repair.dependencyGraph.executionOrder.length > 0 && (
+        <details className="repair-graph-details">
+          <summary>
+            Dependency graph ({repair.dependencyGraph.nodes.length} nodes, {repair.dependencyGraph.edges.length} edges)
+          </summary>
+          <p className="muted-summary">
+            Execution order: {repair.dependencyGraph.executionOrder.join(" → ")}
+          </p>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function RepairRequirementRow(props: {
+  workspaceRoot: string;
+  requirement: RepairResolvedRequirement;
+}): ReactElement {
+  const { workspaceRoot, requirement } = props;
+  const tone = requirement.status === "satisfied"
+    ? "ready"
+    : requirement.status === "missing" || requirement.status === "incompatible" || requirement.status === "conflict"
+      ? "issue"
+      : requirement.status === "blocked-by-policy"
+        ? "blocked"
+        : "unknown";
+  return (
+    <details className="project-card">
+      <summary>
+        <div className="project-card-title">
+          <strong>{requirement.displayName}</strong>
+          <span className="muted-summary">{requirement.entryId}</span>
+        </div>
+        <div className="project-card-meta">
+          <span className={`mini-chip repair-status-${tone}`}>
+            {requirement.status.replace(/-/gu, " ")}
+          </span>
+          {requirement.optional && <span className="mini-chip">optional</span>}
+          {requirement.mergedConstraint && (
+            <span className="mini-chip">req: {requirement.mergedConstraint}</span>
+          )}
+          {requirement.installedVersion && (
+            <span className="mini-chip">found: {requirement.installedVersion}</span>
+          )}
+          {requirement.resolvedProvider && (
+            <span className="mini-chip">
+              {requirement.resolvedProvider.manager} · {requirement.resolvedProvider.scope}
+            </span>
+          )}
+        </div>
+      </summary>
+      <div className="project-card-body">
+        <p>{requirement.reason}</p>
+        {requirement.resolvedExecutable && (
+          <p>Executable: <code>{requirement.resolvedExecutable}</code></p>
+        )}
+        {requirement.resolvedProvider && (
+          <p>
+            Provider: <code>{requirement.resolvedProvider.manager}</code> · Package:{" "}
+            <code>{requirement.resolvedProvider.packageId}</code> · Scope: {requirement.resolvedProvider.scope}
+            {requirement.resolvedProvider.requiresElevation ? " (requires already-elevated host)" : ""}
+          </p>
+        )}
+        {requirement.alternatives.length > 0 && (
+          <p>Alternatives: {requirement.alternatives.join(", ")}</p>
+        )}
+        {requirement.dependsOn.length > 0 && (
+          <p>Depends on: {requirement.dependsOn.join(", ")}</p>
+        )}
+        {requirement.evidenceCaveat && (
+          <p className="muted-summary"><strong>Evidence caveat:</strong> {requirement.evidenceCaveat}</p>
+        )}
+        {requirement.provenance.length > 0 && (
+          <ul className="provenance-list">
+            {requirement.provenance.map((prov, index) => (
+              <li key={`${prov.source}-${prov.location}-${index}`}>
+                <strong>{prov.source}</strong> ({relativeLabel(workspaceRoot, prov.location)}): {prov.detail}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </details>
+  );
+}
+
 function SetupAction(props: {
   workspaceRoot: string;
   action: SetupPlanAction;
+  lifecycleState: string | undefined;
   expanded: boolean;
   approved: boolean;
   stale: boolean;
@@ -837,6 +979,7 @@ function SetupAction(props: {
   const {
     workspaceRoot,
     action,
+    lifecycleState,
     expanded,
     approved,
     stale,
@@ -851,13 +994,20 @@ function SetupAction(props: {
     action.operation.kind === "script-run" ||
     action.operation.kind === "cmake-configure" ||
     action.operation.kind === "build-validation" ||
-    action.operation.kind === "python-validation";
+    action.operation.kind === "python-validation" ||
+    action.operation.kind === "environment-provision";
   return (
     <article className={`setup-action ${action.excluded ? "excluded" : ""}`} aria-label={action.title}>
       <div className="setup-action-heading">
         <div>
           <h3>{action.title} <small className="action-target">({relativeLabel(workspaceRoot, action.targetProject)})</small></h3>
           <p>{action.explanation}</p>
+          {action.operation.kind === "environment-provision" && action.operation.packageId && (
+            <p className="muted-summary">
+              Provider: <code>{action.operation.manager}</code> · Package: <code>{action.operation.packageId}</code> · Scope:{" "}
+              {action.operation.requiresElevation ? "machine (requires already-elevated host)" : "user"}
+            </p>
+          )}
           {(action.risk === "high" || action.risk === "critical" || executesHostCode) && (
             <p className="inline-disclosure">
               {action.securityDisclosure}
@@ -865,6 +1015,11 @@ function SetupAction(props: {
           )}
         </div>
         <div className="action-tags">
+          {lifecycleState && (
+            <span className={`state-${lifecycleState}`}>
+              {lifecycleState.replace(/_/gu, " ")}
+            </span>
+          )}
           <span className={`category-${category.tone}`}>{category.label}</span>
           <span className={`risk-${action.risk}`}>{action.risk}</span>
           <span>{action.approval}</span>

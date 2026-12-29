@@ -22,6 +22,8 @@ import type {
   SetupPlan,
   SetupPlanAction
 } from "../planner/types.js";
+import { assertRepairStateTransition } from "../repair/stateMachine.js";
+import type { RepairActionState } from "../repair/types.js";
 
 export interface ExecutionCoordinatorOptions {
   processRunner?: ProcessRunner;
@@ -119,7 +121,21 @@ export class ExecutionCoordinator {
         completed: 0,
         total: request.plan.executionOrder.length
       },
-      cancelled: false
+      cancelled: false,
+      actionStates: { ...(request.plan.repair?.actionStates ?? {}) }
+    };
+    const setActionState = (actionId: string, next: RepairActionState): void => {
+      if (!run.actionStates) run.actionStates = {};
+      const current = run.actionStates[actionId];
+      if (!current) {
+        run.actionStates[actionId] = next;
+        return;
+      }
+      try {
+        run.actionStates[actionId] = assertRepairStateTransition(current, next, actionId);
+      } catch {
+        // Keep the existing terminal state rather than masking a completed action.
+      }
     };
     if (this.executionInProgress) {
       run.status = "blocked";
@@ -171,7 +187,17 @@ export class ExecutionCoordinator {
     const preflightOnly = request.preflightOnly ?? true;
 
     for (const layer of request.plan.parallelGroups) {
-      const results = await Promise.all(layer.map(async (actionId) => {
+      const serialActions: string[] = [];
+      const parallelActions: string[] = [];
+      for (const actionId of layer) {
+        const candidate = actionMap.get(actionId);
+        if (candidate?.operation.kind === "environment-provision") {
+          serialActions.push(actionId);
+        } else {
+          parallelActions.push(actionId);
+        }
+      }
+      const runSingle = async (actionId: string): Promise<ExecutionOperationResult> => {
         const action = actionMap.get(actionId);
         if (!action) {
           return createBlockedResult(
@@ -194,6 +220,7 @@ export class ExecutionCoordinator {
             startedAt
           );
           blockedActionIds.add(action.id);
+          setActionState(action.id, "blocked");
           return this.recordOperationResult(
             action,
             request,
@@ -206,9 +233,18 @@ export class ExecutionCoordinator {
           request,
           controller.signal,
           planBlockedIds.has(action.id),
-          preflightOnly
+          preflightOnly,
+          setActionState
         );
-      }));
+      };
+
+      const parallelResults = await Promise.all(parallelActions.map(runSingle));
+      // Package managers commonly share global locks; serialize provisioning actions inside each layer.
+      const serialResults: ExecutionOperationResult[] = [];
+      for (const actionId of serialActions) {
+        serialResults.push(await runSingle(actionId));
+      }
+      const results = [...parallelResults, ...serialResults];
 
       for (const result of results) {
         run.operations.push(result);
@@ -216,8 +252,22 @@ export class ExecutionCoordinator {
         run.currentActionId = result.actionId;
         if (result.status === "failed" || result.status === "cancelled") {
           failedActionIds.add(result.actionId);
+          setActionState(
+            result.actionId,
+            result.status === "cancelled"
+              ? "cancelled"
+              : result.commandCompleted && result.verificationStatus === "failed"
+                ? "verification_failed"
+                : "failed"
+          );
         } else if (result.status === "blocked" || result.status === "awaiting-approval") {
           blockedActionIds.add(result.actionId);
+          setActionState(
+            result.actionId,
+            result.status === "awaiting-approval" ? "awaiting_approval" : "blocked"
+          );
+        } else if (result.status === "succeeded") {
+          setActionState(result.actionId, "succeeded");
         }
         await request.onProgress?.({
           runId,
@@ -265,7 +315,8 @@ export class ExecutionCoordinator {
     request: ExecutionRequest,
     signal: AbortSignal,
     planBlocked: boolean,
-    preflightOnly: boolean
+    preflightOnly: boolean,
+    setActionState?: (actionId: string, next: RepairActionState) => void
   ): Promise<ExecutionOperationResult> {
     const startedAt = (this.options.now?.() ?? new Date()).toISOString();
     const operationId = createOperationId(request.plan.id, action.id, startedAt);
@@ -349,6 +400,7 @@ export class ExecutionCoordinator {
 
     if (action.operation.kind === "read-only-check" ||
         action.operation.kind === "compiler-detection") {
+      setActionState?.(action.id, "running");
       return this.executeRegisteredAction(
         action,
         request,
@@ -401,6 +453,8 @@ export class ExecutionCoordinator {
       return result;
     }
 
+    setActionState?.(action.id, "approved");
+    setActionState?.(action.id, "running");
     return this.executeRegisteredAction(
       action,
       request,
@@ -428,6 +482,9 @@ export class ExecutionCoordinator {
         toolchainProbe: this.toolchainProbe,
         recoveryManager: this.recoverySnapshotManager,
         ...(signal ? { signal } : {}),
+        ...(request.elevatedHostConfirmed !== undefined
+          ? { elevatedHostConfirmed: request.elevatedHostConfirmed }
+          : {}),
         ...(this.options.now ? { now: this.options.now } : {})
       });
     } catch (error) {

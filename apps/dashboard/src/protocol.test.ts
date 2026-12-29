@@ -278,4 +278,159 @@ describe("dashboard messaging protocol", () => {
   it("rejects unknown message shapes", () => {
     expect(isIncomingMessage({ type: "execute", approved: true })).toBe(false);
   });
+
+  it("accepts environment-provision action, plan repair metadata, and run actionStates", () => {
+    const provisionAction = {
+      id: "action-provision-node",
+      type: "provision-environment",
+      title: "Install Node.js LTS via winget",
+      explanation: "Node.js was confirmed missing.",
+      targetWorkspace: "C:\\workspace",
+      targetProject: "C:\\workspace",
+      ecosystem: "workspace",
+      risk: "high",
+      approval: "explicit",
+      prerequisites: [],
+      expectedOutcome: "Node.js will be installed in user scope.",
+      securityDisclosure: "Installs via winget.",
+      operation: {
+        kind: "environment-provision",
+        entryId: "runtime.node",
+        displayName: "Node.js LTS",
+        platform: "windows",
+        manager: "winget",
+        packageId: "OpenJS.NodeJS.LTS",
+        requiresElevation: false,
+        probeIds: ["node"],
+        cwd: "C:\\workspace"
+      },
+      affectedFiles: [],
+      reversibility: "irreversible",
+      rollbackStrategy: "Remove manually.",
+      diagnostic: {
+        status: "confirmed",
+        evidence: ["package.json requires node"],
+        source: "scan"
+      },
+      excludable: true,
+      optional: false,
+      excluded: false,
+      blockedBy: []
+    };
+    const unifiedPlan = {
+      ...plan,
+      actions: [provisionAction],
+      executionOrder: [provisionAction.id],
+      parallelGroups: [[provisionAction.id]],
+      repair: {
+        version: 2,
+        platform: "windows",
+        architecture: "x64",
+        inventoryFingerprint: "inv-fp",
+        requirements: [{
+          id: "req-node",
+          entryId: "runtime.node",
+          displayName: "Node.js",
+          category: "runtime",
+          status: "missing",
+          optional: false,
+          versionConstraints: [],
+          resolvedProvider: {
+            manager: "winget",
+            packageId: "OpenJS.NodeJS.LTS",
+            platform: "windows",
+            scope: "user",
+            requiresElevation: false,
+            risk: "high",
+            supportsVersionPin: false
+          },
+          alternatives: [],
+          dependsOn: [],
+          provenance: [{
+            source: "manifest",
+            location: "C:\\workspace\\package.json",
+            detail: "Required by package.json."
+          }],
+          reason: "Confirmed missing."
+        }],
+        dependencyGraph: {
+          nodes: ["runtime.node"],
+          edges: [],
+          executionOrder: ["runtime.node"],
+          parallelGroups: [["runtime.node"]],
+          cycles: [],
+          valid: true
+        },
+        actionStates: { [provisionAction.id]: "planned" },
+        conflicts: [],
+        manualEntryIds: [],
+        unsupportedEntryIds: [],
+        summary: {
+          totalRequirements: 1,
+          satisfied: 0,
+          missing: 1,
+          incompatible: 0,
+          blockedByPolicy: 0,
+          manual: 0,
+          unsupported: 0,
+          conflicts: 0,
+          unknown: 0
+        }
+      }
+    };
+    expect(isIncomingMessage({ type: "plan-updated", plan: unifiedPlan })).toBe(true);
+    expect(isIncomingMessage({
+      type: "execution-result",
+      run: {
+        runId: "run-1",
+        planId: unifiedPlan.id,
+        workspaceId: "ws-1",
+        status: "failed",
+        startedAt: "2026-01-01T00:00:00Z",
+        operations: [],
+        progress: { completed: 0, total: 1 },
+        cancelled: false,
+        actionStates: { [provisionAction.id]: "verification_failed" }
+      }
+    })).toBe(true);
+  });
+
+  it("rejects malformed environment-provision operation or repair metadata", () => {
+    expect(isIncomingMessage({
+      type: "plan-updated",
+      plan: {
+        ...plan,
+        repair: { version: 1 }
+      }
+    })).toBe(false);
+    expect(isIncomingMessage({
+      type: "plan-updated",
+      plan: {
+        ...plan,
+        actions: [{
+          id: "bad-prov",
+          type: "provision-environment",
+          title: "Bad",
+          explanation: "Bad",
+          targetWorkspace: "C:\\workspace",
+          targetProject: "C:\\workspace",
+          ecosystem: "workspace",
+          risk: "high",
+          approval: "explicit",
+          prerequisites: [],
+          expectedOutcome: "Bad",
+          securityDisclosure: "Bad",
+          operation: { kind: "environment-provision", entryId: "runtime.node" },
+          affectedFiles: [],
+          reversibility: "irreversible",
+          rollbackStrategy: "None",
+          diagnostic: { status: "confirmed", evidence: [], source: "scan" },
+          excludable: true,
+          optional: false,
+          excluded: false,
+          blockedBy: []
+        }]
+      }
+    })).toBe(false);
+  });
 });
