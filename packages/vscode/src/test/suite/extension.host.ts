@@ -68,6 +68,15 @@ export async function run(): Promise<void> {
       .map((item) => item.command) ?? [];
     assert.ok(fileTitleCommands.includes("nexwork.refreshFiles"), "Files toolbar refresh action is missing.");
     assert.ok(fileTitleCommands.includes("nexwork.searchWorkspaceFiles"), "Files toolbar search action is missing.");
+    const fileContextMenu = pkg.contributes?.menus?.["view/item/context"] ?? [];
+    assert.ok(
+      fileContextMenu.some((item) =>
+        item.command === "nexwork.revealFile" &&
+        item.when?.includes("nexworkFileFolder") &&
+        item.when.includes("nexworkFile")
+      ),
+      "Files tree reveal action should be available on both files and folders."
+    );
     log("activity-bar-contributions: passed");
 
     // 2a. Native Workspace tree root and leaf semantics.
