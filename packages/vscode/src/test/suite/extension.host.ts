@@ -193,7 +193,7 @@ export async function run(): Promise<void> {
     assert.ok(fileWorkspace, "The Extension Host fixture workspace is missing.");
     const fileFixturePath = path.join(
       fileWorkspace!.uri.fsPath,
-      ".nexwork-file-tree-fixture-" + String(Date.now())
+      "nexwork-file-tree-fixture-" + String(Date.now())
     );
     const fileTreeProvider = new NexworkFileTreeProvider();
     try {
