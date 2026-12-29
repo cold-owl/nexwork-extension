@@ -914,9 +914,12 @@ describe("unified planning, security, and execution", () => {
     const plan = planner.generateUnifiedPlan({
       scanReport: makeScanReport(root),
       dependencyAnalysis: makeDeps(),
-      environmentInventory: makeInventory(root, [
-        { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "unavailable" }
-      ]),
+      environmentInventory: {
+        ...makeInventory(root, [
+          { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "unavailable" }
+        ]),
+        observations: [{ name: "apt-get", source: "executable", location: "/usr/bin/apt-get" }]
+      },
       requirements: [makeReq("build.cmake", "CMake", { category: "build-system" })],
       platform: "linux",
       architecture: "x64"
@@ -963,9 +966,12 @@ describe("unified planning, security, and execution", () => {
     const linuxPlan = planner.generateUnifiedPlan({
       scanReport: makeScanReport(root),
       dependencyAnalysis: makeDeps(),
-      environmentInventory: makeInventory(root, [
-        { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "unavailable" }
-      ]),
+      environmentInventory: {
+        ...makeInventory(root, [
+          { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "unavailable" }
+        ]),
+        observations: [{ name: "apt-get", source: "executable", location: "/usr/bin/apt-get" }]
+      },
       requirements: [makeReq("build.cmake", "CMake", { category: "build-system" })],
       platform: "linux",
       architecture: "x64"
