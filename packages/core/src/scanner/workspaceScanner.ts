@@ -15,6 +15,7 @@ export interface ScannerOptions {
   maxDepth?: number;
   maxDirectoryEntries?: number;
   maxMetadataFileBytes?: number;
+  maxNestedProjectProbeEntries?: number;
   profile?: PerformanceProfile;
 }
 
@@ -207,6 +208,10 @@ export class WorkspaceScanner {
     const maxDepth = this.options.maxDepth ?? budget.maxScanDepth;
     const maxDirectoryEntries = this.options.maxDirectoryEntries ?? budget.maxDirectoryEntries;
     const maxMetadataFileBytes = this.options.maxMetadataFileBytes ?? budget.maxMetadataFileBytes;
+    const maxNestedProjectProbeEntries = Number.isSafeInteger(this.options.maxNestedProjectProbeEntries) &&
+      (this.options.maxNestedProjectProbeEntries ?? 0) > 0
+      ? this.options.maxNestedProjectProbeEntries!
+      : 1_000;
     const signal = scanOptions.signal;
     const customExcludes = new Set(this.options.exclude ?? []);
     const warnings: ScanWarning[] = [];
@@ -270,12 +275,25 @@ export class WorkspaceScanner {
         }
         const entryPath = path.join(directory, entry.name);
         if (entry.isDirectory()) {
-          if (customExcludes.has(entry.name) ||
-              (DEFAULT_EXCLUDES.has(entry.name) && (
-                NEVER_PRESERVE.has(entry.name) ||
-                !(await containsNestedProjectBounded(entryPath, signal))
-              ))) {
+          if (customExcludes.has(entry.name) || NEVER_PRESERVE.has(entry.name)) {
             continue;
+          }
+          if (DEFAULT_EXCLUDES.has(entry.name)) {
+            const nestedProject = await containsNestedProjectBounded(
+              entryPath,
+              signal,
+              maxNestedProjectProbeEntries
+            );
+            if (!nestedProject.found) {
+              if (nestedProject.truncated) {
+                truncated = true;
+                warnings.push({
+                  path: entryPath,
+                  message: `Nested-project inspection limit reached (${maxNestedProjectProbeEntries} entries); remaining content was skipped.`
+                });
+              }
+              continue;
+            }
           }
           const lowerDirName = entry.name.toLowerCase();
           if (lowerDirName === "docs" || lowerDirName === "doc") {
@@ -377,49 +395,67 @@ export class WorkspaceScanner {
  */
 async function containsNestedProjectBounded(
   directory: string,
-  signal?: AbortSignal
-): Promise<boolean> {
+  signal?: AbortSignal,
+  maxEntries = 1_000
+): Promise<{ found: boolean; truncated: boolean }> {
   const childDirectories: string[] = [];
-  let handle;
-  try {
-    handle = await fs.opendir(directory);
-    while (true) {
-      throwIfAborted(signal, "Workspace scan cancelled.");
-      const entry = await handle.read();
-      if (!entry) break;
-      if (entry.isSymbolicLink()) continue;
-      if (entry.isFile() && isProjectManifestName(entry.name)) return true;
-      if (entry.isDirectory() && childDirectories.length < 100) {
-        childDirectories.push(entry.name);
-      }
-    }
-  } catch (error) {
-    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
-    return false;
-  } finally {
-    await handle?.close().catch(() => undefined);
-  }
+  const maxChildDirectories = 100;
+  let inspectedEntries = 0;
+  let truncated = false;
 
-  for (const childDirectory of childDirectories) {
-    throwIfAborted(signal, "Workspace scan cancelled.");
-    let childHandle;
+  const inspectDirectory = async (
+    target: string,
+    inspectEntry: (entry: Dirent) => boolean
+  ): Promise<boolean> => {
+    let handle;
     try {
-      childHandle = await fs.opendir(path.join(directory, childDirectory));
+      handle = await fs.opendir(target);
       while (true) {
         throwIfAborted(signal, "Workspace scan cancelled.");
-        const child = await childHandle.read();
-        if (!child) break;
-        if (!child.isSymbolicLink() && child.isFile() && isProjectManifestName(child.name)) {
-          return true;
+        const entry = await handle.read();
+        if (!entry) return false;
+        // Read one sentinel past the budget so an exactly-full directory can
+        // still be distinguished from a directory that was actually truncated.
+        if (inspectedEntries >= maxEntries) {
+          truncated = true;
+          return false;
         }
+        inspectedEntries += 1;
+        if (inspectEntry(entry)) return true;
       }
     } catch (error) {
       if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+      truncated = true;
+      return false;
     } finally {
-      await childHandle?.close().catch(() => undefined);
+      await handle?.close().catch(() => undefined);
     }
+  };
+
+  const foundInRoot = await inspectDirectory(directory, (entry) => {
+    if (entry.isSymbolicLink()) return false;
+    if (entry.isFile() && isProjectManifestName(entry.name)) return true;
+    if (entry.isDirectory()) {
+      if (childDirectories.length < maxChildDirectories) {
+        childDirectories.push(entry.name);
+      } else {
+        truncated = true;
+      }
+    }
+    return false;
+  });
+  if (foundInRoot) return { found: true, truncated: false };
+
+  for (const childDirectory of childDirectories) {
+    throwIfAborted(signal, "Workspace scan cancelled.");
+    const found = await inspectDirectory(path.join(directory, childDirectory), (entry) =>
+      !entry.isSymbolicLink() && entry.isFile() && isProjectManifestName(entry.name)
+    );
+    if (found) return { found: true, truncated: false };
+    if (truncated) break;
   }
-  return false;
+
+  return { found: false, truncated };
 }
 
 function isEnvironmentTemplateName(name: string): boolean {
