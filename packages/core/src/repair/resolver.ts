@@ -7,6 +7,7 @@ import type {
 } from "../environment-library/types.js";
 import {
   PROVISIONING_CATALOG,
+  selectProvisioningPackageTarget,
   type ProvisioningPackage
 } from "../execution/provisioning.js";
 import type {
@@ -157,12 +158,19 @@ export function resolveRepairDependencies(
         : undefined);
     const installedVersion = effectiveProbe?.version;
 
+    const availableManagers = (input.inventory?.observations ?? [])
+      .filter((observation) => observation.source === "executable")
+      .map((observation) => observation.name.toLowerCase());
     const providerCandidates = [item.entryId, ...item.alternatives.filter((entryId) => entryId !== item.entryId)];
-    const providerEntryId = providerCandidates.find((entryId) =>
-      Boolean(provisioningMap.get(entryId)?.packages[input.platform])
-    );
+    const providerEntryId = providerCandidates.find((entryId) => {
+      const definition = provisioningMap.get(entryId);
+      return Boolean(definition &&
+        selectProvisioningPackageTarget(definition, input.platform, availableManagers));
+    });
     const providerDef = providerEntryId ? provisioningMap.get(providerEntryId) : undefined;
-    const platformMapping = providerEntryId ? providerDef?.packages[input.platform] : undefined;
+    const platformMapping = providerDef
+      ? selectProvisioningPackageTarget(providerDef, input.platform, availableManagers)
+      : undefined;
     const providerProbes = providerEntryId ? probesByEntry.get(providerEntryId) ?? [] : [];
     const blockedProviderProbe = providerProbes.find((p) => p.status === "blocked-by-policy");
     const providerConfirmedMissing = providerProbes.length > 0 &&
@@ -262,7 +270,7 @@ export function resolveRepairDependencies(
     } else if (!providerEntryId && probes.length > 0 && probes.every((p) => p.status === "unavailable")) {
       status = item.alternatives.length > 0 ? "manual" : "unsupported";
       reason = item.alternatives.length > 0
-        ? `No safe ${input.platform} provider mapping is available for ${item.displayName}; manual setup is required.`
+        ? `No safe ${input.platform} package mapping matches the detected package manager(s); manual setup is required for ${item.displayName}.`
         : `No safe ${input.platform} provisioning adapter is registered for ${item.displayName}.`;
       if (status === "manual") manualEntryIds.push(item.entryId);
       else unsupportedEntryIds.push(item.entryId);

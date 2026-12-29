@@ -10,6 +10,7 @@ import {
   computeActionInventoryFingerprint,
   computePathFingerprint,
   findCatalogEntry,
+  selectProvisioningPackageTarget,
   probeEnvironmentInventory,
   discoverPathExecutables,
   extractEnvironmentRequirements,
@@ -188,8 +189,8 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       );
       if (!isRequiredOrAlternative) return false;
       const match = state.environmentInventory.matches.find((item) => item.entryId === definition.entryId);
-      const target = definition.packages[platform];
-      if (!match || !target || !observedExecutables.has(target.manager)) return false;
+      const target = selectProvisioningPackageTarget(definition, platform, [...observedExecutables]);
+      if (!match || !target) return false;
       const probes = state.environmentInventory.probes.filter((probe) => probe.entryId === definition.entryId);
       return probes.some((probe) => probe.status === "unavailable");
     });

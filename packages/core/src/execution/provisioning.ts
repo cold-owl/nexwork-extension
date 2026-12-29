@@ -245,7 +245,8 @@ export class EnvironmentProvisioner {
   resolve(
     requirements: readonly EnvironmentRequirement[],
     platform: ProvisioningPlatform,
-    installedEntryIds: readonly string[] = []
+    installedEntryIds: readonly string[] = [],
+    availableManagers: readonly string[] = []
   ): ProvisioningGraph {
     const definitions = new Map(this.catalog.map((item) => [item.entryId, item]));
     const requested = new Map<string, EnvironmentRequirement>();
@@ -292,9 +293,16 @@ export class EnvironmentProvisioner {
         unresolved.push({ entryId, reason: "No curated provisioning definition exists; manual setup is required." });
         return;
       }
-      const target = definition.packages[platform];
+      const target = availableManagers.length > 0
+        ? selectProvisioningPackageTarget(definition, platform, availableManagers)
+        : definition.packages[platform] ?? definition.alternativePackages?.[platform]?.[0];
       if (!target) {
-        unresolved.push({ entryId, reason: `No safe ${platform} package adapter is registered.` });
+        unresolved.push({
+          entryId,
+          reason: availableManagers.length > 0
+            ? `No curated ${platform} package mapping matches the detected package managers (${availableManagers.join(", ")}).`
+            : `No safe ${platform} package adapter is registered.`
+        });
         return;
       }
       if (requirement.version && !definition.supportsVersionPin) {

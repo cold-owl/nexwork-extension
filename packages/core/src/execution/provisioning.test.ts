@@ -33,6 +33,22 @@ describe("EnvironmentProvisioner", () => {
     ]);
   });
 
+  it("selects a Linux mapping only when its package manager is detected", () => {
+    const provisioner = new EnvironmentProvisioner();
+    const dnf = provisioner.resolve([{ entryId: "runtime.node" }], "linux", [], ["dnf"]);
+    expect(dnf.valid).toBe(true);
+    expect(dnf.actions[0]?.manager).toBe("dnf");
+    expect(dnf.actions[0]?.packageId).toBe("nodejs");
+
+    const pacman = provisioner.resolve([{ entryId: "runtime.node" }], "linux", [], ["pacman"]);
+    expect(pacman.valid).toBe(true);
+    expect(pacman.actions[0]?.manager).toBe("pacman");
+
+    const unknownManager = provisioner.resolve([{ entryId: "runtime.node" }], "linux", [], ["zypper"]);
+    expect(unknownManager.valid).toBe(false);
+    expect(unknownManager.unresolved[0]?.reason).toContain("zypper");
+  });
+
   it("rejects version pins when an adapter cannot guarantee the requested version", () => {
     const graph = new EnvironmentProvisioner().resolve([
       { entryId: "runtime.node", version: "22.1.0" }

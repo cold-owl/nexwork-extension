@@ -383,6 +383,46 @@ describe("dependency resolution", () => {
     expect(result.dependencyGraph.valid).toBe(false);
   });
 
+  it("selects the detected Linux distribution package manager for a provisionable runtime", () => {
+    const base = makeInventory("/workspace", [
+      { entryId: "runtime.node", entryName: "Node.js", probeId: "node", status: "unavailable" }
+    ]);
+    const dnf = resolveRepairDependencies({
+      platform: "linux",
+      requirements: [makeReq("runtime.node", "Node.js")],
+      inventory: {
+        ...base,
+        observations: [{ name: "dnf", source: "executable", location: "/usr/bin/dnf" }]
+      }
+    });
+    expect(dnf.requirements[0]?.status).toBe("missing");
+    expect(dnf.requirements[0]?.resolvedProvider?.manager).toBe("dnf");
+    expect(dnf.requirements[0]?.resolvedProvider?.packageId).toBe("nodejs");
+
+    const pacman = resolveRepairDependencies({
+      platform: "linux",
+      requirements: [makeReq("runtime.node", "Node.js")],
+      inventory: {
+        ...base,
+        observations: [{ name: "pacman", source: "executable", location: "/usr/bin/pacman" }]
+      }
+    });
+    expect(pacman.requirements[0]?.resolvedProvider?.manager).toBe("pacman");
+  });
+
+  it("does not guess a Linux package manager when multiple distro mappings exist but none is detected", () => {
+    const result = resolveRepairDependencies({
+      platform: "linux",
+      requirements: [makeReq("runtime.node", "Node.js")],
+      inventory: makeInventory("/workspace", [
+        { entryId: "runtime.node", entryName: "Node.js", probeId: "node", status: "unavailable" }
+      ])
+    });
+    expect(result.requirements[0]?.status).toBe("unsupported");
+    expect(result.requirements[0]?.resolvedProvider).toBeUndefined();
+    expect(result.requirements[0]?.reason).toContain("package manager");
+  });
+
   it("selects a provisionable alternative provider when the preferred compiler is missing", () => {
     const result = resolveRepairDependencies({
       platform: "windows",
