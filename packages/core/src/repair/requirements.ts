@@ -21,13 +21,16 @@ const RUNTIME_MANIFEST_KINDS: Readonly<Record<string, readonly string[]>> = {
   "runtime.dotnet": ["global-json", "dotnet-project"],
   "runtime.java": ["maven", "gradle", "java-version", "tool-versions"],
   "runtime.ruby": ["ruby-version", "gemfile", "tool-versions"],
-  "runtime.php": ["php-version", "composer"]
+  "runtime.php": ["php-version", "composer"],
+  "build.bazel": ["bazel-version"]
 };
 
 const BUILD_TOOL_MANIFESTS: Readonly<Record<string, string>> = {
   cmake: "build.cmake",
   "cmake-presets": "build.cmake",
-  makefile: "build.make"
+  makefile: "build.make",
+  bazel: "build.bazel",
+  "bazel-version": "build.bazel"
 };
 
 const MAX_MANIFEST_READS = 500;
@@ -295,6 +298,7 @@ async function extractVersionFromManifest(
     manifestKind === "python-version" ||
     manifestKind === "ruby-version" ||
     manifestKind === "php-version" ||
+    manifestKind === "bazel-version" ||
     manifestKind === "java-version" ||
     manifestKind === "go-version"
   ) {

@@ -123,6 +123,11 @@ const PROJECT_MANIFEST_NAMES = new Set([
   "package.resolved",
   "packages.lock.json",
   "gradle.lockfile",
+  "module.bazel",
+  "module.bazel.lock",
+  "workspace",
+  "workspace.bazel",
+  ".bazelversion",
   ".env.example",
   ".env.sample",
   ".env.template"
@@ -606,6 +611,10 @@ async function inspectManifest(
     "build.sbt": "sbt",
     "mix.exs": "mix",
     "stack.yaml": "stack",
+    "module.bazel": "bazel",
+    "workspace": "bazel",
+    "workspace.bazel": "bazel",
+    ".bazelversion": "bazel-version",
     "package.swift": "swift-package",
     "package.resolved": "swift-package"
   };
@@ -656,6 +665,10 @@ async function inspectManifest(
       "build.sbt": "sbt",
       "mix.exs": "mix",
       "stack.yaml": "stack",
+      "module.bazel": "bazel",
+      "workspace": "bazel",
+      "workspace.bazel": "bazel",
+      ".bazelversion": "bazel",
       "vcpkg.json": "vcpkg",
       "vcpkg-lock.json": "vcpkg"
     };
@@ -675,7 +688,8 @@ async function inspectManifest(
     "poetry.lock": { kind: "poetry-lock", manager: "poetry" },
     "conan.lock": { kind: "conan-lock", manager: "conan" },
     "packages.lock.json": { kind: "nuget-lock", manager: "nuget" },
-    "gradle.lockfile": { kind: "gradle-lock", manager: "gradle" }
+    "gradle.lockfile": { kind: "gradle-lock", manager: "gradle" },
+    "module.bazel.lock": { kind: "bazel-lock", manager: "bazel" }
   };
   const lockfile = lockfileKinds[lowerName];
   if (lockfile) {

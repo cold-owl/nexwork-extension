@@ -57,7 +57,10 @@ export interface ProjectManifest {
     | "stack"
     | "swift-package"
     | "nuget-lock"
-    | "gradle-lock";
+    | "gradle-lock"
+    | "bazel"
+    | "bazel-lock"
+    | "bazel-version";
   path: string;
   name?: string;
   confidence: "high" | "medium";

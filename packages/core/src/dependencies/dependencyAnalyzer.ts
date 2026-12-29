@@ -14,6 +14,8 @@ import {
   parseCargoManifest,
   parseComposerLock,
   parseComposerManifest,
+  parseBazelLock,
+  parseBazelModule,
   parseDenoLock,
   parseDenoManifest,
   parseGemfile,
@@ -547,6 +549,18 @@ export class DependencyAnalyzer {
             lockManagers.push("swiftpm");
             lockfileManagers.push("swiftpm");
           }
+        } else if (manifest.kind === "bazel") {
+          for (const dependency of parseBazelModule(text)) {
+            declarations.push({
+              name: dependency.name, requestedRange: dependency.requestedRange,
+              type: dependency.type, sourceKind: "bazel", sourceManifest: manifest.path
+            });
+          }
+          manifestManagers.push("bazel");
+        } else if (manifest.kind === "bazel-lock") {
+          lockEntries.push(...parseBazelLock(text).map((entry) => ({ ...entry, manager: "bazel" as const })));
+          lockManagers.push("bazel");
+          lockfileManagers.push("bazel");
         } else if (manifest.kind === "vcpkg" || manifest.kind === "vcpkg-lock") {
           if (path.basename(manifest.path).toLowerCase() === "vcpkg.json") {
             for (const dependency of parseVcpkgManifest(text)) {
@@ -1070,7 +1084,7 @@ function dependencyManagerFor(
     cargo: "cargo", go: "go", composer: "composer", bundler: "bundler",
     deno: "deno", pub: "pub", nuget: "nuget", maven: "maven",
     gradle: "gradle", swiftpm: "swiftpm", vcpkg: "vcpkg",
-    sbt: "sbt", mix: "mix", stack: "stack"
+    sbt: "sbt", mix: "mix", stack: "stack", bazel: "bazel"
   };
   for (const sourceKind of sourceKinds) {
     const manager = ecosystemManager[sourceKind];
@@ -1116,7 +1130,8 @@ function lockKindToPackageManager(kind: ProjectManifest["kind"]): PackageManager
     "nuget-lock": "nuget",
     "gradle-lock": "gradle",
     "swift-package": "swiftpm",
-    "vcpkg-lock": "vcpkg"
+    "vcpkg-lock": "vcpkg",
+    "bazel-lock": "bazel"
   };
   return managers[kind];
 }

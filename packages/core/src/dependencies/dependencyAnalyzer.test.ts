@@ -705,4 +705,33 @@ describe("DependencyAnalyzer", () => {
     ]));
   });
 
+
+  it("analyzes Bazel MODULE.bazel dependencies and lockfile versions", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "MODULE.bazel"), [
+      'module(name = "sample", version = "1.0.0")',
+      'bazel_dep(name = "rules_cc", version = "0.0.9")',
+      'bazel_dep(name = "platforms", version = "0.0.10", dev_dependency = True)'
+    ].join("\n"));
+    await writeJson(path.join(root, "MODULE.bazel.lock"), {
+      lockFileVersion: 9,
+      moduleDepGraph: {
+        "rules_cc@0.0.9": [],
+        "platforms@0.0.10": []
+      }
+    });
+    const report = await analyze(root);
+    expect(report.projects[0]?.packageManager).toBe("bazel");
+    expect(report.projects[0]?.dependencies).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        name: "rules_cc", types: ["production"], packageManager: "bazel",
+        lockfileStatus: "matched", lockfileVersion: "0.0.9"
+      }),
+      expect.objectContaining({
+        name: "platforms", types: ["development"], packageManager: "bazel",
+        lockfileStatus: "matched", lockfileVersion: "0.0.10"
+      })
+    ]));
+  });
+
 });

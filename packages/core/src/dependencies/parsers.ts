@@ -496,6 +496,33 @@ export function parseCargoManifest(text: string): ParsedTextDependency[] {
 }
 
 
+
+export function parseBazelModule(text: string): ParsedTextDependency[] {
+  const result: ParsedTextDependency[] = [];
+  const blocks = text.matchAll(/\bbazel_dep\s*\(([\s\S]*?)\)/gu);
+  for (const match of blocks) {
+    const block = match[1] ?? "";
+    const name = /\bname\s*=\s*["']([^"']+)["']/u.exec(block)?.[1];
+    if (!name) continue;
+    const version = /\bversion\s*=\s*["']([^"']+)["']/u.exec(block)?.[1] ?? "*";
+    const development = /\bdev_dependency\s*=\s*(?:True|true)/u.test(block);
+    result.push({ name, requestedRange: version, type: development ? "development" : "production" });
+  }
+  return result;
+}
+
+export function parseBazelLock(text: string): LockfileEntry[] {
+  const parsed = parseJson(text);
+  if (!isRecord(parsed.moduleDepGraph)) return [];
+  const entries: LockfileEntry[] = [];
+  for (const moduleKey of Object.keys(parsed.moduleDepGraph)) {
+    const separator = moduleKey.lastIndexOf("@");
+    if (separator <= 0 || separator === moduleKey.length - 1) continue;
+    entries.push({ name: moduleKey.slice(0, separator), version: moduleKey.slice(separator + 1) });
+  }
+  return entries;
+}
+
 export function parseVcpkgManifest(text: string): ParsedTextDependency[] {
   const parsed = parseJson(text);
   const result: ParsedTextDependency[] = [];
