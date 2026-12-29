@@ -273,3 +273,162 @@ button:focus-visible { outline-color: var(--vscode-focusBorder, #8fe9ff); }
 }
 .provider-capability p { margin: 4px 0; }
 .provenance-list code { overflow-wrap: anywhere; }
+
+
+/* Progressive disclosure: keep diagnostics available without crowding the first screen. */
+.advanced-section,
+.history-archive,
+.action-group {
+  margin-top: 12px;
+  border: 1px solid var(--vscode-panel-border, #273140);
+  border-radius: 8px;
+  background: var(--vscode-editorWidget-background, #11161e);
+}
+.advanced-summary,
+.history-archive > summary,
+.action-group > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--vscode-foreground, #e8edf5);
+  font-weight: 600;
+}
+.advanced-summary::-webkit-details-marker,
+.history-archive > summary::-webkit-details-marker,
+.action-group > summary::-webkit-details-marker {
+  display: none;
+}
+.advanced-summary::after,
+.history-archive > summary::after,
+.action-group > summary::after {
+  content: "+";
+  color: var(--vscode-descriptionForeground, #8795a8);
+  font-weight: 400;
+}
+.advanced-section[open] > .advanced-summary::after,
+.history-archive[open] > summary::after,
+.action-group[open] > summary::after {
+  content: "−";
+}
+.advanced-summary small {
+  margin-left: auto;
+  color: var(--vscode-descriptionForeground, #8795a8);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: right;
+}
+.advanced-section-body {
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--vscode-panel-border, #273140);
+}
+.advanced-section-body > .repair-panel {
+  margin-bottom: 0;
+}
+.analysis-warnings {
+  border-radius: 6px;
+}
+.analysis-warnings > summary {
+  cursor: pointer;
+  color: var(--vscode-descriptionForeground, #c8a96b);
+  font-size: 13px;
+  font-weight: 600;
+}
+.analysis-warning-content {
+  padding-top: 8px;
+}
+.setup-intro {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+.setup-center .setup-flow-note {
+  margin: 8px 0 14px;
+}
+.action-group {
+  padding: 12px;
+  background: var(--vscode-sideBar-background, #0d1118);
+}
+.action-group-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+.action-group-heading h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.action-group-heading p {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.action-group-heading > strong {
+  color: var(--vscode-descriptionForeground, #8795a8);
+  font-size: 13px;
+}
+.action-group .action-list {
+  margin-top: 12px;
+}
+.secondary-action-group {
+  padding: 0;
+}
+.secondary-action-group .action-list {
+  padding: 0 12px 12px;
+}
+.excluded-action-group {
+  opacity: .88;
+}
+.approval-needed {
+  border-color: var(--vscode-focusBorder, #45d6ff) !important;
+  color: var(--vscode-foreground, #e8edf5) !important;
+}
+.execution-status-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.execution-status-heading h3 {
+  margin: 2px 0 0;
+}
+.execution-status-heading .eyebrow {
+  font-size: 10px;
+}
+.operation-output {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.operation-output > summary {
+  cursor: pointer;
+  color: var(--vscode-textLink-foreground, #45d6ff);
+}
+.history-archive {
+  padding: 0;
+}
+.history-archive .history-list {
+  padding: 0 12px 12px;
+}
+.history-archive .history-list article {
+  margin-top: 8px;
+}
+.technical-details {
+  margin-top: 12px;
+}
+@media (max-width: 700px) {
+  .advanced-summary,
+  .history-archive > summary,
+  .action-group > summary {
+    align-items: flex-start;
+  }
+  .advanced-summary {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .advanced-summary small {
+    margin-left: 0;
+    text-align: left;
+  }
+}

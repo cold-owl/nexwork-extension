@@ -14,6 +14,7 @@ import {
   type SetupPlan,
   type SetupPlanAction
 } from "./protocol.js";
+import { groupSetupActions } from "./presentation.js";
 
 declare const acquireVsCodeApi: () => {
   postMessage(message:
@@ -94,7 +95,7 @@ function Dashboard(): ReactElement {
 
   useEffect(() => {
     if (!report || typeof IntersectionObserver === "undefined") return;
-    const sectionIds = ["workspace-overview", "environment-inventory", "detected-projects", "setup-center"];
+    const sectionIds = ["workspace-overview", "detected-projects", "setup-center"];
     const sections = sectionIds
       .map((id) => document.getElementById(id))
       .filter((element): element is HTMLElement => element !== null);
@@ -234,14 +235,18 @@ function Dashboard(): ReactElement {
         return counts;
       }, {})).sort(([a], [b]) => a.localeCompare(b))
     : [];
+  const actionGroups = plan
+    ? groupSetupActions(plan.actions)
+    : { changes: [], checks: [], excluded: [] };
+  const recentHistory = history.slice(-20).reverse();
 
   return (
     <main aria-label="Nexwork DevSetup dashboard">
       <header>
         <div>
           <p className="eyebrow">NEXWORK DEVSETUP</p>
-          <h1>Development environment control center</h1>
-          <p className="tagline">One click from project to production.</p>
+          <h1>Workspace overview</h1>
+          <p className="tagline">See what needs attention, review the changes, then apply them in one step.</p>
         </div>
         {scanning ? (
           <button type="button" className="secondary-button" onClick={cancelScan}>
@@ -257,12 +262,9 @@ function Dashboard(): ReactElement {
       {report && (
         <nav className="dashboard-nav" aria-label="Dashboard sections">
           <a href="#workspace-overview" aria-current={activeSection === "workspace-overview" ? "location" : undefined} onClick={() => setActiveSection("workspace-overview")}>Overview</a>
-          {environmentInventory && (
-            <a href="#environment-inventory" aria-current={activeSection === "environment-inventory" ? "location" : undefined} onClick={() => setActiveSection("environment-inventory")}>Environment</a>
-          )}
           <a href="#detected-projects" aria-current={activeSection === "detected-projects" ? "location" : undefined} onClick={() => setActiveSection("detected-projects")}>Projects</a>
           {plan && (
-            <a href="#setup-center" aria-current={activeSection === "setup-center" ? "location" : undefined} onClick={() => setActiveSection("setup-center")}>Setup center</a>
+            <a href="#setup-center" aria-current={activeSection === "setup-center" ? "location" : undefined} onClick={() => setActiveSection("setup-center")}>Review &amp; apply</a>
           )}
         </nav>
       )}
@@ -283,12 +285,11 @@ function Dashboard(): ReactElement {
       {!report && !error && (
         <section className="empty" aria-label="Empty workspace state">
           <h2>Workspace not scanned</h2>
-          <p>Run a read-only scan to detect languages, manifests, frameworks, and project roots without executing project code or modifying files.</p>
+          <p>Scan this workspace to find its projects and anything that may need attention. The scan does not change files or install software.</p>
           <ol className="onboarding-steps">
-            <li><strong>Detect:</strong> Scan manifests, lockfiles, and local environments (read-only).</li>
-            <li><strong>Plan:</strong> Review proposed actions, risks, and recovery limitations.</li>
-            <li><strong>Approve &amp; run:</strong> Explicitly approve file changes, installs, or host commands.</li>
-            <li><strong>Verify:</strong> Check actual command completion, verification status, and history.</li>
+            <li>Scan the workspace.</li>
+            <li>Review the fixes and checks Nexwork suggests.</li>
+            <li>Choose <strong>Approve &amp; Run</strong> to apply the included changes.</li>
           </ol>
           {scanning ? (
             <button type="button" className="secondary-button" onClick={cancelScan}>
@@ -302,19 +303,21 @@ function Dashboard(): ReactElement {
         </section>
       )}
       {!report && historyLoaded && history.length > 0 && (
-        <section className="panel history-list" aria-label="Persisted operation history">
-          <h2>Operation history (from previous sessions)</h2>
-          {history.map((record) => (
-            <article key={record.operationId}>
-              <div className="operation-heading">
-                <strong>{record.actionId}</strong>
-                <span className={`badge badge-${record.status}`}>{formatJournalStatus(record)}</span>
-                <small>{new Date(record.startedAt).toLocaleString()}</small>
-              </div>
-              {record.error && <p className="stale-warning">{record.error}</p>}
-            </article>
-          ))}
-        </section>
+        <details className="panel history-archive">
+          <summary>Previous activity ({history.length})</summary>
+          <div className="history-list">
+            {recentHistory.map((record) => (
+              <article key={record.operationId}>
+                <div className="operation-heading">
+                  <strong>{record.actionId}</strong>
+                  <span className={`badge badge-${record.status}`}>{formatJournalStatus(record)}</span>
+                  <small>{new Date(record.startedAt).toLocaleString()}</small>
+                </div>
+                {record.error && <p className="stale-warning">{record.error}</p>}
+              </article>
+            ))}
+          </div>
+        </details>
       )}
       {report && (
         <>
@@ -366,45 +369,47 @@ function Dashboard(): ReactElement {
             </div>
 
             {(importantWarningCount > 0 || dependencyProblemCount > 0) && (
-              <div className="analysis-warnings" role="region" aria-label="Important warnings and problems">
-                <h3>Important warnings and problems</h3>
-                {dependencyProblemCount > 0 && dependencies && (
-                  <p>
-                    Dependencies: {dependencies.summary.missing} missing, {dependencies.summary.mismatches} mismatched,{" "}
-                    {dependencies.summary.conflicts} conflicting, {dependencies.summary.invalidRanges} invalid ranges.
-                  </p>
-                )}
-                {report.warnings.map((warning) => (
-                  <p key={`scan-${warning.path}-${warning.message}`}>
-                    <strong>Scan:</strong> {baseName(warning.path)} — {warning.message}
-                  </p>
-                ))}
-                {dependencies?.warnings.map((warning) => (
-                  <p key={`dep-${warning.path}-${warning.message}`}>
-                    <strong>Dependency:</strong> {baseName(warning.path)} — {warning.message}
-                  </p>
-                ))}
-                {plan?.warnings.map((warning) => (
-                  <p key={`plan-${warning.kind}-${warning.message}`}>
-                    <strong>Plan:</strong> {warning.message}
-                  </p>
-                ))}
-              </div>
+              <details className="analysis-warnings">
+                <summary>
+                  Detected {dependencyProblemCount} dependency issues and {importantWarningCount} scan notes
+                </summary>
+                <div className="analysis-warning-content">
+                  {dependencyProblemCount > 0 && dependencies && (
+                    <p>
+                      Dependencies: {dependencies.summary.missing} missing, {dependencies.summary.mismatches} mismatched,
+                      {dependencies.summary.conflicts} conflicting, {dependencies.summary.invalidRanges} invalid ranges.
+                    </p>
+                  )}
+                  {report.warnings.map((warning) => (
+                    <p key={`scan-${warning.path}-${warning.message}`}>
+                      <strong>Scan:</strong> {baseName(warning.path)} — {warning.message}
+                    </p>
+                  ))}
+                  {dependencies?.warnings.map((warning) => (
+                    <p key={`dep-${warning.path}-${warning.message}`}>
+                      <strong>Dependency:</strong> {baseName(warning.path)} — {warning.message}
+                    </p>
+                  ))}
+                  {plan?.warnings.map((warning) => (
+                    <p key={`plan-${warning.kind}-${warning.message}`}>
+                      <strong>Plan:</strong> {warning.message}
+                    </p>
+                  ))}
+                </div>
+              </details>
+            )}
+          </section>              </div>
             )}
           </section>
 
 
           {environmentInventory && (
-            <section className="panel" id="environment-inventory" aria-label="Environment knowledge library">
-              <div className="section-heading">
-                <div>
-                  <p className="eyebrow">DETERMINISTIC ENVIRONMENT LIBRARY</p>
-                  <h2>Environment inventory</h2>
-                </div>
-                <span className="muted-summary">
-                  {environmentInventory.matches.length} catalogue entries matched
-                </span>
-              </div>
+            <details className="panel advanced-section" id="environment-inventory">
+              <summary className="advanced-summary">
+                <span>Advanced: environment inventory</span>
+                <small>{environmentInventory.matches.length} matched · {environmentInventory.summary.unrecognizedObservations} unrecognised</small>
+              </summary>
+              <div className="advanced-section-body">
               <div className="stats" aria-label="Environment inventory summary">
                 <article><span>Observed names</span><strong>{environmentInventory.summary.observedNames}</strong></article>
                 <article><span>Recognised observations</span><strong>{environmentInventory.summary.recognizedObservations}</strong></article>
@@ -531,7 +536,8 @@ function Dashboard(): ReactElement {
               <p className="muted-summary">
                 Discovery reads executable names and environment-variable names only. It never records environment-variable values or runs unknown executables. Catalogue-only entries provide guidance; OS-wide installation is not yet supported.
               </p>
-            </section>
+              </div>
+            </details>
           )}
 
           <section className="panel" id="detected-projects" aria-label="Detected projects">
@@ -600,36 +606,35 @@ function Dashboard(): ReactElement {
             <section className="panel setup-center" id="setup-center">
               <div className="setup-heading">
                 <div>
-                  <p className="eyebrow">SETUP CENTER</p>
-                  <h2>Proposed setup plan</h2>
+                  <p className="eyebrow">REVIEW WORK</p>
+                  <h2>Fixes and setup</h2>
+                  <p className="setup-intro">
+                    {actionGroups.changes.length} items to review · {actionGroups.checks.length} checks and recommendations
+                  </p>
                 </div>
-                <button type="button" onClick={scan} disabled={scanning}>
-                  {scanning ? "Regenerating…" : "Regenerate plan"}
-                </button>
-              </div>
-              <div className="plan-summary" aria-label="Setup plan summary">
-                <article><span>Confirmed problems</span><strong>{plan.summary.confirmedProblems}</strong></article>
-                <article>
-                  <span>Recommended validations</span>
-                  <strong>{plan.actions.filter((a) => !a.excluded && isRecommendedValidation(a)).length}</strong>
-                </article>
-                <article><span>Informational checks</span><strong>{plan.summary.unknownStates}</strong></article>
-                <article><span>Required approvals</span><strong>{plan.summary.requiredApprovals}</strong></article>
               </div>
               {plan.stale && (
                 <p className="stale-warning" role="alert">
-                  This plan is stale. Regenerate it before relying on its recommendations.
+                  This review is out of date. Scan the workspace again before applying changes.
                 </p>
               )}
-              {plan.repair && (
-                <RepairRequirementsPanel
-                  workspaceRoot={report.workspaceRoot}
-                  repair={plan.repair}
-                />
-              )}
               <p className="muted-summary setup-flow-note">
-                Read-only checks run automatically first. Review each included action, its target, risk and security disclosure below; one confirmation covers all included changes.
+                Read-only checks run automatically. Review the included changes and their security notes before approving the whole run.
               </p>
+              {plan.repair && (
+                <details className="advanced-section repair-advanced">
+                  <summary className="advanced-summary">
+                    <span>Advanced: environment requirements and repair details</span>
+                    <small>{plan.repair.summary.totalRequirements} requirements · {plan.repair.summary.conflicts} conflicts</small>
+                  </summary>
+                  <div className="advanced-section-body">
+                    <RepairRequirementsPanel
+                      workspaceRoot={report.workspaceRoot}
+                      repair={plan.repair}
+                    />
+                  </div>
+                </details>
+              )}
               {executionProgress && (
                 <div
                   className="execution-progress"
@@ -645,18 +650,26 @@ function Dashboard(): ReactElement {
                   />
                   <strong>{executionProgress.completed} / {executionProgress.total}</strong>
                   {executionProgress.currentActionId && (
-                    <small>Current action: {executionProgress.currentActionId}</small>
+                    <small>Current step: {executionProgress.currentActionId}</small>
                   )}
                 </div>
               )}
               {executionRun && (
                 <div className="execution-status">
-                  <h3>Execution status</h3>
-                  <p>
-                    <strong>{executionRun.status}</strong>
-                    {executionRun.cancelled && " — cancellation requested"}
-                  </p>
+                  <div className="execution-status-heading">
+                    <div>
+                      <p className="eyebrow">LATEST RUN</p>
+                      <h3>Result</h3>
+                    </div>
+                    <span className={`badge badge-${executionRun.status}`}>{executionRun.status}</span>
+                  </div>
+                  {executionRun.cancelled && <p className="muted-summary">Cancellation was requested.</p>}
                   {executionRun.error && <p className="stale-warning">{executionRun.error}</p>}
+                  <p className="muted-summary">
+                    {executionRun.operations.filter((operation) => operation.status === "succeeded").length} completed ·{" "}
+                    {executionRun.operations.filter((operation) => operation.status === "failed" || operation.status === "blocked").length} need attention ·{" "}
+                    {executionRun.operations.filter((operation) => operation.status === "skipped").length} skipped
+                  </p>
                   <div className="operation-list">
                     {executionRun.operations.map((operation) => {
                       const actionTitle = plan.actions.find((a) => a.id === operation.actionId)?.title ?? operation.actionId;
@@ -668,12 +681,16 @@ function Dashboard(): ReactElement {
                             <span className={`badge badge-${blockedByPolicy ? "blocked" : operation.status}`}>
                               {blockedByPolicy ? "Blocked by policy" : operation.status}
                             </span>
-                            {operation.probeStatus && !blockedByPolicy && <span>{operation.probeStatus}</span>}
                           </div>
                           {operation.verificationDetails && <p>{operation.verificationDetails}</p>}
                           {operation.error && <p className="stale-warning">{operation.error}</p>}
-                          {operation.stdout && <pre>{operation.stdout}</pre>}
-                          {operation.stderr && <pre>{operation.stderr}</pre>}
+                          {(operation.stdout || operation.stderr) && (
+                            <details className="operation-output">
+                              <summary>Show command output</summary>
+                              {operation.stdout && <pre>{operation.stdout}</pre>}
+                              {operation.stderr && <pre>{operation.stderr}</pre>}
+                            </details>
+                          )}
                         </article>
                       );
                     })}
@@ -681,52 +698,119 @@ function Dashboard(): ReactElement {
                 </div>
               )}
               {historyLoaded && (
-                <div className="history-list" role="region" aria-label="Operation history">
-                  <h3>Operation history</h3>
+                <details className="history-archive">
+                  <summary>Recent activity ({history.length})</summary>
                   {history.length === 0 ? (
                     <p>No operations have been recorded yet.</p>
                   ) : (
-                    history.map((record) => (
-                      <article key={record.operationId}>
-                        <div className="operation-heading">
-                          <strong>{record.actionId}</strong>
-                          <span className={`badge badge-${record.status}`}>{formatJournalStatus(record)}</span>
-                          <small>{new Date(record.startedAt).toLocaleString()}</small>
-                        </div>
-                        {record.exitCode !== undefined && <p>Exit code: {record.exitCode}</p>}
-                        {record.error && <p className="stale-warning">{record.error}</p>}
-                        {record.stdout && <pre>{record.stdout}</pre>}
-                        {record.stderr && <pre>{record.stderr}</pre>}
-                      </article>
-                    ))
+                    <div className="history-list">
+                      {recentHistory.map((record) => (
+                        <article key={record.operationId}>
+                          <div className="operation-heading">
+                            <strong>{record.actionId}</strong>
+                            <span className={`badge badge-${record.status}`}>{formatJournalStatus(record)}</span>
+                            <small>{new Date(record.startedAt).toLocaleString()}</small>
+                          </div>
+                          {record.exitCode !== undefined && <p>Exit code: {record.exitCode}</p>}
+                          {record.error && <p className="stale-warning">{record.error}</p>}
+                          {(record.stdout || record.stderr) && (
+                            <details className="operation-output">
+                              <summary>Show command output</summary>
+                              {record.stdout && <pre>{record.stdout}</pre>}
+                              {record.stderr && <pre>{record.stderr}</pre>}
+                            </details>
+                          )}
+                        </article>
+                      ))}
+                    </div>
                   )}
-                </div>
+                </details>
               )}
-              <div className="action-list">
-                {plan.actions.map((action) => (
-                  <SetupAction
-                    key={action.id}
-                    workspaceRoot={report.workspaceRoot}
-                    action={action}
-                    lifecycleState={
-                      activeExecutionRun?.actionStates?.[action.id] ??
-                      plan.repair?.actionStates?.[action.id]
-                    }
-                    expanded={expandedActions.has(action.id)}
-                    disabled={executing || scanning}
-                    onToggle={() => toggleDetails(action.id)}
-                    onExclude={() => excludeAction(action.id)}
-                    onInclude={() => includeAction(action.id)}
-                  />
-                ))}
-              </div>
+              {actionGroups.changes.length > 0 ? (
+                <section className="action-group">
+                  <div className="action-group-heading">
+                    <div>
+                      <h3>Fixes and changes</h3>
+                      <p>Includes detected problems and actions that need approval.</p>
+                    </div>
+                    <strong>{actionGroups.changes.length}</strong>
+                  </div>
+                  <div className="action-list">
+                    {actionGroups.changes.map((action) => (
+                      <SetupAction
+                        key={action.id}
+                        workspaceRoot={report.workspaceRoot}
+                        action={action}
+                        lifecycleState={
+                          activeExecutionRun?.actionStates?.[action.id] ??
+                          plan.repair?.actionStates?.[action.id]
+                        }
+                        expanded={expandedActions.has(action.id)}
+                        disabled={executing || scanning}
+                        onToggle={() => toggleDetails(action.id)}
+                        onExclude={() => excludeAction(action.id)}
+                        onInclude={() => includeAction(action.id)}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ) : (
+                <p className="muted-summary">No required changes were identified.</p>
+              )}
+              {actionGroups.checks.length > 0 && (
+                <details className="action-group secondary-action-group">
+                  <summary>Checks and recommendations ({actionGroups.checks.length})</summary>
+                  <div className="action-list">
+                    {actionGroups.checks.map((action) => (
+                      <SetupAction
+                        key={action.id}
+                        workspaceRoot={report.workspaceRoot}
+                        action={action}
+                        lifecycleState={
+                          activeExecutionRun?.actionStates?.[action.id] ??
+                          plan.repair?.actionStates?.[action.id]
+                        }
+                        expanded={expandedActions.has(action.id)}
+                        disabled={executing || scanning}
+                        onToggle={() => toggleDetails(action.id)}
+                        onExclude={() => excludeAction(action.id)}
+                        onInclude={() => includeAction(action.id)}
+                      />
+                    ))}
+                  </div>
+                </details>
+              )}
+              {actionGroups.excluded.length > 0 && (
+                <details className="action-group secondary-action-group excluded-action-group">
+                  <summary>Skipped suggestions ({actionGroups.excluded.length})</summary>
+                  <div className="action-list">
+                    {actionGroups.excluded.map((action) => (
+                      <SetupAction
+                        key={action.id}
+                        workspaceRoot={report.workspaceRoot}
+                        action={action}
+                        lifecycleState={
+                          activeExecutionRun?.actionStates?.[action.id] ??
+                          plan.repair?.actionStates?.[action.id]
+                        }
+                        expanded={expandedActions.has(action.id)}
+                        disabled={executing || scanning}
+                        onToggle={() => toggleDetails(action.id)}
+                        onExclude={() => excludeAction(action.id)}
+                        onInclude={() => includeAction(action.id)}
+                      />
+                    ))}
+                  </div>
+                </details>
+              )}
               <div className="execution-controls" role="group" aria-label="Apply reviewed setup">
+                <span className="muted-summary">{plan.summary.includedActions} actions selected</span>
                 <button
                   type="button"
                   onClick={approveAndRun}
                   disabled={executing || scanning || plan.stale || plan.summary.includedActions === 0}
                 >
-                  {executing ? "Applying…" : `Approve & Run (${plan.summary.includedActions} actions)`}
+                  {executing ? "Applying…" : "Approve & Run"}
                 </button>
                 <button type="button" onClick={cancelExecution} disabled={!executing}>
                   Cancel
@@ -736,7 +820,7 @@ function Dashboard(): ReactElement {
           )}
 
           <details className="panel technical-details">
-            <summary>Technical Details</summary>
+            <summary>Advanced: technical details</summary>
             <div className="technical-details-body">
               <dl>
                 <dt>Workspace root</dt><dd><code>{report.workspaceRoot}</code></dd>
@@ -1108,7 +1192,9 @@ function SetupAction(props: {
           )}
           <span className={`category-${category.tone}`}>{category.label}</span>
           <span className={`risk-${action.risk}`}>{action.risk}</span>
-          <span>{action.approval}</span>
+          {(action.approval === "required" || action.approval === "explicit") && (
+            <span className="approval-needed">Approval needed</span>
+          )}
         </div>
       </div>
       <div className="action-controls">
@@ -1119,16 +1205,16 @@ function SetupAction(props: {
           aria-controls={`action-details-${action.id}`}
           aria-label={`${expanded ? "Hide" : "Show"} details for ${action.title}`}
         >
-          {expanded ? "Hide details" : "Show details"}
+          {expanded ? "Hide details" : "Details"}
         </button>
         {action.excludable && action.optional && !action.excluded && (
           <button
             type="button"
             onClick={onExclude}
             disabled={disabled}
-            aria-label={`Exclude ${action.title}`}
+            aria-label={`Skip suggestion ${action.title}`}
           >
-            Exclude recommendation
+            Skip
           </button>
         )}
         {action.excludable && action.optional && action.excluded && (
@@ -1136,9 +1222,9 @@ function SetupAction(props: {
             type="button"
             onClick={onInclude}
             disabled={disabled}
-            aria-label={`Include ${action.title}`}
+            aria-label={`Include suggestion ${action.title}`}
           >
-            Include recommendation
+            Include
           </button>
         )}
       </div>
