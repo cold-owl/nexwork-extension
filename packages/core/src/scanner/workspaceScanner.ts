@@ -211,7 +211,7 @@ export class WorkspaceScanner {
     const maxNestedProjectProbeEntries = Number.isSafeInteger(this.options.maxNestedProjectProbeEntries) &&
       (this.options.maxNestedProjectProbeEntries ?? 0) > 0
       ? this.options.maxNestedProjectProbeEntries!
-      : 1_000;
+      : budget.maxNestedProjectProbeEntries;
     const signal = scanOptions.signal;
     const customExcludes = new Set(this.options.exclude ?? []);
     const warnings: ScanWarning[] = [];
@@ -225,6 +225,8 @@ export class WorkspaceScanner {
     let filesScanned = 0;
     let directoriesScanned = 0;
     let directoryLimitReached = false;
+    let nestedProjectProbeEntriesRemaining = maxNestedProjectProbeEntries;
+    let nestedProjectProbeLimitWarningEmitted = false;
     let truncated = false;
 
     const visit = async (directory: string, depth: number): Promise<void> => {
@@ -279,18 +281,33 @@ export class WorkspaceScanner {
             continue;
           }
           if (DEFAULT_EXCLUDES.has(entry.name)) {
+            if (nestedProjectProbeEntriesRemaining <= 0) {
+              truncated = true;
+              if (!nestedProjectProbeLimitWarningEmitted) {
+                nestedProjectProbeLimitWarningEmitted = true;
+                warnings.push({
+                  path: entryPath,
+                  message: `Nested-project inspection budget reached (${maxNestedProjectProbeEntries} total entries); remaining generated folders were skipped.`
+                });
+              }
+              continue;
+            }
             const nestedProject = await containsNestedProjectBounded(
               entryPath,
               signal,
-              maxNestedProjectProbeEntries
+              nestedProjectProbeEntriesRemaining
             );
+            nestedProjectProbeEntriesRemaining -= nestedProject.entriesInspected;
             if (!nestedProject.found) {
               if (nestedProject.truncated) {
                 truncated = true;
-                warnings.push({
-                  path: entryPath,
-                  message: `Nested-project inspection limit reached (${maxNestedProjectProbeEntries} entries); remaining content was skipped.`
-                });
+                if (!nestedProjectProbeLimitWarningEmitted) {
+                  nestedProjectProbeLimitWarningEmitted = true;
+                  warnings.push({
+                    path: entryPath,
+                    message: `Nested-project inspection budget reached (${maxNestedProjectProbeEntries} total entries); remaining generated folders were skipped.`
+                  });
+                }
               }
               continue;
             }
@@ -397,7 +414,7 @@ async function containsNestedProjectBounded(
   directory: string,
   signal?: AbortSignal,
   maxEntries = 1_000
-): Promise<{ found: boolean; truncated: boolean }> {
+): Promise<{ found: boolean; truncated: boolean; entriesInspected: number }> {
   const childDirectories: string[] = [];
   const maxChildDirectories = 100;
   let inspectedEntries = 0;
@@ -444,18 +461,18 @@ async function containsNestedProjectBounded(
     }
     return false;
   });
-  if (foundInRoot) return { found: true, truncated: false };
+  if (foundInRoot) return { found: true, truncated: false, entriesInspected: inspectedEntries };
 
   for (const childDirectory of childDirectories) {
     throwIfAborted(signal, "Workspace scan cancelled.");
     const found = await inspectDirectory(path.join(directory, childDirectory), (entry) =>
       !entry.isSymbolicLink() && entry.isFile() && isProjectManifestName(entry.name)
     );
-    if (found) return { found: true, truncated: false };
+    if (found) return { found: true, truncated: false, entriesInspected: inspectedEntries };
     if (truncated) break;
   }
 
-  return { found: false, truncated };
+  return { found: false, truncated, entriesInspected: inspectedEntries };
 }
 
 function isEnvironmentTemplateName(name: string): boolean {
