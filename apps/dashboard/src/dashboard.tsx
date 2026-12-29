@@ -32,6 +32,10 @@ declare const acquireVsCodeApi: () => {
 
 const vscode = acquireVsCodeApi();
 
+function filteredProjectsCountLabel(total: number, query: string, visible: number): string {
+  return query.trim() ? `Showing ${visible} of ${total}` : `Showing all ${total}`;
+}
+
 function Dashboard(): ReactElement {
   const [report, setReport] = useState<ScanReport | null>(null);
   const [dependencies, setDependencies] = useState<DependencyAnalysisReport | null>(null);
@@ -46,6 +50,8 @@ function Dashboard(): ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [executing, setExecuting] = useState(false);
+  const [projectFilter, setProjectFilter] = useState("");
+  const [activeSection, setActiveSection] = useState("workspace-overview");
 
   useEffect(() => {
     const listener = (event: MessageEvent<unknown>): void => {
@@ -106,6 +112,30 @@ function Dashboard(): ReactElement {
     vscode.postMessage({ type: "ready" });
     return () => window.removeEventListener("message", listener);
   }, []);
+
+
+  useEffect(() => {
+    if (!report || typeof IntersectionObserver === "undefined") return;
+    const sectionIds = ["workspace-overview", "environment-inventory", "detected-projects", "setup-center"];
+    const sections = sectionIds
+      .map((id) => document.getElementById(id))
+      .filter((element): element is HTMLElement => element !== null);
+    if (sections.length === 0) return;
+
+    const observer = new IntersectionObserver((entries) => {
+      const current = entries
+        .filter((entry) => entry.isIntersecting)
+        .sort((left, right) =>
+          Math.abs(left.boundingClientRect.top - 120) - Math.abs(right.boundingClientRect.top - 120)
+        )[0];
+      if (current) setActiveSection(current.target.id);
+    }, {
+      rootMargin: "-12% 0px -68% 0px",
+      threshold: [0, 0.1, 0.25]
+    });
+    sections.forEach((section) => observer.observe(section));
+    return () => observer.disconnect();
+  }, [report, environmentInventory, plan]);
 
   const scan = (): void => {
     setScanning(true);
@@ -212,6 +242,33 @@ function Dashboard(): ReactElement {
         return aIsRoot !== bIsRoot ? aIsRoot - bIsRoot : a.root.localeCompare(b.root);
       })
     : [];
+  const normalizedProjectFilter = projectFilter.trim().toLocaleLowerCase();
+  const filteredProjects = normalizedProjectFilter
+    ? sortedProjects.filter((project) => {
+        const dependencyProject = dependencies?.projects.find((item) => item.root === project.root);
+        const searchTerms = [
+          project.root,
+          project.manifests.map((manifest) =>
+            [manifest.kind, manifest.path, manifest.name ?? ""].join(" ")
+          ).join(" "),
+          project.languages.join(" "),
+          (project.inferredLanguages ?? []).join(" "),
+          project.frameworks.join(" "),
+          dependencyProject?.packageManager ?? "",
+          dependencyProject?.runtimeRequirement ?? "",
+          dependencyProject?.dependencies.map((dependency) => [
+            dependency.name,
+            dependency.status,
+            dependency.types.join(" "),
+            dependency.requestedRanges.join(" "),
+            dependency.lockfileVersion ?? "",
+            dependency.installedVersion ?? "",
+            dependency.sourceManifests.join(" ")
+          ].join(" ")).join(" ") ?? ""
+        ].join(" ").toLocaleLowerCase();
+        return searchTerms.includes(normalizedProjectFilter);
+      })
+    : sortedProjects;
   const metadata = report?.metadata;
   const ecosystemCoverage = environmentInventory
     ? Object.entries(environmentInventory.matches.reduce<Record<string, number>>((counts, match) => {
@@ -241,10 +298,14 @@ function Dashboard(): ReactElement {
 
       {report && (
         <nav className="dashboard-nav" aria-label="Dashboard sections">
-          <a href="#workspace-overview">Overview</a>
-          <a href="#environment-inventory">Environment</a>
-          <a href="#detected-projects">Projects</a>
-          <a href="#setup-center">Setup center</a>
+          <a href="#workspace-overview" aria-current={activeSection === "workspace-overview" ? "location" : undefined} onClick={() => setActiveSection("workspace-overview")}>Overview</a>
+          {environmentInventory && (
+            <a href="#environment-inventory" aria-current={activeSection === "environment-inventory" ? "location" : undefined} onClick={() => setActiveSection("environment-inventory")}>Environment</a>
+          )}
+          <a href="#detected-projects" aria-current={activeSection === "detected-projects" ? "location" : undefined} onClick={() => setActiveSection("detected-projects")}>Projects</a>
+          {plan && (
+            <a href="#setup-center" aria-current={activeSection === "setup-center" ? "location" : undefined} onClick={() => setActiveSection("setup-center")}>Setup center</a>
+          )}
         </nav>
       )}
 
