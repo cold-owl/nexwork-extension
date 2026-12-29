@@ -544,7 +544,7 @@ export class DependencyAnalyzer {
             lockManagers.push("swiftpm");
             lockfileManagers.push("swiftpm");
           }
-        } else if (manifest.kind === "vcpkg") {
+        } else if (manifest.kind === "vcpkg" || manifest.kind === "vcpkg-lock") {
           if (path.basename(manifest.path).toLowerCase() === "vcpkg.json") {
             for (const dependency of parseVcpkgManifest(text)) {
               declarations.push({
