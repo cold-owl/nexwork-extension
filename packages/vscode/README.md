@@ -4,6 +4,8 @@
 
 Nexwork DevSetup is a VS Code development environment control center that performs a read-only workspace scan, correlates dependencies and lockfiles, builds a deterministic setup plan, and gates file changes, dependency installs, CMake operations, and project scripts behind explicit approval.
 
+- The activity bar includes a detected-project Workspace tree, a separate lazy Files tree (one directory read on expansion, symlinks skipped, 500 visible children per folder), and the Dashboard. Filename search remains on-demand through VS Code's workspace search provider; no persistent file index is built.
+
 ## How it works
 
 1. **Scan (read-only):** Detects JavaScript/TypeScript, Python, C, and C++ projects, manifests, lockfiles, and frameworks without executing project code.

@@ -9,4 +9,4 @@
 7. Environment Repair Engine v2 (unified pipeline, provenance-preserving requirement extraction, dependency-graph resolver, repair plan metadata, `environment-provision` execution integration, post-install verification) - implemented
 8. Read-only native artifact evidence for selected libraries/SDKs - implemented (file presence only; compile/link and ABI verification remain outstanding)
 9. Selected Zypper and Alpine apk provisioning adapters plus exact WinGet Node.js version pins - implemented; broader distro/package coverage, version-manager integration, native compile/link verification, controlled real-machine smoke tests, and public Marketplace release - planned
-10. VS Code dashboard final navigation, ecosystem coverage summary, and workbench theme integration - implemented
+10. VS Code dashboard navigation, ecosystem coverage summary, workbench theme integration, native detected-project tree, and separate lazy Files tree - implemented

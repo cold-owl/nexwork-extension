@@ -30,13 +30,13 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - Pure, deterministic setup planner with dependency-aware DAG ordering and unified Environment Repair Engine v2 (`packages/core/src/repair`)
 - Provenance-preserving requirement extraction, deterministic dependency resolution, version-constraint merging/conflict detection, cycle detection, alternative provider matching, and repair-plan metadata integrated directly into `SetupPlan`
 - Unified execution pipeline: `environment-provision` operations execute through `ExecutionPolicy`, `ApprovalManager`, `ExecutionCoordinator` (serialized per DAG layer to avoid package-manager lock contention), `OperationRegistry`, and `FileOperationJournal`, with separate command-completion and post-install read-only probe verification statuses (`succeeded` vs `verification_failed`)
-- Native Workspace tree for projects, manifests, package managers and dependency versions, with Scan/Search/Dashboard toolbar actions
+- Native Workspace tree for detected projects, manifests, package managers and dependencies, plus a separate lazy Files tree for direct folder/file browsing
 - Dashboard section navigation and project/dependency filtering without building a second file index
 - Setup Center with real plan generation, Environment Requirements & Repair Graph view, action lifecycle state badges, action details, stale warnings, and optional exclusion controls
 - Plan stale detection tied to scanner, dependency, and environment-inventory state fingerprints
 - Secure editor-independent process runner with structured arguments, allowlisted environment, timeouts and cancellation
-- Native Workspace tree for project and manifest navigation, with direct editor opening
-- On-demand file-name search reusing VS Code's workspace search provider; no second persistent index is built for basic navigation
+- Lazy Files tree reads one expanded directory at a time, skips symlinks, caps each folder at 500 entries and opens files in the native editor
+- On-demand file-name search reuses VS Code's workspace search provider and caps results at 300; neither browsing nor filename search builds a persistent index
 - Read-only version probes for supported runtimes, package managers (including Zypper and Alpine apk), compilers, build tools, SDK utilities, databases and developer tools
 - Curated Linux installation adapters for APT, DNF, Pacman, Zypper and Alpine apk for selected runtimes/build tools; exact semantic-version pins use provider-specific selectors on curated WinGet, APT, DNF and Zypper mappings, with post-install verification and no fallback to unpinned latest versions; current WinGet exact-pin mappings include Node.js, Python 3.14.x, Temurin JDK, Go, .NET SDK, CMake, LLVM/Clang, Ninja and Deno
 - Policy-bound approvals, execution coordinator, persistent redacted operation journal, and recovery snapshots
@@ -82,6 +82,7 @@ The debug configuration uses `.vscode/launch.json` and the extension entry point
 - `Nexwork: Inspect History`
 - `Nexwork: Provision Missing Environment Tools`
 - `Nexwork: Search Workspace Files` (on-demand filename/path-fragment search through VS Code's workspace search provider; capped at 300 results)
+- `Nexwork: Refresh Files` (refreshes the native Files tree)
 
 The command `Nexwork: Scan Workspace` also works from the Command Palette. It is read-only and does not install packages or edit files. Environment inventory records executable names and paths from PATH plus environment-variable names only; it never reads environment-variable values or executes unknown commands.
 
