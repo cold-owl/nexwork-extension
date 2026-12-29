@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { findCatalogEntry } from "../environment-library/catalog.js";
 import type {
   ProposedOperation,
   SetupPlanAction
@@ -1303,7 +1304,16 @@ const environmentProvisionDefinition: OperationDefinition = {
         executesThirdPartyCode: true,
         securityDisclosure: ""
       }, PROVISIONING_CATALOG);
-      return Array.isArray(operation.probeIds) && operation.probeIds.every((id) => typeof id === "string");
+      if (!Array.isArray(operation.probeIds) ||
+          !operation.probeIds.every((id) => typeof id === "string")) {
+        return false;
+      }
+      const expectedProbeIds = findCatalogEntry(operation.entryId)?.probeIds ?? [];
+      const suppliedProbeIds = new Set(operation.probeIds);
+      return expectedProbeIds.length > 0 &&
+        suppliedProbeIds.size === operation.probeIds.length &&
+        suppliedProbeIds.size === expectedProbeIds.length &&
+        expectedProbeIds.every((probeId) => suppliedProbeIds.has(probeId));
     } catch {
       return false;
     }

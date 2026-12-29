@@ -94,6 +94,12 @@ export function resolveRepairDependencies(
       });
       continue;
     }
+    const requestConstraints = [...new Set([
+      req.versionConstraint,
+      ...req.provenance.map((source) => source.versionConstraint)
+    ].filter((constraint): constraint is string => typeof constraint === "string")
+      .map((constraint) => constraint.trim())
+      .filter(Boolean))];
     const existing = merged.get(req.entryId);
     if (!existing) {
       merged.set(req.entryId, {
@@ -101,7 +107,7 @@ export function resolveRepairDependencies(
         displayName: req.displayName || entry.name,
         category: req.category || entry.category,
         optional: req.optional,
-        constraints: req.versionConstraint ? [req.versionConstraint.trim()] : [],
+        constraints: requestConstraints,
         dependsOn: [...new Set(req.dependsOn ?? [])].sort(),
         alternatives: [...new Set(req.alternatives ?? [])].sort(),
         provenance: [...req.provenance],
@@ -111,8 +117,10 @@ export function resolveRepairDependencies(
       });
     } else {
       existing.optional = existing.optional && req.optional;
-      if (req.versionConstraint?.trim() && !existing.constraints.includes(req.versionConstraint.trim())) {
-        existing.constraints.push(req.versionConstraint.trim());
+      for (const constraint of requestConstraints) {
+        if (!existing.constraints.includes(constraint)) {
+          existing.constraints.push(constraint);
+        }
       }
       existing.dependsOn = [...new Set([...existing.dependsOn, ...(req.dependsOn ?? [])])].sort();
       existing.alternatives = [...new Set([...existing.alternatives, ...(req.alternatives ?? [])])].sort();
@@ -201,7 +209,10 @@ export function resolveRepairDependencies(
       reason = `${effectiveProbe.probeId} detected${installedVersion ? ` (${installedVersion})` : ""}, but: ${item.evidenceCaveat}`;
       manualEntryIds.push(item.entryId);
     } else if (effectiveProbe) {
-      if (item.constraints.length > 0 && installedVersion && !versionSatisfiesAllConstraints(installedVersion, item.constraints)) {
+      if (item.constraints.length > 0 && !installedVersion) {
+        status = "unknown";
+        reason = `Detected ${item.displayName}, but the read-only probe did not report a version; the declared constraint ${constraintMerge.merged ?? item.constraints.join(" && ")} cannot be verified.`;
+      } else if (item.constraints.length > 0 && installedVersion && !versionSatisfiesAllConstraints(installedVersion, item.constraints)) {
         status = "incompatible";
         reason = `Installed version ${installedVersion} does not satisfy required constraint ${constraintMerge.merged ?? item.constraints.join(" && ")}.`;
         conflicts.push({
@@ -765,7 +776,7 @@ export function computeActionInventoryFingerprint(
   inventory: EnvironmentInventoryReport | undefined,
   platform: EnvironmentPlatform,
   architecture: string,
-  pathFingerprint: string,
+  _pathFingerprint: string,
   alternatives: readonly string[] = []
 ): string {
   const relevantEntryIds = new Set([entryId, ...alternatives]);
@@ -779,10 +790,22 @@ export function computeActionInventoryFingerprint(
       resolvedExecutable: p.resolvedExecutable ?? null
     }))
     .sort((a, b) => a.entryId.localeCompare(b.entryId) || a.probeId.localeCompare(b.probeId));
+  const relevantExecutableNames = new Set<string>();
+  if (manager) {
+    relevantExecutableNames.add(manager.toLowerCase());
+  }
+  for (const probe of relevantProbes) {
+    if (!probe.resolvedExecutable) continue;
+    const basename = probe.resolvedExecutable.replace(/\\/gu, "/").split("/").pop()
+      ?.replace(/\\.(?:exe|cmd|bat)$/iu, "").toLowerCase();
+    if (basename) relevantExecutableNames.add(basename);
+  }
+  const relevantExecutables = (inventory?.observations ?? [])
+    .filter((obs) => obs.source === "executable" && relevantExecutableNames.has(obs.name.toLowerCase()))
+    .map((obs) => ({ name: obs.name.toLowerCase(), location: obs.location ?? null }))
+    .sort((a, b) => a.name.localeCompare(b.name) || (a.location ?? "").localeCompare(b.location ?? ""));
   const managerAvailable = manager
-    ? (inventory?.observations ?? []).some(
-        (obs) => obs.source === "executable" && obs.name.toLowerCase() === manager.toLowerCase()
-      )
+    ? relevantExecutables.some((obs) => obs.name === manager.toLowerCase())
     : null;
   return createHash("sha256").update(JSON.stringify({
     platform,
@@ -790,7 +813,7 @@ export function computeActionInventoryFingerprint(
     entryId,
     manager: manager ?? null,
     managerAvailable,
-    pathFingerprint,
+    relevantExecutables,
     probes: relevantProbes
   })).digest("hex");
 }

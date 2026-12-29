@@ -611,9 +611,8 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       truncated: pathInventory.truncated,
       summary: { observedNames: 0, recognizedObservations: 0, unrecognizedObservations: 0, ambiguousObservations: 0, matchedEntries: 0 }
     });
-    if (plan.repair.pathFingerprint && freshPathFingerprint !== plan.repair.pathFingerprint) {
-      return false;
-    }
+    // Action-aware fingerprints below detect changes to the relevant tool and package manager.
+    // Unrelated PATH entries do not invalidate an otherwise unchanged provisioning action.
     // Action-aware probe revalidation: only re-probe entries tied to included environment-provision actions.
     const provisionActions = plan.actions.filter(
       (action) => !action.excluded && action.operation.kind === "environment-provision"

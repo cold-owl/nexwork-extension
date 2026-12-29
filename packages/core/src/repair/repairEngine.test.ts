@@ -170,7 +170,9 @@ describe("dependency resolution", () => {
     const node = result.requirements[0]!;
     expect(node.optional).toBe(false);
     expect(node.provenance).toHaveLength(2);
-    expect(node.mergedConstraint).toBe(">=20 >=22");
+    expect(node.mergedConstraint).toBeDefined();
+    expect(versionSatisfiesConstraint("22.14.0", node.mergedConstraint!)).toBe(true);
+    expect(versionSatisfiesConstraint("21.9.0", node.mergedConstraint!)).toBe(false);
     expect(node.status).toBe("satisfied");
   });
 
@@ -207,7 +209,11 @@ describe("dependency resolution", () => {
 
     // Inclusive/exclusive boundaries and discrete gaps.
     expect(mergeVersionConstraints([">1.0.0", "<1.0.1"]).conflict).toBe(true);
-    expect(mergeVersionConstraints([">1.0.0", "<=1.0.1"]).merged).toBe("1.0.1");
+    const upperBoundary = mergeVersionConstraints([">1.0.0", "<=1.0.1"]);
+    expect(upperBoundary.conflict).toBe(false);
+    expect(upperBoundary.merged).toBeDefined();
+    expect(versionSatisfiesConstraint("1.0.1", upperBoundary.merged!)).toBe(true);
+    expect(versionSatisfiesConstraint("1.0.0", upperBoundary.merged!)).toBe(false);
     expect(mergeVersionConstraints([">=2.0.0", "<=2.0.0"]).merged).toBe("2.0.0");
     expect(mergeVersionConstraints([">2.0.0", "<=2.0.0"]).conflict).toBe(true);
 
@@ -260,7 +266,26 @@ describe("dependency resolution", () => {
     };
     expect(computeActionInventoryFingerprint("build.cmake", "winget", unrelatedInv, "windows", "x64", pathFp)).toBe(cmakeBase);
 
-    // Compiler installed, version changed, PATH changed, manager removed, platform/arch changed ALL invalidate.
+    const unrelatedPathInv = {
+      ...baseInv,
+      observations: [
+        ...baseInv.observations,
+        { name: "unrelated-tool", source: "executable", location: "C:\\Tools\\unrelated.exe" }
+      ]
+    };
+    expect(computeActionInventoryFingerprint(
+      "build.cmake", "winget", unrelatedPathInv, "windows", "x64", computePathFingerprint(unrelatedPathInv)
+    )).toBe(cmakeBase);
+
+    const movedManagerInv = {
+      ...baseInv,
+      observations: [{ name: "winget", source: "executable", location: "D:\\PackageTools\\winget.exe" }]
+    };
+    expect(computeActionInventoryFingerprint(
+      "build.cmake", "winget", movedManagerInv, "windows", "x64", computePathFingerprint(movedManagerInv)
+    )).not.toBe(cmakeBase);
+
+    // Relevant compiler, version, package-manager, platform or architecture changes invalidate.
     const installedInv = {
       ...baseInv,
       probes: [
@@ -400,8 +425,58 @@ describe("dependency resolution", () => {
 });
 
 describe("requirement extraction", () => {
+  it("preserves every runtime constraint declared by separate workspace projects", async () => {
+    const root = await makeTempDir();
+    const projectA = path.join(root, "packages", "a");
+    const projectB = path.join(root, "packages", "b");
+    const manifestA = path.join(projectA, "package.json");
+    const manifestB = path.join(projectB, "package.json");
+    const contents = new Map<string, string>([
+      [manifestA, JSON.stringify({ engines: { node: "^20.0.0" } })],
+      [manifestB, JSON.stringify({ engines: { node: "^22.0.0" } })]
+    ]);
+    const scan = makeScanReport(root, {
+      projects: [projectA, projectB].map((projectRoot, index) => ({
+        root: projectRoot,
+        languages: ["typescript"],
+        manifests: [{ kind: "package-json", path: index === 0 ? manifestA : manifestB }],
+        frameworks: [],
+        packageManagers: []
+      }))
+    });
+    const extracted = await extractEnvironmentRequirements(scan, undefined, {
+      readFile: async (filePath) => contents.get(filePath)
+    });
+    const nodeRequirement = extracted.find((item) => item.entryId === "runtime.node");
+    expect(nodeRequirement).toBeDefined();
+    expect(nodeRequirement?.provenance.map((item) => item.versionConstraint).sort())
+      .toEqual(["^20.0.0", "^22.0.0"]);
+
+    const resolved = resolveRepairDependencies({
+      platform: "windows",
+      requirements: extracted,
+      inventory: makeInventory(root, [
+        { entryId: "runtime.node", entryName: "Node.js", probeId: "node", status: "available", version: "22.14.0" }
+      ])
+    });
+    expect(resolved.requirements.find((item) => item.entryId === "runtime.node")?.status)
+      .toBe("conflict");
+  });
+
+  it("does not report a constrained runtime as satisfied when its probe omits the version", () => {
+    const result = resolveRepairDependencies({
+      platform: "windows",
+      requirements: [makeReq("runtime.node", "Node.js", { versionConstraint: ">=22.0.0" })],
+      inventory: makeInventory("C:\\workspace", [
+        { entryId: "runtime.node", entryName: "Node.js", probeId: "node", status: "available" }
+      ])
+    });
+    expect(result.requirements[0]?.status).toBe("unknown");
+    expect(result.requirements[0]?.reason).toContain("did not report a version");
+  });
+
   it("extracts version constraints and CMake/Ninja/compiler provenance without executing code", async () => {
-    const root = "C:\\workspace";
+    const root = await makeTempDir();
     const files: Record<string, string> = {
       [path.join(root, "package.json")]: JSON.stringify({ engines: { node: ">=20.0.0" } }),
       [path.join(root, "CMakePresets.json")]: JSON.stringify({ configurePresets: [{ name: "default", generator: "Ninja" }] })

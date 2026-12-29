@@ -114,6 +114,27 @@ describe("pip requirements safety", () => {
 });
 
 describe("OperationRegistry", () => {
+  it("rejects provisioning verification probes that do not match the trusted catalogue entry", async () => {
+    const root = await fixture();
+    const setupAction = action(root, {
+      kind: "environment-provision",
+      entryId: "runtime.python",
+      displayName: "Python 3",
+      platform: "windows",
+      manager: "winget",
+      packageId: "Python.Python.3.14",
+      requiresElevation: false,
+      probeIds: ["node"],
+      cwd: root
+    });
+    const result = await new OperationRegistry().execute(
+      setupAction.operation,
+      registryContext(root, runner(root, "", []), setupAction)
+    );
+    expect(result.status).toBe("blocked");
+    expect(result.error).toContain("failed input validation");
+  });
+
   it("runs npm install with lifecycle scripts disabled and verifies installation", async () => {
     const root = await fixture();
     const commands = await commandDirectory(root);
