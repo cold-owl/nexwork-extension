@@ -95,6 +95,32 @@ describe("EnvironmentProvisioner", () => {
     expect(partial.valid).toBe(false);
   });
 
+
+  it("supports exact WinGet pins for additional curated toolchains", () => {
+    const provisioner = new EnvironmentProvisioner();
+    const cases = [
+      { entryId: "runtime.go", version: "1.23.4" },
+      { entryId: "runtime.java", version: "21.0.5" },
+      { entryId: "runtime.dotnet", version: "10.0.100" },
+      { entryId: "build.cmake", version: "3.30.5" },
+      { entryId: "compiler.clang", version: "19.1.0" },
+      { entryId: "build.ninja", version: "1.12.1" }
+    ];
+    for (const requirement of cases) {
+      const graph = provisioner.resolve([requirement], "windows");
+      expect(graph.valid, requirement.entryId).toBe(true);
+      expect(graph.actions[0]?.version).toBe(requirement.version);
+      const command = buildPackageCommand(graph.actions[0]!);
+      expect(command.args).toContain("--version");
+      expect(command.args).toContain(requirement.version);
+    }
+
+    const unqualifiedPythonPin = provisioner.resolve([
+      { entryId: "runtime.python", version: "3.12.8" }
+    ], "windows");
+    expect(unqualifiedPythonPin.valid).toBe(false);
+  });
+
   it("supports Zypper and Alpine apk with curated package names and fixed arguments", () => {
     const provisioner = new EnvironmentProvisioner();
     const zypper = provisioner.resolve([{ entryId: "build.cmake" }], "linux", [], ["zypper"]);

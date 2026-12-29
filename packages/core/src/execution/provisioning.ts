@@ -110,7 +110,7 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     ]
   } },
   { entryId: "runtime.java", displayName: "Eclipse Temurin JDK", packages: {
-    windows: { manager: "winget", packageId: "EclipseAdoptium.Temurin.21.JDK" },
+    windows: { manager: "winget", packageId: "EclipseAdoptium.Temurin.21.JDK", versionStrategy: "winget-exact" },
     linux: { manager: "apt-get", packageId: "openjdk-21-jdk", requiresElevation: true },
     macos: { manager: "brew", packageId: "temurin" }
   }, alternativePackages: {
@@ -132,7 +132,7 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     ]
   } },
   { entryId: "runtime.go", displayName: "Go", packages: {
-    windows: { manager: "winget", packageId: "GoLang.Go" },
+    windows: { manager: "winget", packageId: "GoLang.Go", versionStrategy: "winget-exact" },
     linux: { manager: "apt-get", packageId: "golang-go", requiresElevation: true },
     macos: { manager: "brew", packageId: "go" }
   }, alternativePackages: {
@@ -143,11 +143,11 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     ]
   } },
   { entryId: "runtime.dotnet", displayName: ".NET SDK", packages: {
-    windows: { manager: "winget", packageId: "Microsoft.DotNet.SDK.10" },
+    windows: { manager: "winget", packageId: "Microsoft.DotNet.SDK.10", versionStrategy: "winget-exact" },
     macos: { manager: "brew", packageId: "dotnet-sdk" }
   } },
   { entryId: "build.cmake", displayName: "CMake", packages: {
-    windows: { manager: "winget", packageId: "Kitware.CMake" },
+    windows: { manager: "winget", packageId: "Kitware.CMake", versionStrategy: "winget-exact" },
     linux: { manager: "apt-get", packageId: "cmake", requiresElevation: true },
     macos: { manager: "brew", packageId: "cmake" }
   }, alternativePackages: {
@@ -179,7 +179,7 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     ]
   } },
   { entryId: "compiler.clang", displayName: "Clang", packages: {
-    windows: { manager: "winget", packageId: "LLVM.LLVM" },
+    windows: { manager: "winget", packageId: "LLVM.LLVM", versionStrategy: "winget-exact" },
     linux: { manager: "apt-get", packageId: "clang", requiresElevation: true }
   }, alternativePackages: {
     linux: [
@@ -190,7 +190,7 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     ]
   } },
   { entryId: "build.ninja", displayName: "Ninja", packages: {
-    windows: { manager: "winget", packageId: "Ninja-build.Ninja" },
+    windows: { manager: "winget", packageId: "Ninja-build.Ninja", versionStrategy: "winget-exact" },
     linux: { manager: "apt-get", packageId: "ninja-build", requiresElevation: true },
     macos: { manager: "brew", packageId: "ninja" }
   }, alternativePackages: {
