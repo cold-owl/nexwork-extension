@@ -131,11 +131,30 @@ export interface EnvironmentProbeResult {
   error?: string;
 }
 
+export type NativeDevelopmentEvidenceStatus =
+  | "headers-and-link-metadata"
+  | "headers-only"
+  | "link-metadata-only"
+  | "not-found";
+
+export interface NativeDevelopmentEvidence {
+  entryId: string;
+  entryName: string;
+  status: NativeDevelopmentEvidenceStatus;
+  headers: string[];
+  libraries: string[];
+  packageConfigs: string[];
+  summary: string;
+  /** These artifacts are evidence only; a successful compile/link is still required. */
+  verified: false;
+}
+
 export interface EnvironmentInventoryReport {
   generatedAt: string;
   workspaceRoot: string;
   observations: EnvironmentObservation[];
   probes: EnvironmentProbeResult[];
+  nativeEvidence?: NativeDevelopmentEvidence[];
   matches: EnvironmentMatchGroup[];
   unmatched: EnvironmentObservation[];
   ambiguous: AmbiguousEnvironmentMatch[];
