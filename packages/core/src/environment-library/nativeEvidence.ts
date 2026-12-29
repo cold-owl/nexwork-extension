@@ -13,6 +13,8 @@ export interface NativeEvidenceProbeOptions {
   includeRoots?: readonly string[];
   libraryRoots?: readonly string[];
   packageConfigRoots?: readonly string[];
+  /** Disable default OS-wide roots for isolated probes and deterministic tests. Defaults to true. */
+  includeStandardRoots?: boolean;
   maxRoots?: number;
 }
 
@@ -162,43 +164,47 @@ function createSearchRoots(options: NativeEvidenceProbeOptions): {
     );
   }
 
-  if (platform === "linux") {
-    const triplet = arch === "arm64" ? "aarch64-linux-gnu" :
-      arch === "arm" ? "arm-linux-gnueabihf" : "x86_64-linux-gnu";
-    includeRoots.push("/usr/include", "/usr/local/include", "/opt/include");
-    libraryRoots.push(
-      "/usr/lib", "/usr/lib64", "/usr/local/lib", "/usr/local/lib64",
-      "/lib", "/lib64", `/usr/lib/${triplet}`, `/lib/${triplet}`
-    );
-    configRoots.push(
-      "/usr/lib/cmake", "/usr/local/lib/cmake", "/usr/lib/pkgconfig",
-      "/usr/local/lib/pkgconfig", `/usr/lib/${triplet}/cmake`,
-      `/usr/lib/${triplet}/pkgconfig`
-    );
-  } else if (platform === "macos") {
-    includeRoots.push("/usr/local/include", "/opt/homebrew/include", "/opt/local/include");
-    libraryRoots.push("/usr/local/lib", "/opt/homebrew/lib", "/opt/local/lib");
-    configRoots.push(
-      "/usr/local/lib/cmake", "/opt/homebrew/lib/cmake", "/opt/local/lib/cmake",
-      "/usr/local/lib/pkgconfig", "/opt/homebrew/lib/pkgconfig", "/opt/local/lib/pkgconfig"
-    );
-    if (env.SDKROOT && isAbsolutePath(env.SDKROOT, platform)) {
-      includeRoots.push(pathImpl.join(env.SDKROOT, "usr", "include"));
-      libraryRoots.push(pathImpl.join(env.SDKROOT, "usr", "lib"));
-    }
-  } else {
-    const sdkRoot = env.WindowsSdkDir;
-    const sdkVersion = env.WindowsSDKVersion?.replace(/[\\/]+$/u, "");
-    if (sdkRoot && isAbsolutePath(sdkRoot, platform)) {
-      const sdkInclude = pathImpl.join(sdkRoot, "Include", ...(sdkVersion ? [sdkVersion] : []));
-      const sdkLib = pathImpl.join(sdkRoot, "Lib", ...(sdkVersion ? [sdkVersion] : []));
-      includeRoots.push(
-        pathImpl.join(sdkInclude, "um"),
-        pathImpl.join(sdkInclude, "shared"),
-        pathImpl.join(sdkInclude, "ucrt")
+  if (options.includeStandardRoots !== false) {
+    if (platform === "linux") {
+      const triplet = arch === "arm64" ? "aarch64-linux-gnu" :
+        arch === "arm" ? "arm-linux-gnueabihf" : "x86_64-linux-gnu";
+      includeRoots.push("/usr/include", "/usr/local/include", "/opt/include");
+      libraryRoots.push(
+        "/usr/lib", "/usr/lib64", "/usr/local/lib", "/usr/local/lib64",
+        "/lib", "/lib64", \`/usr/lib/\${triplet}\`, \`/lib/\${triplet}\`
       );
-      libraryRoots.push(pathImpl.join(sdkLib, "um", "x64"), pathImpl.join(sdkLib, "ucrt", "x64"));
+      configRoots.push(
+        "/usr/lib/cmake", "/usr/local/lib/cmake", "/usr/lib/pkgconfig",
+        "/usr/local/lib/pkgconfig", \`/usr/lib/\${triplet}/cmake\`,
+        \`/usr/lib/\${triplet}/pkgconfig\`
+      );
+    } else if (platform === "macos") {
+      includeRoots.push("/usr/local/include", "/opt/homebrew/include", "/opt/local/include");
+      libraryRoots.push("/usr/local/lib", "/opt/homebrew/lib", "/opt/local/lib");
+      configRoots.push(
+        "/usr/local/lib/cmake", "/opt/homebrew/lib/cmake", "/opt/local/lib/cmake",
+        "/usr/local/lib/pkgconfig", "/opt/homebrew/lib/pkgconfig", "/opt/local/lib/pkgconfig"
+      );
+      if (env.SDKROOT && isAbsolutePath(env.SDKROOT, platform)) {
+        includeRoots.push(pathImpl.join(env.SDKROOT, "usr", "include"));
+        libraryRoots.push(pathImpl.join(env.SDKROOT, "usr", "lib"));
+      }
+    } else {
+      const sdkRoot = env.WindowsSdkDir;
+      const sdkVersion = env.WindowsSDKVersion?.replace(/[\\/]+$/u, "");
+      if (sdkRoot && isAbsolutePath(sdkRoot, platform)) {
+        const sdkInclude = pathImpl.join(sdkRoot, "Include", ...(sdkVersion ? [sdkVersion] : []));
+        const sdkLib = pathImpl.join(sdkRoot, "Lib", ...(sdkVersion ? [sdkVersion] : []));
+        includeRoots.push(
+          pathImpl.join(sdkInclude, "um"),
+          pathImpl.join(sdkInclude, "shared"),
+          pathImpl.join(sdkInclude, "ucrt")
+        );
+        libraryRoots.push(pathImpl.join(sdkLib, "um", "x64"), pathImpl.join(sdkLib, "ucrt", "x64"));
+      }
     }
+  
+  
   }
 
   const maxRoots = Number.isFinite(options.maxRoots) ? Math.max(1, Math.min(64, Math.floor(options.maxRoots!))) : 32;

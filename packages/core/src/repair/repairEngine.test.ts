@@ -957,9 +957,12 @@ describe("unified planning, security, and execution", () => {
     const snapshotsPath = path.join(root, "snapshots");
     const scan = makeScanReport(root);
     const deps = makeDeps();
-    const inv = makeInventory(root, [
-      { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "unavailable" }
-    ]);
+    const inv = {
+      ...makeInventory(root, [
+        { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "unavailable" }
+      ]),
+      observations: [{ name: "winget", source: "executable", location: "C:\\Program Files\\WindowsApps\\winget.exe" }]
+    };
     const planner = new SetupPlanner();
     const plan = planner.generateUnifiedPlan({
       scanReport: scan,
@@ -1042,11 +1045,14 @@ describe("unified planning, security, and execution", () => {
     const root = await makeTempDir();
     const scan = makeScanReport(root);
     const deps = makeDeps();
-    const inv = makeInventory(root, [
-      { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "unavailable" },
-      { entryId: "build.ninja", entryName: "Ninja", probeId: "ninja", status: "unavailable" },
-      { entryId: "database.sqlite", entryName: "SQLite", probeId: "sqlite3", status: "unavailable" }
-    ]);
+    const inv = {
+      ...makeInventory(root, [
+        { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "unavailable" },
+        { entryId: "build.ninja", entryName: "Ninja", probeId: "ninja", status: "unavailable" },
+        { entryId: "database.sqlite", entryName: "SQLite", probeId: "sqlite3", status: "unavailable" }
+      ]),
+      observations: [{ name: "winget", source: "executable", location: "C:\\Program Files\\WindowsApps\\winget.exe" }]
+    };
     const planner = new SetupPlanner();
     const plan = planner.generateUnifiedPlan({
       scanReport: scan,
@@ -1271,9 +1277,12 @@ describe("unified planning, security, and execution", () => {
     const root = await makeTempDir();
     const scan = makeScanReport(root);
     const deps = makeDeps();
-    const inv = makeInventory(root, [
-      { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "unavailable" }
-    ]);
+    const inv = {
+      ...makeInventory(root, [
+        { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "unavailable" }
+      ]),
+      observations: [{ name: "winget", source: "executable", location: "C:\\Program Files\\WindowsApps\\winget.exe" }]
+    };
     const planner = new SetupPlanner();
     const plan = planner.generateUnifiedPlan({
       scanReport: scan,
@@ -1350,9 +1359,12 @@ describe("unified planning, security, and execution", () => {
     const plan = planner.generateUnifiedPlan({
       scanReport: makeScanReport(root),
       dependencyAnalysis: makeDeps(),
-      environmentInventory: makeInventory(root, [
-        { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "unavailable" }
-      ]),
+      environmentInventory: {
+        ...makeInventory(root, [
+          { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "unavailable" }
+        ]),
+        observations: [{ name: "winget", source: "executable", location: "C:\\Program Files\\WindowsApps\\winget.exe" }]
+      },
       requirements: [makeReq("build.cmake", "CMake", { category: "build-system" })],
       platform: "windows",
       architecture: "x64"

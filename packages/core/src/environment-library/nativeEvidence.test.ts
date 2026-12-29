@@ -33,9 +33,11 @@ describe("native development artifact evidence", () => {
 
     const evidence = await probeNativeDevelopmentEvidence({
       platform: "linux",
+      environment: {},
       includeRoots: [includeRoot],
       libraryRoots: [libraryRoot],
-      packageConfigRoots: [configRoot]
+      packageConfigRoots: [configRoot],
+      includeStandardRoots: false
     });
     const openssl = evidence.find((item) => item.entryId === "library.openssl");
 
@@ -55,9 +57,11 @@ describe("native development artifact evidence", () => {
 
     const evidence = await probeNativeDevelopmentEvidence({
       platform: "linux",
+      environment: {},
       includeRoots: [includeRoot],
       libraryRoots: [],
-      packageConfigRoots: []
+      packageConfigRoots: [],
+      includeStandardRoots: false
     });
     const eigen = evidence.find((item) => item.entryId === "library.eigen");
     const openssl = evidence.find((item) => item.entryId === "library.openssl");
@@ -75,9 +79,11 @@ describe("native development artifact evidence", () => {
     );
     const evidence = await probeNativeDevelopmentEvidence({
       platform: "linux",
+      environment: {},
       includeRoots,
       libraryRoots: [],
       packageConfigRoots: [],
+      includeStandardRoots: false,
       maxRoots: 3
     });
     expect(evidence.length).toBeGreaterThan(0);
