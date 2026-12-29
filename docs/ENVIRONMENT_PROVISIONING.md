@@ -24,7 +24,7 @@ The VS Code command `Nexwork: Provision Missing Environment Tools` delegates dir
   toolchain is marked satisfied; partial compiler, JDK or Rust detections remain unknown.
 - Provisioning mappings are selected only from package managers present in a supplied PATH
   inventory. An explicitly empty inventory is not treated as permission to assume a manager.
-- Ranges, tags and partial versions are never translated into installer versions. Exact semantic-version pins are currently supported only by the Windows Node.js WinGet mapping using the explicit `--version` switch. The post-install Node.js probe must report that exact version for verification to pass; every other provider rejects pins. The VS Code command also checks known
+- Ranges, tags and partial versions are never translated into installer versions. Exact semantic-version pins use the Windows WinGet `--version` switch only for curated mappings that explicitly declare `winget-exact`: Node.js, Temurin JDK, Go, .NET SDK, CMake, LLVM/Clang and Ninja. The post-install registered probes must report the requested versions for verification to pass; mappings without an explicit pin capability reject pins. The VS Code command also checks known
   project declarations such as `.nvmrc`/`.node-version`, `engines.node`, `.python-version`,
   `requires-python`, `rust-toolchain`, asdf `.tool-versions`, `.ruby-version`,
   `.java-version`, `.go-version`, Gemfile Ruby declarations, `go.mod` and .NET

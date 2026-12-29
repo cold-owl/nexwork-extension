@@ -10,7 +10,8 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - VS Code-independent core scanner
 - React dashboard bundled with esbuild
 - VS Code activity bar webview and commands
-- Read-only filesystem scanning with exclusions, depth/file limits, malformed-manifest warnings, and symlink skipping
+- Read-only filesystem scanning with exclusions, depth/file limits, malformed-manifest warnings, symlink skipping, cancellation and Low Resource / Balanced / Deep Discovery profiles
+- Lazy VS Code activation, bounded workspace/PATH/probe concurrency, and targeted native SDK evidence checks
 - Source and manifest detection for JavaScript/TypeScript, Python, C/C++, Java, Rust, Go, C#, PHP, Ruby, Dart, Kotlin, Swift, Scala, Elixir, Haskell, Lua, Perl, R, SQL, shell and PowerShell
 - Deterministic Environment Knowledge Library with 100+ catalogue entries across runtimes, package managers, compilers, build systems, SDKs, libraries, frameworks, databases, services and developer tools
 - Bounded, read-only PATH executable inventory and environment-variable-name inventory (values are never persisted)
@@ -19,7 +20,7 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - Per-platform structured setup guides with typed read-only probe references and existing Nexwork operation references; no arbitrary guide shell commands
 - Package manager detection from package manager metadata and lockfiles
 - Editor-independent dependency intelligence with normalized production/development declarations
-- npm, pnpm, Yarn, Bun, pip/uv/Poetry, CMake, and Conan manifest/lockfile correlation
+- npm, pnpm, Yarn, Bun, pip/uv/Poetry, CMake, Conan, Go modules, Cargo, Composer, Bundler, Deno, Dart Pub, NuGet, Maven, Gradle and SwiftPM manifest/lockfile correlation (installed-state verification remains ecosystem-specific)
 - Declared, installed, lockfile, workspace, conflict, invalid-range, and mismatch status
 - Runtime and framework compatibility checks where installed metadata is available
 - Dependency dashboard metrics and analysis warnings
@@ -30,7 +31,7 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - Plan stale detection tied to scanner, dependency, and environment-inventory state fingerprints
 - Secure editor-independent process runner with structured arguments, allowlisted environment, timeouts and cancellation
 - Read-only version probes for supported runtimes, package managers (including Zypper and Alpine apk), compilers, build tools, SDK utilities, databases and developer tools
-- Curated Linux installation adapters for APT, DNF, Pacman, Zypper and Alpine apk for selected runtimes/build tools; WinGet supports exact Node.js semantic-version pins with post-install exact-version verification
+- Curated Linux installation adapters for APT, DNF, Pacman, Zypper and Alpine apk for selected runtimes/build tools; WinGet supports exact semantic-version pins for Node.js, Temurin JDK, Go, .NET SDK, CMake, LLVM/Clang and Ninja, with post-install verification
 - Policy-bound approvals, execution coordinator, persistent redacted operation journal, and recovery snapshots
 - Setup Center execution status, preflight, approval, cancellation, and history controls
 - Fixture-based scanner tests
