@@ -700,7 +700,7 @@ describe("DependencyAnalyzer", () => {
     const haskell = await analyze(haskellRoot);
     expect(haskell.projects[0]?.packageManager).toBe("stack");
     expect(haskell.projects[0]?.dependencies).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: "base", types: ["production"] }),
+      expect.objectContaining({ name: "base", types: ["production", "development"], duplicate: true }),
       expect.objectContaining({ name: "hspec", types: ["development"] })
     ]));
   });
