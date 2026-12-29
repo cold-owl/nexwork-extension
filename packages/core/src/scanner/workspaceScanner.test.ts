@@ -47,6 +47,21 @@ describe("WorkspaceScanner", () => {
     expect(report.warnings.some((warning) => warning.message.includes("Directory entry limit"))).toBe(true);
   });
 
+  it("stops the entire traversal when the global file budget is reached", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, "a-first"));
+    await mkdir(path.join(root, "b-second"));
+    await writeFile(path.join(root, "a-first", "main.ts"), "export {};");
+    await writeFile(path.join(root, "b-second", "main.py"), "pass");
+
+    const report = await new WorkspaceScanner({ maxFiles: 1 }).scan(root);
+
+    expect(report.filesScanned).toBe(1);
+    expect(report.directoriesScanned).toBe(2);
+    expect(report.languages).toEqual(["typescript"]);
+    expect(report.truncated).toBe(true);
+  });
+
   it("returns an empty report for an empty workspace", async () => {
     const root = await fixture();
     const report = await new WorkspaceScanner().scan(root);

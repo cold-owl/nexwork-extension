@@ -216,6 +216,10 @@ export class WorkspaceScanner {
 
     const visit = async (directory: string, depth: number): Promise<void> => {
       throwIfAborted(signal, "Workspace scan cancelled.");
+      if (filesScanned >= maxFiles) {
+        truncated = true;
+        return;
+      }
       if (depth > maxDepth) {
         truncated = true;
         return;
@@ -239,6 +243,10 @@ export class WorkspaceScanner {
       }
       for (const entry of entries) {
         throwIfAborted(signal, "Workspace scan cancelled.");
+        if (filesScanned >= maxFiles) {
+          truncated = true;
+          break;
+        }
         if (entry.isSymbolicLink()) {
           continue;
         }

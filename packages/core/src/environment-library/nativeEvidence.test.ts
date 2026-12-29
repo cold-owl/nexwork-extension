@@ -97,6 +97,20 @@ describe("native development artifact evidence", () => {
     expect(cuda?.verified).toBe(false);
   });
 
+  it("honours cancellation before searching native roots", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(probeNativeDevelopmentEvidence({
+      platform: "linux",
+      environment: {},
+      includeRoots: ["/usr/include"],
+      libraryRoots: [],
+      packageConfigRoots: [],
+      includeStandardRoots: false,
+      signal: controller.signal
+    })).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("bounds the number of searched roots", async () => {
     const root = await fixture();
     const includeRoots = Array.from({ length: 80 }, (_, index) =>

@@ -1,5 +1,6 @@
 import { stat } from "node:fs/promises";
 import path from "node:path";
+import { throwIfAborted } from "../performance.js";
 import type {
   EnvironmentPlatform,
   NativeDevelopmentEvidence,
@@ -18,6 +19,7 @@ export interface NativeEvidenceProbeOptions {
   maxRoots?: number;
   /** Only inspect profiles actually referenced by the current project inventory. */
   entryIds?: readonly string[];
+  signal?: AbortSignal;
 }
 
 interface NativeEvidenceProfile {
@@ -234,10 +236,16 @@ function createSearchRoots(options: NativeEvidenceProbeOptions): {
   };
 }
 
-async function findFiles(roots: readonly string[], candidates: readonly string[]): Promise<string[]> {
+async function findFiles(
+  roots: readonly string[],
+  candidates: readonly string[],
+  signal?: AbortSignal
+): Promise<string[]> {
   const found: string[] = [];
   for (const root of roots) {
+    throwIfAborted(signal, "Native evidence scan cancelled.");
     for (const relative of candidates) {
+      throwIfAborted(signal, "Native evidence scan cancelled.");
       try {
         const candidate = path.join(root, relative);
         const info = await stat(candidate);
@@ -299,14 +307,17 @@ export async function probeNativeDevelopmentEvidence(
     (!requested || requested.has(profile.entryId)) &&
     (!profile.platforms || profile.platforms.includes(platform))
   );
-  return Promise.all(profiles.map(async (profile) => {
+  throwIfAborted(options.signal, "Native evidence scan cancelled.");
+  const results = [];
+  for (const profile of profiles) {
+    throwIfAborted(options.signal, "Native evidence scan cancelled.");
     const [headers, libraries, packageConfigs] = await Promise.all([
-      findFiles(roots.includeRoots, profile.headers),
-      findFiles(roots.libraryRoots, profile.libraries ?? []),
-      findFiles([...roots.configRoots, ...roots.libraryRoots], profile.packageConfigs ?? [])
+      findFiles(roots.includeRoots, profile.headers, options.signal),
+      findFiles(roots.libraryRoots, profile.libraries ?? [], options.signal),
+      findFiles([...roots.configRoots, ...roots.libraryRoots], profile.packageConfigs ?? [], options.signal)
     ]);
     const result = summarize(headers, libraries, packageConfigs);
-    return {
+    results.push({
       entryId: profile.entryId,
       entryName: profile.entryName,
       status: result.status,
@@ -315,6 +326,8 @@ export async function probeNativeDevelopmentEvidence(
       packageConfigs,
       summary: result.summary,
       verified: false as const
-    };
-  }));
+    });
+  }
+  throwIfAborted(options.signal, "Native evidence scan cancelled.");
+  return results;
 }

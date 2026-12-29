@@ -524,7 +524,8 @@ export async function probeEnvironmentInventory(
     ? await probeNativeDevelopmentEvidence({
         platform,
         entryIds: [...workspaceNativeEntryIds],
-        maxRoots: budget.nativeEvidenceMaxRoots
+        maxRoots: budget.nativeEvidenceMaxRoots,
+        signal
       })
     : [];
   for (const item of nativeEvidence.filter((candidate) =>
