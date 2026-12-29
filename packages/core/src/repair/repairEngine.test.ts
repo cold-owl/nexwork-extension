@@ -354,24 +354,24 @@ describe("dependency resolution", () => {
 
   it("blocks requirements whose declared prerequisite has no safe provider", () => {
     const requirements = [
-      makeReq("runtime.node", "Node.js", { dependsOn: ["runtime.rust"] }),
-      makeReq("runtime.rust", "Rust")
+      makeReq("runtime.node", "Node.js", { dependsOn: ["runtime.dotnet"] }),
+      makeReq("runtime.dotnet", ".NET SDK")
     ];
     const inventory = {
       ...makeInventory("/workspace", [
         { entryId: "runtime.node", entryName: "Node.js", probeId: "node", status: "unavailable" },
-        { entryId: "runtime.rust", entryName: "Rust", probeId: "rustc", status: "unavailable" }
+        { entryId: "runtime.dotnet", entryName: ".NET SDK", probeId: "dotnet", status: "unavailable" }
       ]),
       observations: [{ name: "apt-get", source: "executable", location: "/usr/bin/apt-get" }]
     };
     const result = resolveRepairDependencies({ platform: "linux", requirements, inventory });
 
-    expect(result.requirements.find((item) => item.entryId === "runtime.rust")?.status)
+    expect(result.requirements.find((item) => item.entryId === "runtime.dotnet")?.status)
       .toBe("unsupported");
     expect(result.requirements.find((item) => item.entryId === "runtime.node")?.status)
       .toBe("unresolved");
     expect(result.requirements.find((item) => item.entryId === "runtime.node")?.reason)
-      .toContain("runtime.rust");
+      .toContain("runtime.dotnet");
   });
 
   it("blocks requirements whose prerequisite is absent from the requirement set", () => {
