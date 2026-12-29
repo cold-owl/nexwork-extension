@@ -4,12 +4,14 @@ import path from "node:path";
 import { readUtf8FileBounded } from "../readUtf8FileBounded.js";
 import { matchesCatalogProjectFile } from "../environment-library/catalog.js";
 import type { DetectedProject, Language, ProjectManifest, ScanReport, ScanWarning } from "./types.js";
+import { getPerformanceBudget, throwIfAborted, type PerformanceProfile } from "../performance.js";
 
 export interface ScannerOptions {
   exclude?: readonly string[];
   maxFiles?: number;
   maxDepth?: number;
   maxMetadataFileBytes?: number;
+  profile?: PerformanceProfile;
 }
 
 const DEFAULT_EXCLUDES = new Set([
@@ -26,7 +28,25 @@ const DEFAULT_EXCLUDES = new Set([
   "vendor",
   "coverage",
   ".next",
-  ".turbo"
+  ".turbo",
+  ".gradle",
+  ".dart_tool",
+  ".terraform",
+  ".pytest_cache",
+  ".mypy_cache",
+  ".ruff_cache",
+  "__pycache__",
+  "deriveddata",
+  "pods",
+  "carthage",
+  ".swiftpm",
+  ".parcel-cache",
+  ".svelte-kit",
+  ".angular",
+  ".nuxt",
+  ".output",
+  "bower_components",
+  "jspm_packages"
 ]);
 
 const NEVER_PRESERVE = new Set(["node_modules", ".git", ".venv", "venv", ".vscode-test"]);
@@ -157,10 +177,17 @@ const FRAMEWORK_PACKAGES: Readonly<Record<string, string>> = {
 export class WorkspaceScanner {
   constructor(private readonly options: ScannerOptions = {}) {}
 
-  async scan(workspaceRoot: string): Promise<ScanReport> {
+  async scan(
+    workspaceRoot: string,
+    scanOptions: { signal?: AbortSignal; profile?: PerformanceProfile } = {}
+  ): Promise<ScanReport> {
     const root = path.resolve(workspaceRoot);
-    const maxFiles = this.options.maxFiles ?? 50_000;
-    const maxDepth = this.options.maxDepth ?? 25;
+    const profile = scanOptions.profile ?? this.options.profile ?? "balanced";
+    const budget = getPerformanceBudget(profile);
+    const maxFiles = this.options.maxFiles ?? budget.maxScanFiles;
+    const maxDepth = this.options.maxDepth ?? budget.maxScanDepth;
+    const maxMetadataFileBytes = this.options.maxMetadataFileBytes ?? budget.maxMetadataFileBytes;
+    const signal = scanOptions.signal;
     const customExcludes = new Set(this.options.exclude ?? []);
     const warnings: ScanWarning[] = [];
     const projects = new Map<string, DetectedProject>();
@@ -175,6 +202,7 @@ export class WorkspaceScanner {
     let truncated = false;
 
     const visit = async (directory: string, depth: number): Promise<void> => {
+      throwIfAborted(signal, "Workspace scan cancelled.");
       if (depth > maxDepth) {
         truncated = true;
         return;
@@ -190,6 +218,7 @@ export class WorkspaceScanner {
 
       entries.sort((a, b) => a.name.localeCompare(b.name));
       for (const entry of entries) {
+        throwIfAborted(signal, "Workspace scan cancelled.");
         if (entry.isSymbolicLink()) {
           continue;
         }
@@ -220,7 +249,7 @@ export class WorkspaceScanner {
         const lowerFileName = entry.name.toLowerCase();
         if (isEnvironmentTemplateName(lowerFileName)) {
           try {
-            const templateContent = await readUtf8FileBounded(entryPath, this.options.maxMetadataFileBytes);
+            const templateContent = await readUtf8FileBounded(entryPath, maxMetadataFileBytes);
             for (const variableName of extractEnvironmentVariableNames(templateContent)) {
               environmentVariableNames.add(variableName);
             }
@@ -270,11 +299,12 @@ export class WorkspaceScanner {
           }
           return false;
         }
-        await inspectManifest(entryPath, entry.name, directory, projects, warnings, this.options.maxMetadataFileBytes);
+        await inspectManifest(entryPath, entry.name, directory, projects, warnings, maxMetadataFileBytes);
       }
     };
 
     await visit(root, 0);
+    throwIfAborted(signal, "Workspace scan cancelled.");
     const projectList = mergeNestedProjects(projects);
     const manifestPaths = new Set(projectList.flatMap((project) => project.manifests.map((manifest) => manifest.path)));
     const discoveredEnvironmentMarkers = [...environmentMarkers].filter((markerPath) => !manifestPaths.has(markerPath)).sort();
