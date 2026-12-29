@@ -53,7 +53,7 @@ export function getProvisioningPackageTargets(
 export function selectProvisioningPackageTarget(
   definition: ProvisioningPackage,
   platform: ProvisioningPlatform,
-  availableManagers: readonly ProvisioningManager[] = []
+  availableManagers: readonly string[] = []
 ): ProvisioningPackageTarget | undefined {
   const targets = getProvisioningPackageTargets(definition, platform);
   if (availableManagers.length > 0) {
