@@ -1,6 +1,7 @@
 import { constants } from "node:fs";
 import { access, readdir, stat } from "node:fs/promises";
 import path from "node:path";
+import { getPerformanceBudget, mapWithConcurrency, throwIfAborted, type PerformanceProfile } from "../performance.js";
 import type { DependencyAnalysisReport } from "../dependencies/types.js";
 import type { ScanReport } from "../scanner/types.js";
 import { TOOLCHAIN_DEFINITIONS, ToolchainProbe } from "../execution/toolchainProbe.js";
@@ -264,6 +265,8 @@ export interface PathInventoryOptions {
   maxDirectories?: number;
   maxFilesPerDirectory?: number;
   maxExecutables?: number;
+  profile?: PerformanceProfile;
+  signal?: AbortSignal;
 }
 
 export async function discoverPathExecutables(
@@ -275,9 +278,10 @@ export async function discoverPathExecutables(
   const directories = [...new Set(pathValue.split(platform === "win32" ? ";" : ":")
     .map((directory) => directory.trim().replace(/^"(.*)"$/u, "$1"))
     .filter(Boolean))];
-  const maxDirectories = options.maxDirectories ?? 256;
-  const maxFilesPerDirectory = options.maxFilesPerDirectory ?? 5_000;
-  const maxExecutables = options.maxExecutables ?? 20_000;
+  const budget = getPerformanceBudget(options.profile ?? "balanced");
+  const maxDirectories = options.maxDirectories ?? budget.maxPathDirectories;
+  const maxFilesPerDirectory = options.maxFilesPerDirectory ?? budget.maxPathFilesPerDirectory;
+  const maxExecutables = options.maxExecutables ?? budget.maxExecutables;
   const windowsExtensions = (environment.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
     .split(";").map((extension) => extension.toLowerCase());
   const observations: EnvironmentObservation[] = [];
@@ -288,6 +292,7 @@ export async function discoverPathExecutables(
   const seen = new Set<string>();
 
   for (const directory of directories.slice(0, maxDirectories)) {
+    throwIfAborted(options.signal, "PATH discovery cancelled.");
     scannedDirectories += 1;
     let entries;
     try {
@@ -299,6 +304,7 @@ export async function discoverPathExecutables(
     entries.sort((a, b) => a.name.localeCompare(b.name));
     let directoryFiles = 0;
     for (const item of entries) {
+      throwIfAborted(options.signal, "PATH discovery cancelled.");
       if (item.isDirectory()) continue;
       directoryFiles += 1;
       scannedFiles += 1;
@@ -467,8 +473,11 @@ export async function probeEnvironmentInventory(
   probe: ToolchainProbe = new ToolchainProbe(),
   platform: EnvironmentPlatform = resolveEnvironmentPlatform(),
   signal?: AbortSignal,
-  maxProbes = 64
+  maxProbes?: number,
+  concurrency?: number,
+  profile: PerformanceProfile = "balanced"
 ): Promise<EnvironmentInventoryReport> {
+  const budget = getPerformanceBudget(profile);
   const selected = new Map<string, EnvironmentCatalogEntry[]>();
   for (const match of inventory.matches) {
     const entry = library.find(match.entryId);
@@ -482,25 +491,36 @@ export async function probeEnvironmentInventory(
       selected.set(item.step.probeId, related);
     }
   }
-  const limit = Number.isFinite(maxProbes) ? Math.max(0, Math.floor(maxProbes)) : 64;
+  const limit = Number.isFinite(maxProbes) ? Math.max(0, Math.floor(maxProbes!)) : budget.maxEnvironmentProbes;
   const selectedProbes = [...selected.entries()].slice(0, limit);
-  const results = await Promise.all(selectedProbes.map(async ([probeId, entries]) => {
-    const result = await probe.probeTool(probeId, inventory.workspaceRoot, undefined, signal);
-    return entries.map((entry) => ({
-      entryId: entry.id, entryName: entry.name, probeId, status: result.status,
-      ...(result.version ? { version: result.version } : {}),
-      ...(result.resolvedExecutable ? { resolvedExecutable: result.resolvedExecutable } : {}),
-      ...(result.error ? { error: result.error } : {})
-    }));
-  }));
+  const results = await mapWithConcurrency(
+    selectedProbes,
+    concurrency ?? budget.probeConcurrency,
+    async ([probeId, entries]) => {
+      const result = await probe.probeTool(probeId, inventory.workspaceRoot, undefined, signal);
+      return entries.map((entry) => ({
+        entryId: entry.id, entryName: entry.name, probeId, status: result.status,
+        ...(result.version ? { version: result.version } : {}),
+        ...(result.resolvedExecutable ? { resolvedExecutable: result.resolvedExecutable } : {}),
+        ...(result.error ? { error: result.error } : {})
+      }));
+    },
+    signal
+  );
   const warnings = [...inventory.warnings];
   if (selectedProbes.length < selected.size) warnings.push(
     `The read-only probe limit (${limit}) was reached; ${selected.size - selectedProbes.length} distinct probes were not run.`
   );
-  const nativeEvidence: NativeDevelopmentEvidence[] = await probeNativeDevelopmentEvidence({ platform });
   const workspaceNativeEntryIds = new Set(inventory.matches
     .filter((match) => match.category === "library" || match.category === "sdk")
     .map((match) => match.entryId));
+  const nativeEvidence: NativeDevelopmentEvidence[] = workspaceNativeEntryIds.size > 0
+    ? await probeNativeDevelopmentEvidence({
+        platform,
+        entryIds: [...workspaceNativeEntryIds],
+        maxRoots: budget.nativeEvidenceMaxRoots
+      })
+    : [];
   for (const item of nativeEvidence.filter((candidate) =>
     workspaceNativeEntryIds.has(candidate.entryId) &&
     (candidate.status === "headers-only" || candidate.status === "link-metadata-only")

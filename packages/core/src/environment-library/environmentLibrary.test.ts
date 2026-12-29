@@ -193,7 +193,7 @@ describe("EnvironmentLibrary", () => {
     );
 
     const knownNativeNames = ["OpenSSL", "Boost", "Eigen", "Qt", "SDL", "CUDA Toolkit", "Windows SDK"];
-    expect(enriched.nativeEvidence).toHaveLength(6);
+    expect(enriched.nativeEvidence).toHaveLength(0);
     expect(enriched.warnings.some((warning) =>
       knownNativeNames.some((name) => warning.startsWith(name + ":"))
     )).toBe(false);

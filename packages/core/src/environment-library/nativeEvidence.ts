@@ -16,6 +16,8 @@ export interface NativeEvidenceProbeOptions {
   /** Disable default OS-wide roots for isolated probes and deterministic tests. Defaults to true. */
   includeStandardRoots?: boolean;
   maxRoots?: number;
+  /** Only inspect profiles actually referenced by the current project inventory. */
+  entryIds?: readonly string[];
 }
 
 interface NativeEvidenceProfile {
@@ -292,7 +294,11 @@ export async function probeNativeDevelopmentEvidence(
       process.platform === "darwin" ? "macos" : "linux"
   );
   const roots = createSearchRoots({ ...options, platform });
-  const profiles = PROFILES.filter((profile) => !profile.platforms || profile.platforms.includes(platform));
+  const requested = options.entryIds ? new Set(options.entryIds) : undefined;
+  const profiles = PROFILES.filter((profile) =>
+    (!requested || requested.has(profile.entryId)) &&
+    (!profile.platforms || profile.platforms.includes(platform))
+  );
   return Promise.all(profiles.map(async (profile) => {
     const [headers, libraries, packageConfigs] = await Promise.all([
       findFiles(roots.includeRoots, profile.headers),
