@@ -17,6 +17,7 @@ export interface PerformanceBudget {
   maxScanDepth: number;
   maxDirectoryEntries: number;
   maxNestedProjectProbeEntries: number;
+  maxNestedProjectProbeDirectories: number;
   maxMetadataFileBytes: number;
   maxPathDirectories: number;
   maxPathFilesPerDirectory: number;
@@ -29,19 +30,19 @@ export interface PerformanceBudget {
 
 const PERFORMANCE_BUDGETS: Readonly<Record<PerformanceProfile, PerformanceBudget>> = {
   "low-resource": {
-    maxScanFiles: 12_000, maxScanDirectories: 4_000, maxScanDepth: 16, maxDirectoryEntries: 4_000, maxNestedProjectProbeEntries: 500, maxMetadataFileBytes: 2 * 1024 * 1024,
+    maxScanFiles: 12_000, maxScanDirectories: 4_000, maxScanDepth: 16, maxDirectoryEntries: 4_000, maxNestedProjectProbeEntries: 500, maxNestedProjectProbeDirectories: 64, maxMetadataFileBytes: 2 * 1024 * 1024,
     maxPathDirectories: 32, maxPathFilesPerDirectory: 800, maxExecutables: 3_000,
     maxEnvironmentProbes: 12, probeConcurrency: 2, workspaceConcurrency: 1,
     nativeEvidenceMaxRoots: 8
   },
   balanced: {
-    maxScanFiles: 30_000, maxScanDirectories: 12_000, maxScanDepth: 20, maxDirectoryEntries: 12_000, maxNestedProjectProbeEntries: 1_500, maxMetadataFileBytes: 5 * 1024 * 1024,
+    maxScanFiles: 30_000, maxScanDirectories: 12_000, maxScanDepth: 20, maxDirectoryEntries: 12_000, maxNestedProjectProbeEntries: 1_500, maxNestedProjectProbeDirectories: 256, maxMetadataFileBytes: 5 * 1024 * 1024,
     maxPathDirectories: 96, maxPathFilesPerDirectory: 2_000, maxExecutables: 8_000,
     maxEnvironmentProbes: 32, probeConcurrency: 4, workspaceConcurrency: 2,
     nativeEvidenceMaxRoots: 16
   },
   "deep-discovery": {
-    maxScanFiles: 50_000, maxScanDirectories: 24_000, maxScanDepth: 25, maxDirectoryEntries: 30_000, maxNestedProjectProbeEntries: 3_000, maxMetadataFileBytes: 10 * 1024 * 1024,
+    maxScanFiles: 50_000, maxScanDirectories: 24_000, maxScanDepth: 25, maxDirectoryEntries: 30_000, maxNestedProjectProbeEntries: 3_000, maxNestedProjectProbeDirectories: 512, maxMetadataFileBytes: 10 * 1024 * 1024,
     maxPathDirectories: 256, maxPathFilesPerDirectory: 5_000, maxExecutables: 20_000,
     maxEnvironmentProbes: 64, probeConcurrency: 6, workspaceConcurrency: 4,
     nativeEvidenceMaxRoots: 32
