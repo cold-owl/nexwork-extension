@@ -45,6 +45,7 @@ import {
   isWebviewMessage
 } from "../messaging/webviewProtocol.js";
 import { mergeTrustedExecutableRoots } from "../security/trustedExecutableRoots.js";
+import type { NexworkWorkspaceTreeProvider } from "./workspaceTreeProvider.js";
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
@@ -65,6 +66,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   private messageQueue: Promise<void> = Promise.resolve();
   private responseWebview: vscode.Webview | undefined;
   private scanController: AbortController | undefined;
+  private workspaceTreeProvider: NexworkWorkspaceTreeProvider | undefined;
   private lastScanState:
     | { report: ScanReport; dependencies: DependencyAnalysisReport; plan: SetupPlan; environmentInventory: EnvironmentInventoryReport }
     | undefined;
@@ -135,6 +137,11 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     panel.webview.onDidReceiveMessage((message: unknown) => this.enqueueWebviewMessage(message, panel.webview));
   }
 
+  setWorkspaceTreeProvider(provider: NexworkWorkspaceTreeProvider): void {
+    this.workspaceTreeProvider = provider;
+    if (this.lastScanState) provider.update(this.lastScanState.report);
+  }
+
   async scanWorkspace(): Promise<void> {
     if (this.scanController) {
       await vscode.window.showInformationMessage("Nexwork is already scanning this workspace.");
@@ -193,6 +200,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
             architecture: process.arch
           });
           this.lastScanState = { report, dependencies, plan, environmentInventory };
+          this.workspaceTreeProvider?.update(report);
           await this.postReport(report, dependencies, plan, environmentInventory);
         } catch (error) {
           if (controller.signal.aborted || isAbortError(error)) {

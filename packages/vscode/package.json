@@ -66,6 +66,11 @@
     "views": {
       "nexwork": [
         {
+          "type": "tree",
+          "id": "nexwork.workspace",
+          "name": "Workspace"
+        },
+        {
           "type": "webview",
           "id": "nexwork.dashboard",
           "name": "Dashboard"
@@ -73,6 +78,10 @@
       ]
     },
     "viewsWelcome": [
+      {
+        "view": "nexwork.workspace",
+        "contents": "Scan your workspace to browse detected projects and manifests.\n[Scan Workspace](command:nexwork.scanWorkspace)"
+      },
       {
         "view": "nexwork.dashboard",
         "contents": "Nexwork performs a read-only workspace scan first.\n[Scan Workspace](command:nexwork.scanWorkspace)\n[Open Full Dashboard](command:nexwork.openDashboard)"

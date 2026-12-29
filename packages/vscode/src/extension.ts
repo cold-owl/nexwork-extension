@@ -1,16 +1,23 @@
 import * as vscode from "vscode";
 import { WorkspaceScanner } from "@nexwork/core";
 import { NexworkDashboardProvider } from "./providers/dashboardProvider.js";
+import { NexworkWorkspaceTreeProvider } from "./providers/workspaceTreeProvider.js";
 
 let activeProvider: NexworkDashboardProvider | undefined;
 
 export function activate(context: vscode.ExtensionContext): NexworkDashboardProvider {
   const scanner = new WorkspaceScanner();
   const provider = new NexworkDashboardProvider(context, scanner);
+  const workspaceTree = new NexworkWorkspaceTreeProvider();
+  provider.setWorkspaceTreeProvider(workspaceTree);
   activeProvider = provider;
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(NexworkDashboardProvider.viewType, provider),
+    vscode.window.createTreeView(NexworkWorkspaceTreeProvider.viewType, {
+      treeDataProvider: workspaceTree,
+      showCollapseAll: true
+    }),
     vscode.commands.registerCommand("nexwork.openDashboard", () => provider.openDashboard()),
     vscode.commands.registerCommand("nexwork.scanWorkspace", () => provider.scanWorkspace()),
     vscode.commands.registerCommand("nexwork.cancelExecution", () => provider.cancelExecution()),
