@@ -4,6 +4,7 @@ import path from "node:path";
 import { readUtf8FileBounded } from "../readUtf8FileBounded.js";
 import semver from "semver";
 import type { ScanReport, DetectedProject, ProjectManifest } from "../scanner/types.js";
+import { getPerformanceBudget, mapWithConcurrency, throwIfAborted, type PerformanceProfile } from "../performance.js";
 import {
   isRecord,
   normalizePackageName,
@@ -96,11 +97,19 @@ const FRAMEWORK_PACKAGES: Readonly<Record<string, string>> = {
 export class DependencyAnalyzer {
   constructor(private readonly options: DependencyAnalyzerOptions = {}) {}
 
-  async analyze(scanReport: ScanReport): Promise<DependencyAnalysisReport> {
-    const workspaceContext = await this.buildWorkspacePackages(scanReport);
-    const projects = await Promise.all(scanReport.projects.map(async (project) =>
-      this.analyzeProject(project, workspaceContext)
-    ));
+  async analyze(
+    scanReport: ScanReport,
+    signal?: AbortSignal,
+    profile: PerformanceProfile = "balanced"
+  ): Promise<DependencyAnalysisReport> {
+    throwIfAborted(signal, "Dependency analysis cancelled.");
+    const workspaceContext = await this.buildWorkspacePackages(scanReport, signal);
+    const projects = await mapWithConcurrency(
+      scanReport.projects,
+      getPerformanceBudget(profile).workspaceConcurrency,
+      (project) => this.analyzeProject(project, workspaceContext, signal),
+      signal
+    );
     const warnings = [
       ...workspaceContext.warnings,
       ...projects.flatMap((project) => project.warnings)
@@ -128,9 +137,11 @@ export class DependencyAnalyzer {
 
   private async analyzeProject(
     project: DetectedProject,
-    workspaceContext: WorkspaceContext
+    workspaceContext: WorkspaceContext,
+    signal?: AbortSignal
   ): Promise<DependencyProjectReport> {
-    const input = await this.readProjectInput(project);
+    throwIfAborted(signal, "Dependency analysis cancelled.");
+    const input = await this.readProjectInput(project, signal);
     const workspaceRoot = [...workspaceContext.packages.values()]
       .find((workspacePackage) => workspacePackage.root === project.root)?.workspaceRoot;
     const inheritedManager = workspaceRoot
@@ -154,15 +165,17 @@ export class DependencyAnalyzer {
       .filter((workspacePackage) => workspacePackage.workspaceRoot === project.root)
       .map((workspacePackage) => workspacePackage.root)
       .sort();
-    const nodeInstalled = await readInstalledNodePackages(project.root, input.declarations, this.options.maxMetadataFileBytes);
+    throwIfAborted(signal, "Dependency analysis cancelled.");
+    const nodeInstalled = await readInstalledNodePackages(project.root, input.declarations, this.options.maxMetadataFileBytes, signal);
     input.warnings.push(...nodeInstalled.warnings);
     const nodeMetadata = nodeInstalled.packages;
-    const pythonInstalled = await readInstalledPythonPackages(project.root, input.declarations, this.options.maxMetadataFileBytes);
+    const pythonInstalled = await readInstalledPythonPackages(project.root, input.declarations, this.options.maxMetadataFileBytes, signal);
     input.warnings.push(...pythonInstalled.warnings);
     const pythonMetadata = pythonInstalled.packages;
     input.pythonEnvironmentStatus = pythonInstalled.environmentStatus;
     const grouped = new Map<string, ParsedDeclaration[]>();
     for (const declaration of input.declarations) {
+      throwIfAborted(signal, "Dependency analysis cancelled.");
       const key = normalizePackageName(declaration.name);
       const declarations = grouped.get(key) ?? [];
       declarations.push(declaration);
@@ -309,7 +322,7 @@ export class DependencyAnalyzer {
     };
   }
 
-  private async readProjectInput(project: DetectedProject): Promise<ProjectInput> {
+  private async readProjectInput(project: DetectedProject, signal?: AbortSignal): Promise<ProjectInput> {
     const warnings: DependencyWarning[] = [];
     const declarations: ParsedDeclaration[] = [];
     const frameworks = new Set<string>();
@@ -323,6 +336,7 @@ export class DependencyAnalyzer {
     const lockManagers: PackageManager[] = [];
 
     for (const manifest of project.manifests) {
+      throwIfAborted(signal, "Dependency analysis cancelled.");
       try {
         const text = await readUtf8FileBounded(manifest.path, this.options.maxMetadataFileBytes);
         if (manifest.kind === "package-json") {
@@ -459,12 +473,13 @@ export class DependencyAnalyzer {
     };
   }
 
-  private async buildWorkspacePackages(scanReport: ScanReport): Promise<WorkspaceContext> {
+  private async buildWorkspacePackages(scanReport: ScanReport, signal?: AbortSignal): Promise<WorkspaceContext> {
     const workspacePatterns = new Map<string, string[]>();
     const packageProjects: Array<{ project: DetectedProject; packageJson: Record<string, unknown> }> = [];
     const warnings: DependencyWarning[] = [];
 
     for (const project of scanReport.projects) {
+      throwIfAborted(signal, "Dependency analysis cancelled.");
       const packageManifest = project.manifests.find((manifest) => manifest.kind === "package-json");
       if (!packageManifest) {
         continue;
@@ -486,6 +501,7 @@ export class DependencyAnalyzer {
     }
 
     for (const project of scanReport.projects) {
+      throwIfAborted(signal, "Dependency analysis cancelled.");
       const pnpmWorkspace = project.manifests.find((manifest) => manifest.kind === "pnpm-workspace");
       if (!pnpmWorkspace) {
         continue;
@@ -505,6 +521,7 @@ export class DependencyAnalyzer {
     const result = new Map<string, WorkspacePackage>();
     const packageManagers = new Map<string, PackageManager>();
     for (const project of scanReport.projects) {
+      throwIfAborted(signal, "Dependency analysis cancelled.");
       const packageManifest = project.manifests.find((manifest) => manifest.kind === "package-json");
       if (!packageManifest) {
         continue;
@@ -532,6 +549,7 @@ export class DependencyAnalyzer {
       }
     }
     for (const { project, packageJson } of packageProjects) {
+      throwIfAborted(signal, "Dependency analysis cancelled.");
       const name = readString(packageJson.name);
       if (!name) {
         continue;
@@ -555,6 +573,7 @@ export class DependencyAnalyzer {
     }
     const lockfiles = new Map<string, { entries: LockfileEntry[]; managers: PackageManager[] }>();
     for (const [root] of workspacePatterns) {
+      throwIfAborted(signal, "Dependency analysis cancelled.");
       const rootProject = scanReport.projects.find((candidate) => candidate.root === root);
       if (!rootProject) {
         continue;
@@ -562,6 +581,7 @@ export class DependencyAnalyzer {
       const entries: LockfileEntry[] = [];
       const managers: PackageManager[] = [];
       for (const manifest of rootProject.manifests) {
+        throwIfAborted(signal, "Dependency analysis cancelled.");
         const manager = lockKindToPackageManager(manifest.kind);
         if (manager !== "npm" && manager !== "pnpm" && manager !== "yarn" && manager !== "bun") {
           continue;
@@ -1267,7 +1287,8 @@ function compareVersions(left: string, right: string): number {
 async function readInstalledNodePackages(
   root: string,
   declarations: readonly ParsedDeclaration[],
-  maxMetadataFileBytes?: number
+  maxMetadataFileBytes?: number,
+  signal?: AbortSignal
 ): Promise<{
   packages: Map<string, InstalledNodePackage>;
   warnings: DependencyWarning[];
@@ -1275,6 +1296,7 @@ async function readInstalledNodePackages(
   const result = new Map<string, InstalledNodePackage>();
   const warnings: DependencyWarning[] = [];
   for (const name of new Set(declarations.map((item) => normalizePackageName(item.name)))) {
+    throwIfAborted(signal, "Dependency analysis cancelled.");
     const packagePath = path.join(root, "node_modules", ...name.split("/"), "package.json");
     try {
       const packageJson = parseJson(await readUtf8FileBounded(packagePath, maxMetadataFileBytes));
@@ -1304,7 +1326,8 @@ async function readInstalledNodePackages(
 async function readInstalledPythonPackages(
   root: string,
   declarations: readonly ParsedDeclaration[],
-  maxMetadataFileBytes?: number
+  maxMetadataFileBytes?: number,
+  signal?: AbortSignal
 ): Promise<{
   packages: Map<string, InstalledPythonPackage>;
   environmentStatus: "available" | "missing" | "unknown";
@@ -1326,6 +1349,7 @@ async function readInstalledPythonPackages(
   try {
     const entries = await fs.readdir(environment.sitePackages, { withFileTypes: true });
     for (const entry of entries.filter((item) => item.isDirectory() && item.name.endsWith(".dist-info"))) {
+      throwIfAborted(signal, "Dependency analysis cancelled.");
       try {
         const metadata = await readUtf8FileBounded(path.join(environment.sitePackages, entry.name, "METADATA"), maxMetadataFileBytes);
         const fields = parseMetadata(metadata);
