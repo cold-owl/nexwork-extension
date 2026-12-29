@@ -61,6 +61,9 @@ const PROJECT_MANIFEST_NAMES = new Set([
   "gemfile",
   "gemfile.lock",
   ".ruby-version",
+  ".java-version",
+  ".go-version",
+  ".tool-versions",
   "global.json",
   "pom.xml",
   "build.gradle",
@@ -427,6 +430,9 @@ async function inspectManifest(
     "gemfile": "gemfile",
     "gemfile.lock": "gemfile-lock",
     ".ruby-version": "ruby-version",
+    ".java-version": "java-version",
+    ".go-version": "go-version",
+    ".tool-versions": "tool-versions",
     "global.json": "global-json",
     "pom.xml": "maven",
     "build.gradle": "gradle",
@@ -654,9 +660,9 @@ function inferLanguagesFromManifests(
     kinds: readonly ProjectManifest["kind"][];
     language: Language;
   }> = [
-    { kinds: ["maven", "gradle"], language: "java" },
+    { kinds: ["maven", "gradle", "java-version"], language: "java" },
     { kinds: ["cargo", "rust-toolchain"], language: "rust" },
-    { kinds: ["go-mod", "go-work"], language: "go" },
+    { kinds: ["go-mod", "go-work", "go-version"], language: "go" },
     { kinds: ["dotnet-project", "dotnet-solution", "global-json"], language: "csharp" },
     { kinds: ["composer", "composer-lock"], language: "php" },
     { kinds: ["gemfile", "gemfile-lock", "ruby-version"], language: "ruby" },
