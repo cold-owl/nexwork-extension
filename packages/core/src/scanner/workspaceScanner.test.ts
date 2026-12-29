@@ -232,6 +232,23 @@ describe("WorkspaceScanner", () => {
     )).toBe(true);
   });
 
+  it("shares the nested-project probe budget across generated folders", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, "build", "alpha"), { recursive: true });
+    await mkdir(path.join(root, "build", "beta"), { recursive: true });
+    await mkdir(path.join(root, "dist", "gamma"), { recursive: true });
+    await mkdir(path.join(root, "dist", "delta"), { recursive: true });
+
+    const report = await new WorkspaceScanner({
+      maxNestedProjectProbeEntries: 2
+    }).scan(root);
+
+    expect(report.truncated).toBe(true);
+    expect(report.warnings.some((warning) =>
+      warning.message.includes("scan-wide nested-project inspection budget")
+    )).toBe(true);
+  });
+
   it("preserves nested projects inside generated directories", async () => {
     const root = await fixture();
     await mkdir(path.join(root, "build", "nested", "src"), { recursive: true });
