@@ -67,6 +67,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   private responseWebview: vscode.Webview | undefined;
   private scanController: AbortController | undefined;
   private workspaceTreeProvider: NexworkWorkspaceTreeProvider | undefined;
+  private statusBarItem: vscode.StatusBarItem | undefined;
   private lastScanState:
     | { report: ScanReport; dependencies: DependencyAnalysisReport; plan: SetupPlan; environmentInventory: EnvironmentInventoryReport }
     | undefined;
@@ -142,6 +143,34 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     if (this.lastScanState) provider.update(this.lastScanState.report, this.lastScanState.dependencies);
   }
 
+  setStatusBarItem(item: vscode.StatusBarItem): void {
+    this.statusBarItem = item;
+    if (this.lastScanState) {
+      this.showScanSummary(this.lastScanState.report, this.lastScanState.dependencies);
+    } else {
+      this.updateStatusBar("$(search) Nexwork: Scan", "Run a read-only workspace scan.", "nexwork.scanWorkspace");
+    }
+  }
+
+  private updateStatusBar(text: string, tooltip: string, command: string): void {
+    if (!this.statusBarItem) return;
+    this.statusBarItem.text = text;
+    this.statusBarItem.tooltip = tooltip;
+    this.statusBarItem.command = command;
+    this.statusBarItem.show();
+  }
+
+  private showScanSummary(report: ScanReport, dependencies: DependencyAnalysisReport): void {
+    const issues = dependencies.summary.missing + dependencies.summary.mismatches +
+      dependencies.summary.conflicts + dependencies.summary.invalidRanges;
+    const icon = issues > 0 ? "$(warning)" : "$(check)";
+    this.updateStatusBar(
+      `${icon} Nexwork: ${report.projects.length} projects`,
+      `${dependencies.summary.total} dependencies analysed · ${issues} dependency issues. Click to open the dashboard.`,
+      "nexwork.openDashboard"
+    );
+  }
+
   async scanWorkspace(): Promise<void> {
     if (this.scanController) {
       await vscode.window.showInformationMessage("Nexwork is already scanning this workspace.");
@@ -154,6 +183,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       return;
     }
 
+    this.updateStatusBar("$(sync~spin) Nexwork: Scanning", "Workspace discovery is running. Click to cancel.", "nexwork.cancelScan");
     const configuredProfile = vscode.workspace.getConfiguration("nexwork")
       .get<PerformanceProfileSetting>("performanceProfile", "auto");
     const profile = resolvePerformanceProfile(configuredProfile);
@@ -199,6 +229,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
           });
           this.lastScanState = { report, dependencies, plan, environmentInventory };
           this.workspaceTreeProvider?.update(report, dependencies);
+          this.showScanSummary(report, dependencies);
           await this.postReport(report, dependencies, plan, environmentInventory);
           if (!dashboardWasOpen) {
             await vscode.window.showInformationMessage(
@@ -207,8 +238,10 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
           }
         } catch (error) {
           if (controller.signal.aborted || isAbortError(error)) {
+            this.updateStatusBar("$(circle-slash) Nexwork: Cancelled", "The previous workspace scan was cancelled. Click to scan again.", "nexwork.scanWorkspace");
             await vscode.window.showInformationMessage("Nexwork workspace scan cancelled.");
           } else {
+            this.updateStatusBar("$(warning) Nexwork: Scan failed", "The previous workspace scan failed. Click to retry.", "nexwork.scanWorkspace");
             await this.postError(error instanceof Error ? error.message : "Workspace scan failed.");
           }
         } finally {

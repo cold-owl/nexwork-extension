@@ -10,9 +10,12 @@ export function activate(context: vscode.ExtensionContext): NexworkDashboardProv
   const provider = new NexworkDashboardProvider(context, scanner);
   const workspaceTree = new NexworkWorkspaceTreeProvider();
   provider.setWorkspaceTreeProvider(workspaceTree);
+  const statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 80);
+  provider.setStatusBarItem(statusBarItem);
   activeProvider = provider;
 
   context.subscriptions.push(
+    statusBarItem,
     vscode.window.registerWebviewViewProvider(NexworkDashboardProvider.viewType, provider),
     workspaceTree,
     vscode.window.createTreeView(NexworkWorkspaceTreeProvider.viewType, {
