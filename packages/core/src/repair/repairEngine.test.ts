@@ -972,6 +972,36 @@ describe("requirement extraction", () => {
     ]));
   });
 
+
+  it("normalizes Python and Ruby ecosystem version syntax before repair planning", async () => {
+    const root = await makeTempDir();
+    const pyproject = path.join(root, "pyproject.toml");
+    const gemfile = path.join(root, "Gemfile");
+    const contents = new Map<string, string>([
+      [pyproject, '[project]\nrequires-python = ">=3.9,<3.13"\n'],
+      [gemfile, 'source "https://rubygems.org"\nruby "~> 3.2.1"\n']
+    ]);
+    const scan = makeScanReport(root, {
+      projects: [{
+        root,
+        languages: ["python", "ruby"],
+        manifests: [
+          { kind: "pyproject", path: pyproject },
+          { kind: "gemfile", path: gemfile }
+        ],
+        frameworks: [],
+        packageManagers: ["pip", "bundler"]
+      }]
+    });
+    const extracted = await extractEnvironmentRequirements(scan, undefined, {
+      readFile: async (filePath) => contents.get(filePath)
+    });
+    const byId = new Map(extracted.map((requirement) => [requirement.entryId, requirement]));
+
+    expect(byId.get("runtime.python")?.versionConstraint).toBe(">=3.9 <3.13");
+    expect(byId.get("runtime.ruby")?.versionConstraint).toBe(">=3.2.1 <3.3.0");
+  });
+
   it("preserves every runtime constraint declared by separate workspace projects", async () => {
     const root = await makeTempDir();
     const projectA = path.join(root, "packages", "a");

@@ -356,7 +356,7 @@ async function extractVersionFromManifest(
   }
   if (manifestKind === "pyproject") {
     const match = /requires-python\s*=\s*["']([^"']+)["']/u.exec(content);
-    return match?.[1]?.trim() || undefined;
+    return match?.[1] ? normalizePythonVersionConstraint(match[1]) : undefined;
   }
   if (manifestKind === "rust-toolchain") {
     const match = /channel\s*=\s*["']([^"']+)["']/u.exec(content);
@@ -405,7 +405,7 @@ async function extractVersionFromManifest(
   }
   if (manifestKind === "gemfile") {
     const match = /^\s*ruby\s+["']([^"']+)["']/mu.exec(content);
-    return match?.[1]?.trim() || undefined;
+    return match?.[1] ? normalizeRubyVersionConstraint(match[1]) : undefined;
   }
   if (manifestKind === "global-json") {
     try {
@@ -425,6 +425,39 @@ async function extractVersionFromManifest(
     return match?.[1] || undefined;
   }
   return undefined;
+}
+
+
+/** Convert common PEP 440 specifier lists into semver-compatible ranges. */
+function normalizePythonVersionConstraint(value: string): string {
+  const constraints = value.split(",").map((item) => item.trim()).filter(Boolean);
+  const normalized: string[] = [];
+  for (const constraint of constraints) {
+    const compatible = /^~=\s*([0-9]+(?:\.[0-9]+){1,2})$/u.exec(constraint);
+    if (compatible) {
+      const version = compatible[1]!;
+      const parts = version.split(".").map(Number);
+      const upper = parts.length === 2
+        ? `${parts[0]! + 1}.0.0`
+        : `${parts[0]}.${parts[1]! + 1}.0`;
+      normalized.push(`>=${version}`, `<${upper}`);
+      continue;
+    }
+    normalized.push(constraint.replace(/^==(?=\d)/u, "="));
+  }
+  return normalized.join(" ");
+}
+
+/** Ruby's ~> is a pessimistic range, not an exact version or npm tilde range. */
+function normalizeRubyVersionConstraint(value: string): string {
+  const pessimistic = /^~>\s*([0-9]+(?:\.[0-9]+){1,2})$/u.exec(value.trim());
+  if (!pessimistic) return value.trim();
+  const version = pessimistic[1]!;
+  const parts = version.split(".").map(Number);
+  const upper = parts.length === 2
+    ? `${parts[0]! + 1}.0.0`
+    : `${parts[0]}.${parts[1]! + 1}.0`;
+  return `>=${version} <${upper}`;
 }
 
 async function defaultSafeReadFile(filePath: string): Promise<string | undefined> {
