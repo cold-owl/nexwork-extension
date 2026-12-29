@@ -280,7 +280,7 @@ export function resolveRepairDependencies(
           ? "Satisfied by selected alternative provider " + satisfiedProvider + (installedVersion ? " (" + installedVersion + ")" : "") + "."
           : "Detected " + item.displayName + (installedVersion ? " " + installedVersion : "") + (constraintMerge.merged ? " matching " + constraintMerge.merged : "") + ".";
       }
-    } else if (blockedProviderProbe) {    } else if (blockedProviderProbe) {
+    } else if (blockedProviderProbe) {
       status = "blocked-by-policy";
       reason = blockedProviderProbe.error ??
         `The selected provider executable for ${item.displayName} was found but blocked by trusted-root security policy.`;
@@ -299,7 +299,7 @@ export function resolveRepairDependencies(
       );
       reason = "Only part of the " + partialProbeState.entryId + " toolchain was detected (available: " + successful.join(", ") + "; expected: " + partialProbeState.expectedProbeIds.join(", ") + ")." +
         (missingCoverage.length > 0 ? " Missing probe results: " + missingCoverage.join(", ") + "." : " The remaining required component is unavailable or inconclusive.");
-    } else if (providerEntryId && providerConfirmedMissing) {    } else if (providerEntryId && providerConfirmedMissing) {
+    } else if (providerEntryId && providerConfirmedMissing) {
       if (!resolvedProvider) {
         status = item.alternatives.length > 0 ? "manual" : "unsupported";
         reason = item.alternatives.length > 0
