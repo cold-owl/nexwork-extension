@@ -121,6 +121,59 @@ describe("EnvironmentProvisioner", () => {
     expect(unqualifiedPythonPin.valid).toBe(false);
   });
 
+
+  it("supports exact semantic versions through APT, DNF and Zypper selectors", () => {
+    const provisioner = new EnvironmentProvisioner();
+    const cases = [
+      {
+        manager: "apt-get",
+        expected: {
+          executable: "apt-get",
+          args: ["install", "--yes", "--no-install-recommends", "nodejs=22.14.0"]
+        }
+      },
+      {
+        manager: "dnf",
+        expected: {
+          executable: "dnf",
+          args: ["install", "--assumeyes", "nodejs-22.14.0"]
+        }
+      },
+      {
+        manager: "zypper",
+        expected: {
+          executable: "zypper",
+          args: ["--non-interactive", "install", "--no-recommends", "nodejs=22.14.0"]
+        }
+      }
+    ] as const;
+    for (const item of cases) {
+      const graph = provisioner.resolve(
+        [{ entryId: "runtime.node", version: "22.14.0" }],
+        "linux",
+        [],
+        [item.manager]
+      );
+      expect(graph.valid, item.manager).toBe(true);
+      expect(graph.actions[0]?.version).toBe("22.14.0");
+      expect(buildPackageCommand(graph.actions[0]!)).toEqual(item.expected);
+    }
+  });
+
+  it("keeps exact package versions unavailable on adapters without an explicit strategy", () => {
+    const provisioner = new EnvironmentProvisioner();
+    for (const manager of ["pacman", "apk"] as const) {
+      const graph = provisioner.resolve(
+        [{ entryId: "runtime.node", version: "22.14.0" }],
+        "linux",
+        [],
+        [manager]
+      );
+      expect(graph.valid).toBe(false);
+      expect(graph.unresolved[0]?.reason).toContain("cannot guarantee version");
+    }
+  });
+
   it("supports Zypper and Alpine apk with curated package names and fixed arguments", () => {
     const provisioner = new EnvironmentProvisioner();
     const zypper = provisioner.resolve([{ entryId: "build.cmake" }], "linux", [], ["zypper"]);

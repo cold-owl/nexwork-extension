@@ -24,7 +24,7 @@ export interface ProvisioningPackageTarget {
   /** True when the package manager requires an already-elevated host process. */
   requiresElevation?: boolean;
   /** Exact-version installation syntax supported by this specific mapping. */
-  versionStrategy?: "winget-exact";
+  versionStrategy?: "winget-exact" | "apt-exact" | "dnf-exact" | "zypper-exact";
 }
 
 export interface ProvisioningPackage {
@@ -87,37 +87,37 @@ export function selectProvisioningPackageTarget(
 export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   { entryId: "runtime.node", displayName: "Node.js LTS", packages: {
     windows: { manager: "winget", packageId: "OpenJS.NodeJS.LTS", versionStrategy: "winget-exact" },
-    linux: { manager: "apt-get", packageId: "nodejs", requiresElevation: true },
+    linux: { manager: "apt-get", packageId: "nodejs", requiresElevation: true, versionStrategy: "apt-exact" },
     macos: { manager: "brew", packageId: "node" }
   }, alternativePackages: {
     linux: [
-      { manager: "dnf", packageId: "nodejs", requiresElevation: true },
+      { manager: "dnf", packageId: "nodejs", requiresElevation: true, versionStrategy: "dnf-exact" },
       { manager: "pacman", packageId: "nodejs", requiresElevation: true },
-      { manager: "zypper", packageId: "nodejs", requiresElevation: true },
+      { manager: "zypper", packageId: "nodejs", requiresElevation: true, versionStrategy: "zypper-exact" },
       { manager: "apk", packageId: "nodejs", additionalPackageIds: ["npm"], requiresElevation: true }
     ]
   } },
   { entryId: "runtime.python", displayName: "Python 3", packages: {
     windows: { manager: "winget", packageId: "Python.Python.3.14" },
-    linux: { manager: "apt-get", packageId: "python3", requiresElevation: true },
+    linux: { manager: "apt-get", packageId: "python3", requiresElevation: true, versionStrategy: "apt-exact" },
     macos: { manager: "brew", packageId: "python" }
   }, alternativePackages: {
     linux: [
-      { manager: "dnf", packageId: "python3", requiresElevation: true },
+      { manager: "dnf", packageId: "python3", requiresElevation: true, versionStrategy: "dnf-exact" },
       { manager: "pacman", packageId: "python", requiresElevation: true },
-      { manager: "zypper", packageId: "python3", requiresElevation: true },
+      { manager: "zypper", packageId: "python3", requiresElevation: true, versionStrategy: "zypper-exact" },
       { manager: "apk", packageId: "python3", requiresElevation: true }
     ]
   } },
   { entryId: "runtime.java", displayName: "Eclipse Temurin JDK", packages: {
     windows: { manager: "winget", packageId: "EclipseAdoptium.Temurin.21.JDK", versionStrategy: "winget-exact" },
-    linux: { manager: "apt-get", packageId: "openjdk-21-jdk", requiresElevation: true },
+    linux: { manager: "apt-get", packageId: "openjdk-21-jdk", requiresElevation: true, versionStrategy: "apt-exact" },
     macos: { manager: "brew", packageId: "temurin" }
   }, alternativePackages: {
     linux: [
-      { manager: "dnf", packageId: "java-21-openjdk-devel", requiresElevation: true },
+      { manager: "dnf", packageId: "java-21-openjdk-devel", requiresElevation: true, versionStrategy: "dnf-exact" },
       { manager: "pacman", packageId: "jdk21-openjdk", requiresElevation: true },
-      { manager: "zypper", packageId: "java-21-openjdk-devel", requiresElevation: true },
+      { manager: "zypper", packageId: "java-21-openjdk-devel", requiresElevation: true, versionStrategy: "zypper-exact" },
       { manager: "apk", packageId: "openjdk21-jdk", requiresElevation: true }
     ]
   } },
@@ -133,11 +133,11 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   } },
   { entryId: "runtime.go", displayName: "Go", packages: {
     windows: { manager: "winget", packageId: "GoLang.Go", versionStrategy: "winget-exact" },
-    linux: { manager: "apt-get", packageId: "golang-go", requiresElevation: true },
+    linux: { manager: "apt-get", packageId: "golang-go", requiresElevation: true, versionStrategy: "apt-exact" },
     macos: { manager: "brew", packageId: "go" }
   }, alternativePackages: {
     linux: [
-      { manager: "dnf", packageId: "golang", requiresElevation: true },
+      { manager: "dnf", packageId: "golang", requiresElevation: true, versionStrategy: "dnf-exact" },
       { manager: "pacman", packageId: "go", requiresElevation: true },
       { manager: "apk", packageId: "go", requiresElevation: true }
     ]
@@ -148,13 +148,13 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   } },
   { entryId: "build.cmake", displayName: "CMake", packages: {
     windows: { manager: "winget", packageId: "Kitware.CMake", versionStrategy: "winget-exact" },
-    linux: { manager: "apt-get", packageId: "cmake", requiresElevation: true },
+    linux: { manager: "apt-get", packageId: "cmake", requiresElevation: true, versionStrategy: "apt-exact" },
     macos: { manager: "brew", packageId: "cmake" }
   }, alternativePackages: {
     linux: [
-      { manager: "dnf", packageId: "cmake", requiresElevation: true },
+      { manager: "dnf", packageId: "cmake", requiresElevation: true, versionStrategy: "dnf-exact" },
       { manager: "pacman", packageId: "cmake", requiresElevation: true },
-      { manager: "zypper", packageId: "cmake", requiresElevation: true },
+      { manager: "zypper", packageId: "cmake", requiresElevation: true, versionStrategy: "zypper-exact" },
       { manager: "apk", packageId: "cmake", requiresElevation: true }
     ]
   } },
@@ -180,24 +180,24 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   } },
   { entryId: "compiler.clang", displayName: "Clang", packages: {
     windows: { manager: "winget", packageId: "LLVM.LLVM", versionStrategy: "winget-exact" },
-    linux: { manager: "apt-get", packageId: "clang", requiresElevation: true }
+    linux: { manager: "apt-get", packageId: "clang", requiresElevation: true, versionStrategy: "apt-exact" }
   }, alternativePackages: {
     linux: [
-      { manager: "dnf", packageId: "clang", requiresElevation: true },
+      { manager: "dnf", packageId: "clang", requiresElevation: true, versionStrategy: "dnf-exact" },
       { manager: "pacman", packageId: "clang", requiresElevation: true },
-      { manager: "zypper", packageId: "clang", requiresElevation: true },
+      { manager: "zypper", packageId: "clang", requiresElevation: true, versionStrategy: "zypper-exact" },
       { manager: "apk", packageId: "clang", requiresElevation: true }
     ]
   } },
   { entryId: "build.ninja", displayName: "Ninja", packages: {
     windows: { manager: "winget", packageId: "Ninja-build.Ninja", versionStrategy: "winget-exact" },
-    linux: { manager: "apt-get", packageId: "ninja-build", requiresElevation: true },
+    linux: { manager: "apt-get", packageId: "ninja-build", requiresElevation: true, versionStrategy: "apt-exact" },
     macos: { manager: "brew", packageId: "ninja" }
   }, alternativePackages: {
     linux: [
-      { manager: "dnf", packageId: "ninja-build", requiresElevation: true },
+      { manager: "dnf", packageId: "ninja-build", requiresElevation: true, versionStrategy: "dnf-exact" },
       { manager: "pacman", packageId: "ninja", requiresElevation: true },
-      { manager: "zypper", packageId: "ninja", requiresElevation: true },
+      { manager: "zypper", packageId: "ninja", requiresElevation: true, versionStrategy: "zypper-exact" },
       { manager: "apk", packageId: "ninja", requiresElevation: true }
     ]
   } },
@@ -526,6 +526,16 @@ export function buildPackageCommand(
   const suppliedAdditional = [...(action.additionalPackageIds ?? [])];
   const packageIds = [action.packageId, ...suppliedAdditional];
   const pinnedVersion = action.version ? normalizePinnedVersion(action.version) : undefined;
+  const versionedPackageIds = action.version && pinnedVersion
+    ? [
+        target?.versionStrategy === "apt-exact" || target?.versionStrategy === "zypper-exact"
+          ? `${action.packageId}=${pinnedVersion}`
+          : target?.versionStrategy === "dnf-exact"
+            ? `${action.packageId}-${pinnedVersion}`
+            : action.packageId,
+        ...suppliedAdditional
+      ]
+    : packageIds;
   if (!target ||
       (target.requiresElevation ?? false) !== action.requiresElevation ||
       JSON.stringify(expectedAdditional) !== JSON.stringify(suppliedAdditional) ||
@@ -546,16 +556,16 @@ export function buildPackageCommand(
       return { executable: "brew", args: ["install", action.packageId] };
     case "apt-get":
       if (action.platform !== "linux" || !action.requiresElevation) throw new Error("apt-get is available only as an elevated Linux adapter.");
-      return { executable: "apt-get", args: ["install", "--yes", "--no-install-recommends", ...packageIds] };
+      return { executable: "apt-get", args: ["install", "--yes", "--no-install-recommends", ...versionedPackageIds] };
     case "dnf":
       if (action.platform !== "linux" || !action.requiresElevation) throw new Error("dnf is available only as an elevated Linux adapter.");
-      return { executable: "dnf", args: ["install", "--assumeyes", ...packageIds] };
+      return { executable: "dnf", args: ["install", "--assumeyes", ...versionedPackageIds] };
     case "pacman":
       if (action.platform !== "linux" || !action.requiresElevation) throw new Error("pacman is available only as an elevated Linux adapter.");
       return { executable: "pacman", args: ["-S", "--noconfirm", "--needed", ...packageIds] };
     case "zypper":
       if (action.platform !== "linux" || !action.requiresElevation) throw new Error("zypper is available only as an elevated Linux adapter.");
-      return { executable: "zypper", args: ["--non-interactive", "install", "--no-recommends", ...packageIds] };
+      return { executable: "zypper", args: ["--non-interactive", "install", "--no-recommends", ...versionedPackageIds] };
     case "apk":
       if (action.platform !== "linux" || !action.requiresElevation) throw new Error("apk is available only as an elevated Linux adapter.");
       return { executable: "apk", args: ["add", "--no-progress", ...packageIds] };
@@ -586,7 +596,12 @@ export function validateProvisioningCatalog(catalog: readonly ProvisioningPackag
       if (target.manager === "winget" && platform !== "windows" ||
           target.manager === "brew" && platform !== "macos" ||
           ["apt-get", "dnf", "pacman", "zypper", "apk"].includes(target.manager) && platform !== "linux" ||
-          target.versionStrategy !== undefined && (target.versionStrategy !== "winget-exact" || target.manager !== "winget" || platform !== "windows")) {
+          target.versionStrategy !== undefined && !(
+            target.versionStrategy === "winget-exact" && target.manager === "winget" && platform === "windows" ||
+            target.versionStrategy === "apt-exact" && target.manager === "apt-get" && platform === "linux" ||
+            target.versionStrategy === "dnf-exact" && target.manager === "dnf" && platform === "linux" ||
+            target.versionStrategy === "zypper-exact" && target.manager === "zypper" && platform === "linux"
+          )) {
         throw new Error(`Provisioning entry ${item.entryId} maps a package manager to the wrong platform.`);
       }
     }
