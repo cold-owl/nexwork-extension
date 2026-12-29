@@ -96,6 +96,31 @@ describe("EnvironmentProvisioner", () => {
   });
 
 
+
+  it("does not apply a pinned version to a different JDK or SDK major family", () => {
+    const provisioner = new EnvironmentProvisioner();
+    const javaMismatch = provisioner.resolve([
+      { entryId: "runtime.java", version: "17.0.11" }
+    ], "windows");
+    expect(javaMismatch.valid).toBe(false);
+    expect(javaMismatch.unresolved[0]?.reason).toContain("installs major 21");
+
+    const dotnetMismatch = provisioner.resolve([
+      { entryId: "runtime.dotnet", version: "8.0.100" }
+    ], "windows");
+    expect(dotnetMismatch.valid).toBe(false);
+    expect(dotnetMismatch.unresolved[0]?.reason).toContain("installs major 10");
+
+    const javaMatch = provisioner.resolve([
+      { entryId: "runtime.java", version: "21.0.5" }
+    ], "windows");
+    expect(javaMatch.valid).toBe(true);
+    const dotnetMatch = provisioner.resolve([
+      { entryId: "runtime.dotnet", version: "10.0.100" }
+    ], "windows");
+    expect(dotnetMatch.valid).toBe(true);
+  });
+
   it("supports exact WinGet pins for additional curated toolchains", () => {
     const provisioner = new EnvironmentProvisioner();
     const cases = [

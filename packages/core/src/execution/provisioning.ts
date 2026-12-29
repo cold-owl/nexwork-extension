@@ -25,6 +25,8 @@ export interface ProvisioningPackageTarget {
   requiresElevation?: boolean;
   /** Exact-version installation syntax supported by this specific mapping. */
   versionStrategy?: "winget-exact" | "apt-exact" | "dnf-exact" | "zypper-exact";
+  /** Optional package-family major version. Prevents a pinned SDK/JDK from crossing majors. */
+  versionMajor?: number;
 }
 
 export interface ProvisioningPackage {
@@ -41,6 +43,19 @@ export interface ProvisioningPackage {
 export function normalizePinnedVersion(value: string): string | undefined {
   const match = /^v?((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/u.exec(value.trim());
   return match?.[1];
+}
+
+
+export function canPinExactVersion(
+  target: ProvisioningPackageTarget,
+  value: string
+): boolean {
+  const version = normalizePinnedVersion(value);
+  if (!version || !target.versionStrategy) return false;
+  if (target.versionMajor !== undefined && Number(version.split(".")[0]) !== target.versionMajor) {
+    return false;
+  }
+  return true;
 }
 
 /** All declared constraints must resolve to the same exact semantic version. */
@@ -110,7 +125,7 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     ]
   } },
   { entryId: "runtime.java", displayName: "Eclipse Temurin JDK", packages: {
-    windows: { manager: "winget", packageId: "EclipseAdoptium.Temurin.21.JDK", versionStrategy: "winget-exact" },
+    windows: { manager: "winget", packageId: "EclipseAdoptium.Temurin.21.JDK", versionStrategy: "winget-exact", versionMajor: 21 },
     linux: { manager: "apt-get", packageId: "openjdk-21-jdk", requiresElevation: true, versionStrategy: "apt-exact" },
     macos: { manager: "brew", packageId: "temurin" }
   }, alternativePackages: {
@@ -143,7 +158,7 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     ]
   } },
   { entryId: "runtime.dotnet", displayName: ".NET SDK", packages: {
-    windows: { manager: "winget", packageId: "Microsoft.DotNet.SDK.10", versionStrategy: "winget-exact" },
+    windows: { manager: "winget", packageId: "Microsoft.DotNet.SDK.10", versionStrategy: "winget-exact", versionMajor: 10 },
     macos: { manager: "brew", packageId: "dotnet-sdk" }
   } },
   { entryId: "build.cmake", displayName: "CMake", packages: {
@@ -356,12 +371,17 @@ export class EnvironmentProvisioner {
         return;
       }
       const pinnedVersion = requirement.version ? normalizePinnedVersion(requirement.version) : undefined;
-      if (requirement.version && (!target.versionStrategy || !pinnedVersion)) {
+      if (requirement.version && !canPinExactVersion(target, requirement.version)) {
+        const requestedMajor = pinnedVersion ? Number(pinnedVersion.split(".")[0]) : undefined;
         unresolved.push({
           entryId,
-          reason: target.versionStrategy
-            ? `The ${target.manager} adapter requires an exact semantic version; ${requirement.version} is a range, tag, partial version or unsupported version format.`
-            : `The ${target.manager} adapter cannot guarantee version ${requirement.version}; refusing an unpinned install.`
+          reason: !target.versionStrategy
+            ? `The ${target.manager} adapter cannot guarantee version ${requirement.version}; refusing an unpinned install.`
+            : !pinnedVersion
+              ? `The ${target.manager} adapter requires a complete exact semantic version; ${requirement.version} is a range, tag, partial version or unsupported format.`
+              : target.versionMajor !== undefined && requestedMajor !== target.versionMajor
+                ? `The curated ${target.manager} package mapping installs major ${target.versionMajor}; it cannot provide requested major ${requestedMajor}.`
+                : `The ${target.manager} adapter cannot guarantee version ${requirement.version}.`
         });
         return;
       }
@@ -541,7 +561,7 @@ export function buildPackageCommand(
       JSON.stringify(expectedAdditional) !== JSON.stringify(suppliedAdditional) ||
       !packageIds.every(isSafePackageId) ||
       new Set(packageIds).size !== packageIds.length ||
-      (action.version !== undefined && (!target.versionStrategy || !pinnedVersion))) {
+      (action.version !== undefined && !canPinExactVersion(target, action.version))) {
     throw new Error("Provisioning action does not exactly match a curated package mapping.");
   }
   if (["winget", "brew"].includes(action.manager) && packageIds.length !== 1) {
@@ -601,7 +621,9 @@ export function validateProvisioningCatalog(catalog: readonly ProvisioningPackag
             target.versionStrategy === "apt-exact" && target.manager === "apt-get" && platform === "linux" ||
             target.versionStrategy === "dnf-exact" && target.manager === "dnf" && platform === "linux" ||
             target.versionStrategy === "zypper-exact" && target.manager === "zypper" && platform === "linux"
-          )) {
+          ) ||
+          (target.versionMajor !== undefined &&
+            (!Number.isSafeInteger(target.versionMajor) || target.versionMajor < 1))) {
         throw new Error(`Provisioning entry ${item.entryId} maps a package manager to the wrong platform.`);
       }
     }
