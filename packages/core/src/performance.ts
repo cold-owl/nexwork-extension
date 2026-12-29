@@ -65,16 +65,44 @@ export async function mapWithConcurrency<T, R>(
 ): Promise<R[]> {
   const results = new Array<R>(items.length);
   let nextIndex = 0;
+  let failed = false;
+  let failure: unknown;
   const workerCount = Math.min(items.length, Math.max(1, Math.floor(concurrency) || 1));
+
+  const recordFailure = (error: unknown): void => {
+    if (failed) return;
+    failed = true;
+    failure = error;
+  };
+
   const worker = async (): Promise<void> => {
-    while (true) {
-      throwIfAborted(signal);
+    while (!failed) {
+      try {
+        throwIfAborted(signal);
+      } catch (error) {
+        recordFailure(error);
+        return;
+      }
+
       const index = nextIndex++;
       if (index >= items.length) return;
-      results[index] = await mapper(items[index]!, index);
+
+      try {
+        results[index] = await mapper(items[index]!, index);
+      } catch (error) {
+        // Stop scheduling new items immediately, but let other in-flight
+        // mappers settle before returning so callers never inherit orphan work.
+        recordFailure(error);
+        return;
+      }
     }
   };
+
+  // Workers capture their own failures so Promise.all does not reject early
+  // while sibling workers are still using resources.
   await Promise.all(Array.from({ length: workerCount }, () => worker()));
+
+  if (failed) throw failure;
   throwIfAborted(signal);
   return results;
 }
