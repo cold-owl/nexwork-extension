@@ -640,6 +640,40 @@ export function parseCabalDependencies(text: string): ParsedTextDependency[] {
   return result;
 }
 
+
+export function parseNugetCentralPackages(text: string): Record<string, string> {
+  const properties = new Map<string, string>();
+  const propertyBlocks = text.matchAll(/<PropertyGroup\b[^>]*>([\s\S]*?)<\/PropertyGroup>/giu);
+  for (const block of propertyBlocks) {
+    for (const match of (block[1] ?? "").matchAll(/<([A-Za-z_][\w.-]*)>\s*([^<]+)\s*<\/\1>/gu)) {
+      properties.set(match[1]!, match[2]!.trim());
+    }
+  }
+  const resolveProperties = (value: string): string => {
+    let resolved = value.trim();
+    for (let pass = 0; pass < 8; pass += 1) {
+      const next = resolved.replace(/\$\(([^)]+)\)/gu, (token, name: string) =>
+        properties.get(name) ?? token
+      );
+      if (next === resolved) break;
+      resolved = next;
+    }
+    return resolved;
+  };
+
+  const result: Record<string, string> = {};
+  for (const match of text.matchAll(/<PackageVersion\b([^>]*?)(?:\/>|>([\s\S]*?)<\/PackageVersion>)/giu)) {
+    const attributes = match[1] ?? "";
+    const body = match[2] ?? "";
+    const name = /\b(?:Include|Update)\s*=\s*["']([^"']+)["']/iu.exec(attributes)?.[1];
+    const version = /\bVersion\s*=\s*["']([^"']+)["']/iu.exec(attributes)?.[1] ??
+      /<Version>\s*([^<]+)\s*<\/Version>/iu.exec(body)?.[1]?.trim();
+    if (!name || !version) continue;
+    result[name.toLowerCase()] = resolveProperties(version);
+  }
+  return result;
+}
+
 export function parseNugetProject(text: string): ParsedTextDependency[] {
   const result: ParsedTextDependency[] = [];
   const blocks = text.matchAll(/<PackageReference\b([^>]*?)(?:\/>|>([\s\S]*?)<\/PackageReference>)/giu);

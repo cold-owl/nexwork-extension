@@ -33,6 +33,7 @@ import {
   parseMavenPom,
   parseNugetLock,
   parseNugetProject,
+  parseNugetCentralPackages,
   parsePubspecLock,
   parsePubspecYaml,
   parseSwiftPackageManifest,
@@ -371,6 +372,7 @@ export class DependencyAnalyzer {
     const lockManagers: PackageManager[] = [];
     const gradleBuildScripts: Array<{ text: string; path: string }> = [];
     let gradleVersionCatalog: GradleVersionCatalog | undefined;
+    const nugetCentralVersions = new Map<string, string>();
 
     for (const manifest of project.manifests) {
       throwIfAborted(signal, "Dependency analysis cancelled.");
@@ -521,6 +523,11 @@ export class DependencyAnalyzer {
             });
           }
           manifestManagers.push("nuget");
+        } else if (manifest.kind === "dotnet-central-packages") {
+          for (const [name, version] of Object.entries(parseNugetCentralPackages(text))) {
+            nugetCentralVersions.set(name, version);
+          }
+          manifestManagers.push("nuget");
         } else if (manifest.kind === "nuget-lock") {
           lockEntries.push(...parseNugetLock(text).map((entry) => ({ ...entry, manager: "nuget" as const })));
           lockManagers.push("nuget");
@@ -668,6 +675,13 @@ export class DependencyAnalyzer {
             sourceManifest: buildScript.path
           });
         }
+      }
+    }
+    if (nugetCentralVersions.size > 0) {
+      for (const declaration of declarations) {
+        if (declaration.sourceKind !== "nuget" || declaration.requestedRange !== "*") continue;
+        const version = nugetCentralVersions.get(declaration.name.toLowerCase());
+        if (version) declaration.requestedRange = version;
       }
     }
 

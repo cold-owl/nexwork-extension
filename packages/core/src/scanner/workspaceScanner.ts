@@ -83,6 +83,7 @@ const PROJECT_MANIFEST_NAMES = new Set([
   "composer.lock",
   "gemfile",
   "gemfile.lock",
+  "directory.packages.props",
   ".ruby-version",
   ".php-version",
   ".java-version",
@@ -530,6 +531,7 @@ async function inspectManifest(
     ".deno-version": "deno-version",
     ".tool-versions": "tool-versions",
     "global.json": "global-json",
+    "directory.packages.props": "dotnet-central-packages",
     "pom.xml": "maven",
     "build.gradle": "gradle",
     "build.gradle.kts": "gradle",
@@ -602,6 +604,7 @@ async function inspectManifest(
       "go.work": "go",
       "composer.json": "composer",
       "composer.lock": "composer",
+      "directory.packages.props": "nuget",
       "gemfile": "bundler",
       "gemfile.lock": "bundler",
       "pom.xml": "maven",
@@ -709,8 +712,14 @@ function createWorkspaceStateFingerprint(
 }
 
 function mergeNestedProjects(projects: Map<string, DetectedProject>): DetectedProject[] {
+  const centralPackageProjects = [...projects.values()]
+    .filter((project) => project.manifests.some((manifest) => manifest.kind === "dotnet-central-packages"))
+    .map((project) => ({
+      root: project.root,
+      manifests: project.manifests.filter((manifest) => manifest.kind === "dotnet-central-packages")
+    }));
   const manifestRoots = [...projects.values()]
-    .filter((project) => project.manifests.length > 0)
+    .filter((project) => project.manifests.some((manifest) => manifest.kind !== "dotnet-central-packages"))
     .map((project) => project.root);
   const merged = new Map<string, DetectedProject>();
 
@@ -723,21 +732,38 @@ function mergeNestedProjects(projects: Map<string, DetectedProject>): DetectedPr
     target.packageManagers.push(...project.packageManagers);
   }
 
-  return [...merged.values()].map((project) => {
-    const confirmedLanguages = [...new Set(project.languages)].sort();
-    const manifests = project.manifests
-      .filter((manifest, index, all) => all.findIndex((candidate) => candidate.path === manifest.path) === index)
-      .sort((a, b) => a.path.localeCompare(b.path));
-    const inferredLanguages = inferLanguagesFromManifests(manifests, confirmedLanguages);
-    return {
-      ...project,
-      languages: confirmedLanguages,
-      inferredLanguages,
-      manifests,
-      frameworks: [...new Set(project.frameworks)].sort(),
-      packageManagers: [...new Set(project.packageManagers)].sort()
-    };
-  });
+  for (const project of merged.values()) {
+    if (!project.manifests.some((manifest) => manifest.kind === "dotnet-project")) continue;
+    const centralRoot = findNearestManifestRoot(
+      project.root,
+      centralPackageProjects.map((item) => item.root)
+    );
+    if (!centralRoot || centralRoot === project.root) continue;
+    const central = centralPackageProjects.find((item) => item.root === centralRoot);
+    if (central) project.manifests.push(...central.manifests);
+  }
+
+  return [...merged.values()]
+    .filter((project) => !(
+      project.languages.length === 0 &&
+      project.manifests.length > 0 &&
+      project.manifests.every((manifest) => manifest.kind === "dotnet-central-packages")
+    ))
+    .map((project) => {
+      const confirmedLanguages = [...new Set(project.languages)].sort();
+      const manifests = project.manifests
+        .filter((manifest, index, all) => all.findIndex((candidate) => candidate.path === manifest.path) === index)
+        .sort((a, b) => a.path.localeCompare(b.path));
+      const inferredLanguages = inferLanguagesFromManifests(manifests, confirmedLanguages);
+      return {
+        ...project,
+        languages: confirmedLanguages,
+        inferredLanguages,
+        manifests,
+        frameworks: [...new Set(project.frameworks)].sort(),
+        packageManagers: [...new Set(project.packageManagers)].sort()
+      };
+    });
 }
 
 function inferLanguagesFromManifests(

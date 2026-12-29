@@ -831,4 +831,45 @@ describe("DependencyAnalyzer", () => {
   });
 
 
+
+  it("resolves NuGet PackageReference versions from Directory.Packages.props", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, "src"), { recursive: true });
+    await writeFile(path.join(root, "Directory.Packages.props"), [
+      "<Project>",
+      "  <PropertyGroup><SerilogVersion>4.0.0</SerilogVersion></PropertyGroup>",
+      "  <ItemGroup>",
+      '    <PackageVersion Include="Newtonsoft.Json" Version="13.0.3" />',
+      '    <PackageVersion Include="Serilog" Version="$(SerilogVersion)" />',
+      "  </ItemGroup>",
+      "</Project>"
+    ].join("\n"));
+    await writeFile(path.join(root, "src", "App.csproj"), [
+      "<Project>",
+      "  <ItemGroup>",
+      '    <PackageReference Include="Newtonsoft.Json" />',
+      '    <PackageReference Include="Serilog" />',
+      '    <PackageReference Include="NUnit" Version="4.2.2" />',
+      "  </ItemGroup>",
+      "</Project>"
+    ].join("\n"));
+
+    const report = await analyze(root);
+    expect(report.projects).toHaveLength(1);
+    expect(report.projects[0]?.root).toBe(path.join(root, "src"));
+    expect(report.projects[0]?.packageManager).toBe("nuget");
+    expect(report.projects[0]?.dependencies).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        name: "Newtonsoft.Json", requestedRanges: ["13.0.3"]
+      }),
+      expect.objectContaining({
+        name: "Serilog", requestedRanges: ["4.0.0"]
+      }),
+      expect.objectContaining({
+        name: "NUnit", requestedRanges: ["4.2.2"]
+      })
+    ]));
+  });
+
+
 });

@@ -30,6 +30,7 @@ export interface ProjectManifest {
     | "gemfile-lock"
     | "dotnet-project"
     | "dotnet-solution"
+    | "dotnet-central-packages"
     | "global-json"
     | "pubspec"
     | "pubspec-lock"
