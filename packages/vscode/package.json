@@ -56,6 +56,11 @@
       {
         "command": "nexwork.revealProject",
         "title": "Nexwork: Reveal Project Folder"
+      },
+      {
+        "command": "nexwork.searchWorkspaceFiles",
+        "title": "Nexwork: Search Workspace Files",
+        "category": "Nexwork"
       }
     ],
     "viewsContainers": {

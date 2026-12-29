@@ -147,9 +147,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       await vscode.window.showInformationMessage("Nexwork is already scanning this workspace.");
       return;
     }
-    if (!this.getWebview()) {
-      this.openDashboard();
-    }
+    const dashboardWasOpen = Boolean(this.getWebview());
     const roots = vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath);
     if (!roots || roots.length === 0) {
       await this.postError("Open a workspace folder before scanning.");
@@ -202,6 +200,11 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
           this.lastScanState = { report, dependencies, plan, environmentInventory };
           this.workspaceTreeProvider?.update(report, dependencies);
           await this.postReport(report, dependencies, plan, environmentInventory);
+          if (!dashboardWasOpen) {
+            await vscode.window.showInformationMessage(
+              `Nexwork scan complete: ${report.projects.length} projects and ${dependencies.summary.total} dependencies analysed.`
+            );
+          }
         } catch (error) {
           if (controller.signal.aborted || isAbortError(error)) {
             await vscode.window.showInformationMessage("Nexwork workspace scan cancelled.");
@@ -218,6 +221,61 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
 
   cancelScan(): void {
     this.scanController?.abort();
+  }
+
+  async searchWorkspaceFiles(): Promise<void> {
+    if (!vscode.workspace.workspaceFolders?.length) {
+      await vscode.window.showInformationMessage("Open a workspace folder before searching files.");
+      return;
+    }
+    const rawQuery = await vscode.window.showInputBox({
+      title: "Nexwork: Search Workspace Files",
+      prompt: "Search file and folder names across the current workspace.",
+      placeHolder: "package.json, .ts, src/main..."
+    });
+    if (!rawQuery?.trim()) return;
+    const query = rawQuery.trim().replace(/[^\\p{L}\\p{N}._ /-]/gu, "");
+    if (!query) {
+      await vscode.window.showWarningMessage("Enter a file name, extension or path fragment.");
+      return;
+    }
+
+    const files = await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Window,
+        title: "Nexwork: searching workspace files",
+        cancellable: true
+      },
+      async (_progress, token) => vscode.workspace.findFiles(
+        `**/*${query}*`,
+        "**/{node_modules,.git,.venv,venv,dist,build,target,out,.next,.turbo}/**",
+        300,
+        token
+      )
+    );
+    if (!files || files.length === 0) {
+      await vscode.window.showInformationMessage(`No workspace files matched "${query}".`);
+      return;
+    }
+
+    const items = files.map((uri) => {
+      const folder = vscode.workspace.getWorkspaceFolder(uri);
+      return {
+        label: path.basename(uri.fsPath),
+        description: folder?.name ?? "",
+        detail: folder ? path.relative(folder.uri.fsPath, uri.fsPath) : uri.fsPath,
+        uri
+      };
+    });
+    const selected = await vscode.window.showQuickPick(items, {
+      title: "Nexwork: File Results",
+      placeHolder: `Choose a file matching "${query}" (${files.length}${files.length === 300 ? "+" : ""} results)`,
+      matchOnDescription: true,
+      matchOnDetail: true
+    });
+    if (!selected) return;
+    const document = await vscode.workspace.openTextDocument(selected.uri);
+    await vscode.window.showTextDocument(document, { preview: true });
   }
 
   async provisionMissingEnvironment(): Promise<void> {

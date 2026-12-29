@@ -23,6 +23,7 @@ export function activate(context: vscode.ExtensionContext): NexworkDashboardProv
     vscode.commands.registerCommand("nexwork.scanWorkspace", () => provider.scanWorkspace()),
     vscode.commands.registerCommand("nexwork.cancelExecution", () => provider.cancelExecution()),
     vscode.commands.registerCommand("nexwork.cancelScan", () => provider.cancelScan()),
+    vscode.commands.registerCommand("nexwork.searchWorkspaceFiles", () => provider.searchWorkspaceFiles()),
     vscode.commands.registerCommand("nexwork.revealProject", (item?: NexworkWorkspaceTreeItem) => {
       if (item?.resourceUri) return vscode.commands.executeCommand("revealInExplorer", item.resourceUri);
     }),
