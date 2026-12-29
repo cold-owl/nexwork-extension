@@ -20,7 +20,7 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - Per-platform structured setup guides with typed read-only probe references and existing Nexwork operation references; no arbitrary guide shell commands
 - Package manager detection from package manager metadata and lockfiles
 - Editor-independent dependency intelligence with normalized production/development declarations
-- npm, pnpm, Yarn, Bun, pip/uv/Poetry, CMake, Conan, Go modules, Cargo, Composer, Bundler, Deno, Dart Pub, NuGet, Maven, Gradle, SwiftPM, vcpkg, Bazel, SBT, Mix and Cabal dependency declaration analysis, with supported lockfile correlation (installed-state verification remains ecosystem-specific)
+- npm, pnpm, Yarn, Bun, pip/uv/Poetry, CMake, Conan, Go modules, Cargo, Composer, Bundler, Deno, Dart Pub, NuGet including `Directory.Packages.props`, Maven, Gradle build scripts and `libs.versions.toml` aliases/bundles, SwiftPM, vcpkg, Bazel, SBT, Mix and Cabal dependency declaration analysis, with supported lockfile correlation (installed-state verification remains ecosystem-specific)
 - PHP runtime requirement extraction from .php-version and Composer platform constraints
 - Deno, Dart and Swift toolchain requirements from version files and ecosystem manifests; Go's go.mod directive is treated as a minimum version
 - Declared, installed, lockfile, workspace, conflict, invalid-range, and mismatch status
@@ -29,6 +29,8 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - Pure, deterministic setup planner with dependency-aware DAG ordering and unified Environment Repair Engine v2 (`packages/core/src/repair`)
 - Provenance-preserving requirement extraction, deterministic dependency resolution, version-constraint merging/conflict detection, cycle detection, alternative provider matching, and repair-plan metadata integrated directly into `SetupPlan`
 - Unified execution pipeline: `environment-provision` operations execute through `ExecutionPolicy`, `ApprovalManager`, `ExecutionCoordinator` (serialized per DAG layer to avoid package-manager lock contention), `OperationRegistry`, and `FileOperationJournal`, with separate command-completion and post-install read-only probe verification statuses (`succeeded` vs `verification_failed`)
+- Native Workspace tree for projects, manifests, package managers and dependency versions, with Scan/Search/Dashboard toolbar actions
+- Dashboard section navigation and project/dependency filtering without building a second file index
 - Setup Center with real plan generation, Environment Requirements & Repair Graph view, action lifecycle state badges, action details, stale warnings, and optional exclusion controls
 - Plan stale detection tied to scanner, dependency, and environment-inventory state fingerprints
 - Secure editor-independent process runner with structured arguments, allowlisted environment, timeouts and cancellation

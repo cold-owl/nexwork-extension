@@ -29,7 +29,7 @@ The core includes a deterministic, bundled catalogue covering more than 100 entr
 - CMake `find_package` dependencies
 - Conan `conanfile.txt`, `conanfile.py`, and `conan.lock` correlation
 - Go `go.mod`/ `go.sum`, Cargo `Cargo.toml`/ `Cargo.lock`, Composer `composer.json`/ `composer.lock`, and Bundler `Gemfile`/ `Gemfile.lock` declarations and lock correlation
-- Deno imports/lockfile, Dart Pub dependencies/lockfile, NuGet `PackageReference`/ `packages.lock.json`, Maven POM, Gradle dependency declarations/lockfile and Swift Package.swift/Package.resolved correlation
+- Deno imports/lockfile, Dart Pub dependencies/lockfile, NuGet `PackageReference`, `Directory.Packages.props` and `packages.lock.json`, Maven POM, Gradle declarations plus `libs.versions.toml` aliases/bundles and lockfile, and Swift Package.swift/Package.resolved correlation
 - vcpkg and Bazel module manifests/lockfiles, .bazelversion, build-file and workspace markers
 - Scala SBT, Elixir Mix and Haskell Cabal dependency declaration analysis; local installed-state completeness varies by ecosystem
 - .php-version and Composer PHP platform constraints feed runtime requirement extraction; automated PHP provisioning remains provider-dependent

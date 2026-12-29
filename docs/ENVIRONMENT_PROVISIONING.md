@@ -61,7 +61,7 @@ yet cover every runtime, SDK, native library, package-manager distribution, vers
 service or driver. Linux mappings currently cover selected runtimes and build tools through
 APT, DNF, Pacman, Zypper and Alpine apk. Alpine additionally maps Java, Rust and Go as well as Node.js and Python; this is not complete distribution coverage. Some JDK package availability depends on the Alpine community repository being enabled. Some verified toolchains require multiple curated package IDs
 (for example Fedora Rust installs both `rust` and `cargo`); the resolver selects a mapping only when exactly one matching package
-manager executable is present in the bounded PATH inventory. Exact version pins are limited to selected WinGet mappings listed above; the public
+manager executable is present in the bounded PATH inventory. Exact version pins are limited to selected curated WinGet, APT, DNF and Zypper mappings listed above; the public
 `EnvironmentProvisioner.resolve()` API also requires detected manager names whenever multiple
 mappings exist. It does not infer a distribution, choose between multiple detected package
 databases, or silently substitute another manager. Nix and all package mappings not explicitly listed in the curated catalogue remain unsupported.

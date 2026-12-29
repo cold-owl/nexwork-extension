@@ -23,10 +23,10 @@ Nexwork uses a strict TypeScript monorepo with a VS Code-independent core.
 6. Source extensions and manifests are classified.
 7. Nested source folders are attached to the nearest manifest root.
 8. A structured `ScanReport` is combined with dependency analysis. Multi-root scanning and dependency analysis use profile-bounded concurrency; cancellation is propagated through directory enumeration, filesystem discovery and metadata inspection.
-7. A bounded PATH inventory records executable names and paths without running binaries; environment-variable names are collected without reading values.
-8. The Environment Library matches project manifests, languages, dependencies, package managers and machine observations. Unknown and ambiguous names are retained.
-9. The extension runs only registered read-only probes for matched catalogue entries.
-10. A bounded native-artifact scanner records exact header, library and package-config evidence from known roots; the results remain explicitly unverified and workspace warnings are emitted only for relevant library/SDK requirements.
+8. A bounded PATH inventory records executable names and paths without running binaries; environment-variable names are collected without reading values.
+9. The Environment Library matches project manifests, languages, dependencies, package managers and machine observations. Unknown and ambiguous names are retained.
+10. The extension runs only registered read-only probes for matched catalogue entries.
+11. A bounded native-artifact scanner records exact header, library and package-config evidence from known roots; the results remain explicitly unverified and workspace warnings are emitted only for relevant library/SDK requirements.
 
 ## Environment library flow
 
@@ -40,7 +40,7 @@ Nexwork uses a strict TypeScript monorepo with a VS Code-independent core.
 ## Dependency flow
 
 1. The VS Code adapter combines workspace scan reports.
-2. `DependencyAnalyzer` correlates JavaScript/TypeScript, Python, CMake/Conan, Go modules, Cargo, Composer, Bundler, Deno, Dart Pub, NuGet, Maven, Gradle, Swift Package Manager, vcpkg, Scala SBT, Elixir Mix and Haskell Cabal/Stack manifests and the lock formats that are supported.
+2. `DependencyAnalyzer` correlates JavaScript/TypeScript, Python, CMake/Conan, Go modules, Cargo, Composer, Bundler, Deno, Dart Pub, NuGet (including central `Directory.Packages.props`), Maven, Gradle (including `libs.versions.toml` aliases/bundles and lockfiles), Swift Package Manager, vcpkg, Bazel, Scala SBT, Elixir Mix and Haskell Cabal/Stack manifests and the lock formats that are supported.
 3. Parser depth varies by ecosystem. Declarations and lockfile-resolved versions are distinct from installed-state evidence; unavailable installed metadata remains unknown.
 4. Analysis concurrency is bounded by the active performance profile and can be cancelled.
 5. It reads local installed-package metadata only for ecosystems with explicit inspection support.
