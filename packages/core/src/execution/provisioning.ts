@@ -16,17 +16,50 @@ export interface EnvironmentRequirement {
   dependsOn?: readonly string[];
 }
 
+export interface ProvisioningPackageTarget {
+  manager: ProvisioningManager;
+  packageId: string;
+  /** True when the package manager requires an already-elevated host process. */
+  requiresElevation?: boolean;
+}
+
 export interface ProvisioningPackage {
   entryId: string;
   displayName: string;
-  packages: Partial<Record<ProvisioningPlatform, {
-    manager: ProvisioningManager;
-    packageId: string;
-    /** True when the package manager requires an already-elevated host process. */
-    requiresElevation?: boolean;
-  }>>;
+  /** Preferred package mapping for each platform. */
+  packages: Partial<Record<ProvisioningPlatform, ProvisioningPackageTarget>>;
+  /** Additional distro/package-manager mappings. Selected only when the manager is detected. */
+  alternativePackages?: Partial<Record<ProvisioningPlatform, readonly ProvisioningPackageTarget[]>>;
   /** Package-manager adapters do not guess at version syntax or silently ignore pins. */
   supportsVersionPin?: boolean;
+}
+
+/** Return all curated package mappings for an entry and platform. */
+export function getProvisioningPackageTargets(
+  definition: ProvisioningPackage,
+  platform: ProvisioningPlatform
+): ProvisioningPackageTarget[] {
+  const preferred = definition.packages[platform];
+  return [
+    ...(preferred ? [preferred] : []),
+    ...(definition.alternativePackages?.[platform] ?? [])
+  ];
+}
+
+/**
+ * Select a package mapping only when its manager is present. A sole mapping
+ * remains backward-compatible for callers that do not have a PATH inventory.
+ */
+export function selectProvisioningPackageTarget(
+  definition: ProvisioningPackage,
+  platform: ProvisioningPlatform,
+  availableManagers: readonly ProvisioningManager[] = []
+): ProvisioningPackageTarget | undefined {
+  const targets = getProvisioningPackageTargets(definition, platform);
+  if (availableManagers.length > 0) {
+    return targets.find((target) => availableManagers.includes(target.manager));
+  }
+  return targets.length === 1 ? targets[0] : undefined;
 }
 
 /** Curated package identifiers only. Values are never accepted from workspace files. */
@@ -35,24 +68,50 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     windows: { manager: "winget", packageId: "OpenJS.NodeJS.LTS" },
     linux: { manager: "apt-get", packageId: "nodejs", requiresElevation: true },
     macos: { manager: "brew", packageId: "node" }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "nodejs", requiresElevation: true },
+      { manager: "pacman", packageId: "nodejs", requiresElevation: true }
+    ]
   } },
   { entryId: "runtime.python", displayName: "Python 3", packages: {
     windows: { manager: "winget", packageId: "Python.Python.3.14" },
     linux: { manager: "apt-get", packageId: "python3", requiresElevation: true },
     macos: { manager: "brew", packageId: "python" }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "python3", requiresElevation: true },
+      { manager: "pacman", packageId: "python", requiresElevation: true }
+    ]
   } },
   { entryId: "runtime.java", displayName: "Eclipse Temurin JDK", packages: {
     windows: { manager: "winget", packageId: "EclipseAdoptium.Temurin.21.JDK" },
     linux: { manager: "apt-get", packageId: "openjdk-21-jdk", requiresElevation: true },
     macos: { manager: "brew", packageId: "temurin" }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "java-21-openjdk-devel", requiresElevation: true },
+      { manager: "pacman", packageId: "jdk21-openjdk", requiresElevation: true }
+    ]
   } },
   { entryId: "runtime.rust", displayName: "Rust toolchain", packages: {
     windows: { manager: "winget", packageId: "Rustlang.Rustup" },
+    linux: { manager: "apt-get", packageId: "rustc", requiresElevation: true }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "rust", requiresElevation: true },
+      { manager: "pacman", packageId: "rust", requiresElevation: true }
+    ]
   } },
   { entryId: "runtime.go", displayName: "Go", packages: {
     windows: { manager: "winget", packageId: "GoLang.Go" },
     linux: { manager: "apt-get", packageId: "golang-go", requiresElevation: true },
     macos: { manager: "brew", packageId: "go" }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "golang", requiresElevation: true },
+      { manager: "pacman", packageId: "go", requiresElevation: true }
+    ]
   } },
   { entryId: "runtime.dotnet", displayName: ".NET SDK", packages: {
     windows: { manager: "winget", packageId: "Microsoft.DotNet.SDK.10" },
@@ -62,26 +121,56 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     windows: { manager: "winget", packageId: "Kitware.CMake" },
     linux: { manager: "apt-get", packageId: "cmake", requiresElevation: true },
     macos: { manager: "brew", packageId: "cmake" }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "cmake", requiresElevation: true },
+      { manager: "pacman", packageId: "cmake", requiresElevation: true }
+    ]
   } },
   { entryId: "compiler.gcc", displayName: "GCC", packages: {
     linux: { manager: "apt-get", packageId: "build-essential", requiresElevation: true }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "gcc-c++", requiresElevation: true },
+      { manager: "pacman", packageId: "gcc", requiresElevation: true }
+    ]
   } },
   { entryId: "compiler.clang", displayName: "Clang", packages: {
     windows: { manager: "winget", packageId: "LLVM.LLVM" },
     linux: { manager: "apt-get", packageId: "clang", requiresElevation: true }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "clang", requiresElevation: true },
+      { manager: "pacman", packageId: "clang", requiresElevation: true }
+    ]
   } },
   { entryId: "build.ninja", displayName: "Ninja", packages: {
     windows: { manager: "winget", packageId: "Ninja-build.Ninja" },
     linux: { manager: "apt-get", packageId: "ninja-build", requiresElevation: true },
     macos: { manager: "brew", packageId: "ninja" }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "ninja-build", requiresElevation: true },
+      { manager: "pacman", packageId: "ninja", requiresElevation: true }
+    ]
   } },
   { entryId: "build.make", displayName: "GNU Make", packages: {
     linux: { manager: "apt-get", packageId: "make", requiresElevation: true }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "make", requiresElevation: true },
+      { manager: "pacman", packageId: "make", requiresElevation: true }
+    ]
   } },
   { entryId: "database.sqlite", displayName: "SQLite", packages: {
     windows: { manager: "winget", packageId: "SQLite.SQLite" },
     linux: { manager: "apt-get", packageId: "sqlite3", requiresElevation: true },
     macos: { manager: "brew", packageId: "sqlite" }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "sqlite", requiresElevation: true },
+      { manager: "pacman", packageId: "sqlite", requiresElevation: true }
+    ]
   } }
 ];
 
@@ -353,8 +442,12 @@ export function buildPackageCommand(
   catalog: readonly ProvisioningPackage[] = PROVISIONING_CATALOG
 ): { executable: ProvisioningManager; args: string[] } {
   const definition = catalog.find((item) => item.entryId === action.entryId);
-  const target = definition?.packages[action.platform];
-  if (!target || target.manager !== action.manager || target.packageId !== action.packageId ||
+  const target = definition
+    ? getProvisioningPackageTargets(definition, action.platform).find((candidate) =>
+        candidate.manager === action.manager && candidate.packageId === action.packageId
+      )
+    : undefined;
+  if (!target ||
       (target.requiresElevation ?? false) !== action.requiresElevation ||
       !isSafePackageId(action.packageId) || action.version) {
     throw new Error("Provisioning action does not exactly match a curated package mapping.");
@@ -385,7 +478,13 @@ export function validateProvisioningCatalog(catalog: readonly ProvisioningPackag
     ids.add(item.entryId);
     if (!item.displayName.trim()) throw new Error(`Provisioning entry ${item.entryId} has no display name.`);
     if (Object.keys(item.packages).length === 0) throw new Error(`Provisioning entry ${item.entryId} has no platform package mappings.`);
-    for (const [platform, target] of Object.entries(item.packages)) {
+    const mappings = [
+      ...Object.entries(item.packages).map(([platform, target]) => ({ platform, target })),
+      ...Object.entries(item.alternativePackages ?? {}).flatMap(([platform, targets]) =>
+        targets.map((target) => ({ platform, target }))
+      )
+    ];
+    for (const { platform, target } of mappings) {
       if (!target || !["windows", "linux", "macos"].includes(platform) ||
           !["winget", "brew", "apt-get", "dnf", "pacman"].includes(target.manager) ||
           !isSafePackageId(target.packageId)) {
@@ -395,6 +494,12 @@ export function validateProvisioningCatalog(catalog: readonly ProvisioningPackag
           target.manager === "brew" && platform !== "macos" ||
           ["apt-get", "dnf", "pacman"].includes(target.manager) && platform !== "linux") {
         throw new Error(`Provisioning entry ${item.entryId} maps a package manager to the wrong platform.`);
+      }
+    }
+    for (const platform of ["windows", "linux", "macos"] as const) {
+      const managers = getProvisioningPackageTargets(item, platform).map((target) => target.manager);
+      if (new Set(managers).size !== managers.length) {
+        throw new Error(`Provisioning entry ${item.entryId} repeats a manager mapping for ${platform}.`);
       }
     }
   }

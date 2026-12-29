@@ -78,6 +78,7 @@ export type {
 export {
   EnvironmentProvisioner,
   PROVISIONING_CATALOG,
+  getProvisioningPackageTargets,
   buildPackageCommand,
   validateProvisioningCatalog
 } from "./provisioning.js";
@@ -90,6 +91,7 @@ export type {
   ProvisioningGraph,
   ProvisioningManager,
   ProvisioningPackage,
+  ProvisioningPackageTarget,
   ProvisioningPlatform,
   ProvisioningResult
 } from "./provisioning.js";
