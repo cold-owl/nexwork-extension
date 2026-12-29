@@ -521,6 +521,10 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     await this.postPlanUpdated(plan);
   }
 
+  private async postExecutionProgress(progress: ExecutionProgress): Promise<void> {
+    await this.getWebview()?.postMessage({ type: "execution-progress", progress });
+  }
+
   private async postExecutionResult(run: ExecutionRun): Promise<void> {
     await this.getWebview()?.postMessage({ type: "execution-result", run });
   }
