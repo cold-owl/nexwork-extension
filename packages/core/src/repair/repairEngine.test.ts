@@ -955,13 +955,15 @@ describe("requirement extraction", () => {
     const pubspec = path.join(root, "pubspec.yaml");
     const packageSwift = path.join(root, "Package.swift");
     const goMod = path.join(root, "go.mod");
+    const goWork = path.join(root, "go.work");
     const contents = new Map<string, string>([
       [denoVersion, "2.1.4\n"],
       [dartVersion, "3.6.1\n"],
       [swiftVersion, "6.0.2\n"],
       [pubspec, "name: sample\nenvironment:\n  sdk: '>=3.4.0 <4.0.0'\n"],
       [packageSwift, "// swift-tools-version: 5.10\nimport PackageDescription\n"],
-      [goMod, "module example.com/sample\ngo 1.22\n"]
+      [goMod, "module example.com/sample\ngo 1.22\n"],
+      [goWork, "go 1.23\nuse ./module\n"]
     ]);
     const scan = makeScanReport(root, {
       projects: [{
@@ -973,7 +975,8 @@ describe("requirement extraction", () => {
           { kind: "swift-version", path: swiftVersion },
           { kind: "pubspec", path: pubspec },
           { kind: "swift-package", path: packageSwift },
-          { kind: "go-mod", path: goMod }
+          { kind: "go-mod", path: goMod },
+          { kind: "go-work", path: goWork }
         ],
         frameworks: [],
         packageManagers: ["pub", "deno"]
@@ -994,7 +997,8 @@ describe("requirement extraction", () => {
       expect.objectContaining({ manifestKind: "swift-package", versionConstraint: ">=5.10" })
     ]));
     expect(byId.get("runtime.go")?.provenance).toEqual(expect.arrayContaining([
-      expect.objectContaining({ manifestKind: "go-mod", versionConstraint: ">=1.22.0" })
+      expect.objectContaining({ manifestKind: "go-mod", versionConstraint: ">=1.22.0" }),
+      expect.objectContaining({ manifestKind: "go-work", versionConstraint: ">=1.23.0" })
     ]));
   });
 

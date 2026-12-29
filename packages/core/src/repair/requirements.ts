@@ -17,7 +17,7 @@ const RUNTIME_MANIFEST_KINDS: Readonly<Record<string, readonly string[]>> = {
   "runtime.node": ["node-version", "package-json", "tool-versions"],
   "runtime.python": ["python-version", "pyproject", "tool-versions"],
   "runtime.rust": ["rust-toolchain", "cargo", "tool-versions"],
-  "runtime.go": ["go-mod", "go-version", "tool-versions"],
+  "runtime.go": ["go-mod", "go-work", "go-version", "tool-versions"],
   "runtime.dotnet": ["global-json", "dotnet-project"],
   "runtime.java": ["maven", "gradle", "java-version", "tool-versions"],
   "runtime.ruby": ["ruby-version", "gemfile", "tool-versions"],
@@ -366,7 +366,7 @@ async function extractVersionFromManifest(
       return plain.split(/\r?\n/u)[0]?.trim() || undefined;
     }
   }
-  if (manifestKind === "go-mod") {
+  if (manifestKind === "go-mod" || manifestKind === "go-work") {
     const match = /^\s*go\s+([0-9]+(?:\.[0-9]+){0,2})/mu.exec(content);
     if (!match?.[1]) return undefined;
     const parts = match[1].split(".");
