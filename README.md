@@ -13,7 +13,8 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - Read-only filesystem scanning with exclusions, depth/file limits, malformed-manifest warnings, and symlink skipping
 - Source and manifest detection for JavaScript/TypeScript, Python, C/C++, Java, Rust, Go, C#, PHP, Ruby, Dart, Kotlin, Swift, Scala, Elixir, Haskell, Lua, Perl, R, SQL, shell and PowerShell
 - Deterministic Environment Knowledge Library with 100+ catalogue entries across runtimes, package managers, compilers, build systems, SDKs, libraries, frameworks, databases, services and developer tools
-- Bounded, read-only PATH executable inventory and environment-variable-name inventory (values are never collected)
+- Bounded, read-only PATH executable inventory and environment-variable-name inventory (values are never persisted)
+- Bounded native-development artifact evidence for OpenSSL, Boost, Eigen, Qt, SDL, CUDA and Windows SDK headers, libraries and package metadata; evidence is explicitly unverified and never substitutes for compile/link checks
 - Alias, executable, project-marker, dependency, language, framework and environment-variable matching with explicit unknown and ambiguous observations
 - Per-platform structured setup guides with typed read-only probe references and existing Nexwork operation references; no arbitrary guide shell commands
 - Package manager detection from package manager metadata and lockfiles

@@ -23,7 +23,8 @@ Nexwork uses a strict TypeScript monorepo with a VS Code-independent core.
 6. A structured `ScanReport` is combined with dependency analysis.
 7. A bounded PATH inventory records executable names and paths without running binaries; environment-variable names are collected without reading values.
 8. The Environment Library matches project manifests, languages, dependencies, package managers and machine observations. Unknown and ambiguous names are retained.
-9. The extension runs only registered read-only probes for matched catalogue entries and posts the inventory and results to the dashboard.
+9. The extension runs only registered read-only probes for matched catalogue entries.
+10. A bounded native-artifact scanner records exact header, library and package-config evidence from known roots; the results remain explicitly unverified and workspace warnings are emitted only for relevant library/SDK requirements.
 
 ## Environment library flow
 
@@ -32,6 +33,7 @@ Nexwork uses a strict TypeScript monorepo with a VS Code-independent core.
 3. Matching is deterministic and category-aware. Multiple candidates in the same category remain explicitly ambiguous; unmatched evidence is preserved.
 4. Guide resolution selects Windows, Linux or macOS reference data. Probe steps must resolve to a registered read-only `ToolchainProbe`; other steps are manual or references to existing typed Nexwork operations.
 5. Catalogue entries do not contain arbitrary shell commands or dynamic installer scripts. A catalogue match does not authorize execution or imply that an item can be installed.
+6. Native header/library/package-config evidence is separate from executable probes. It can establish that files were found, but not that the compiler can include/link them or that ABI, architecture, workload and SDK compatibility are correct.
 
 ## Dependency flow
 
@@ -97,5 +99,7 @@ Validation never invents a result. Missing tools, unavailable evidence, and skip
 - The dashboard cannot supply unrestricted executable paths or arbitrary shell commands.
 
 The scanner and environment inventory never execute project code or write to the workspace. PATH discovery is bounded by directory, file and observation limits. Environment-variable values are deliberately excluded. The library is deterministic and does not require an AI provider.
+
+Native artifact evidence currently covers OpenSSL, Boost, Eigen, Qt, SDL, CUDA Toolkit and Windows SDK with bounded exact-file checks; it never runs a compiler or claims a successful link.
 
 Environment provisioning is limited to the curated `PROVISIONING_CATALOG` allowlist (Windows user-scope `winget`, macOS `brew`, and Linux `apt-get`, `dnf` or `pacman` when that manager is detected and the host is already elevated). Arbitrary shell commands, PATH editing, automatic elevation (`sudo`/UAC), driver/SDK replacement, version-pinned installs, and service provisioning remain outside the supported executor. Catalogue-only and partial entries provide discovery and guidance, not a promise of automatic repair.

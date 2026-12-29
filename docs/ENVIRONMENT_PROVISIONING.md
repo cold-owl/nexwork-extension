@@ -57,7 +57,7 @@ Execution results and verification statuses are persisted in `FileOperationJourn
 
 ## Deliberate limitations
 
-This is a controlled first adapter layer, not universal machine provisioning. It does not
+This is a controlled first adapter layer, not universal machine provisioning. Read-only native-artifact evidence currently covers OpenSSL, Boost, Eigen, Qt, SDL, CUDA Toolkit and Windows SDK, but it does not compile/link against them or prove ABI compatibility. Automated provisioning does not
 yet cover every runtime, SDK, native library, package-manager distribution, version manager,
 service or driver. Linux mappings currently cover common runtimes and build tools through
 APT, DNF and Pacman. Some verified toolchains require multiple curated package IDs
