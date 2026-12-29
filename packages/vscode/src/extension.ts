@@ -37,9 +37,7 @@ export function activate(context: vscode.ExtensionContext): NexworkDashboardProv
     vscode.commands.registerCommand("nexwork.loadMoreFiles", (uri?: vscode.Uri) => fileTree.loadMore(uri)),
     vscode.commands.registerCommand("nexwork.revealFile", (item?: NexworkFileTreeItem) => {
       if (item?.resourceUri) return vscode.commands.executeCommand("revealInExplorer", item.resourceUri);
-    }),
-    vscode.commands.registerCommand("nexwork.inspectHistory", () => provider.inspectHistory()),
-    vscode.commands.registerCommand("nexwork.provisionEnvironment", () => provider.provisionMissingEnvironment())
+    })
   );
   return provider;
 }
