@@ -829,7 +829,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     const reports = await mapWithConcurrency(
       roots,
       budget.workspaceConcurrency,
-      (root) => this.scanner.scan(root, { profile, signal }),
+      (root) => this.scanner.scan(root, { profile, ...(signal ? { signal } : {}) }),
       signal
     );
     throwIfScanCancelled(signal);
@@ -847,7 +847,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       return false;
     }
     // Check live PATH executable fingerprint (bounded read-only discovery, no env values read).
-    const pathInventory = await discoverPathExecutables({ profile, signal });
+    const pathInventory = await discoverPathExecutables({ profile, ...(signal ? { signal } : {}) });
     throwIfScanCancelled(signal);
     const freshPathFingerprint = computePathFingerprint({
       generatedAt: "",
