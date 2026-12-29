@@ -287,7 +287,7 @@ export class WorkspaceScanner {
                 nestedProjectProbeLimitWarningEmitted = true;
                 warnings.push({
                   path: entryPath,
-                  message: `Nested-project inspection was truncated by its safety limits; this generated folder was skipped.`
+                  message: `The scan-wide nested-project inspection budget (${maxNestedProjectProbeEntries} entries) was exhausted; remaining generated folders were skipped.`
                 });
               }
               continue;
