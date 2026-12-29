@@ -37,6 +37,7 @@ export interface ProjectManifest {
     | "deno-lock"
     | "vcpkg"
     | "vcpkg-config"
+    | "vcpkg-lock"
     | "rust-toolchain"
     | "ruby-version"
     | "java-version"

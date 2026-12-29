@@ -98,6 +98,7 @@ const PROJECT_MANIFEST_NAMES = new Set([
   "deno.lock",
   "vcpkg.json",
   "vcpkg-configuration.json",
+  "vcpkg-lock.json",
   "rust-toolchain",
   "rust-toolchain.toml",
   ".nvmrc",
@@ -479,6 +480,7 @@ async function inspectManifest(
     "deno.lock": "deno-lock",
     "vcpkg.json": "vcpkg",
     "vcpkg-configuration.json": "vcpkg-config",
+    "vcpkg-lock.json": "vcpkg-lock",
     "rust-toolchain": "rust-toolchain",
     "rust-toolchain.toml": "rust-toolchain",
     ".nvmrc": "node-version",
@@ -544,7 +546,9 @@ async function inspectManifest(
       "package.swift": "swift",
       "package.resolved": "swift",
       "build.sbt": "sbt",
-      "mix.exs": "mix"
+      "mix.exs": "mix",
+      "vcpkg.json": "vcpkg",
+      "vcpkg-lock.json": "vcpkg"
     };
     const manager = managerByManifest[lowerName];
     if (manager) project.packageManagers.push(manager);

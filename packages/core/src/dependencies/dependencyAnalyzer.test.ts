@@ -626,4 +626,30 @@ describe("DependencyAnalyzer", () => {
     });
   });
 
+
+  it("analyzes vcpkg manifest and lockfile dependencies", async () => {
+    const root = await fixture();
+    await writeJson(path.join(root, "vcpkg.json"), {
+      name: "native-app",
+      version: "1.0.0",
+      dependencies: [
+        "fmt",
+        { name: "boost", "version>=": "1.82.0" }
+      ]
+    });
+    await writeJson(path.join(root, "vcpkg-lock.json"), {
+      version: 1,
+      dependencies: [
+        { name: "fmt", version: "10.2.1" },
+        { name: "boost", version: "1.83.0" }
+      ]
+    });
+    const report = await analyze(root);
+    expect(report.projects[0]?.packageManager).toBe("vcpkg");
+    expect(report.projects[0]?.dependencies).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "fmt", packageManager: "vcpkg", lockfileStatus: "matched", lockfileVersion: "10.2.1" }),
+      expect.objectContaining({ name: "boost", packageManager: "vcpkg", lockfileStatus: "matched", lockfileVersion: "1.83.0" })
+    ]));
+  });
+
 });

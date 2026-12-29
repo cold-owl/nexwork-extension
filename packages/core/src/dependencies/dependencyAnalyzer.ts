@@ -29,6 +29,8 @@ import {
   parsePubspecYaml,
   parseSwiftPackageManifest,
   parseSwiftResolved,
+  parseVcpkgLock,
+  parseVcpkgManifest,
   parseJson,
   parsePackageLock,
   parsePnpmLock,
@@ -542,6 +544,20 @@ export class DependencyAnalyzer {
             lockManagers.push("swiftpm");
             lockfileManagers.push("swiftpm");
           }
+        } else if (manifest.kind === "vcpkg") {
+          if (path.basename(manifest.path).toLowerCase() === "vcpkg.json") {
+            for (const dependency of parseVcpkgManifest(text)) {
+              declarations.push({
+                name: dependency.name, requestedRange: dependency.requestedRange,
+                type: dependency.type, sourceKind: "vcpkg", sourceManifest: manifest.path
+              });
+            }
+            manifestManagers.push("vcpkg");
+          } else {
+            lockEntries.push(...parseVcpkgLock(text).map((entry) => ({ ...entry, manager: "vcpkg" as const })));
+            lockManagers.push("vcpkg");
+            lockfileManagers.push("vcpkg");
+          }
         } else if (manifest.kind === "python-version") {
           runtimeRequirement = text.trim();
         } else if (manifest.kind === "npm-lock") {
@@ -1024,7 +1040,7 @@ function dependencyManagerFor(
   const ecosystemManager: Readonly<Record<string, PackageManager>> = {
     cargo: "cargo", go: "go", composer: "composer", bundler: "bundler",
     deno: "deno", pub: "pub", nuget: "nuget", maven: "maven",
-    gradle: "gradle", swiftpm: "swiftpm"
+    gradle: "gradle", swiftpm: "swiftpm", vcpkg: "vcpkg"
   };
   for (const sourceKind of sourceKinds) {
     const manager = ecosystemManager[sourceKind];
@@ -1069,7 +1085,8 @@ function lockKindToPackageManager(kind: ProjectManifest["kind"]): PackageManager
     "pubspec-lock": "pub",
     "nuget-lock": "nuget",
     "gradle-lock": "gradle",
-    "swift-package": "swiftpm"
+    "swift-package": "swiftpm",
+    "vcpkg-lock": "vcpkg"
   };
   return managers[kind];
 }
@@ -1187,7 +1204,7 @@ function versionSatisfies(version: string, range: string, manager: PackageManage
     return intervalVersionSatisfies(version, range) ??
       semver.satisfies(semver.coerce(version) ?? version, range, { includePrerelease: true });
   }
-  if (["cargo", "composer", "deno", "pub", "swiftpm"].includes(manager)) {
+  if (["cargo", "composer", "deno", "pub", "swiftpm", "vcpkg"].includes(manager)) {
     const candidate = semver.coerce(version);
     return Boolean(candidate && semver.validRange(range) &&
       semver.satisfies(candidate, range, { includePrerelease: true }));
@@ -1226,7 +1243,7 @@ function isValidRange(range: string, manager: PackageManager, sourceKind?: strin
   if (manager === "nuget" || manager === "maven" || manager === "gradle") {
     return /^[[(]?\s*[0-9A-Za-z.+_-]*(?:\s*,\s*[0-9A-Za-z.+_-]*)?\s*[)\]]?$/u.test(range);
   }
-  if (["cargo", "composer", "deno", "pub", "swiftpm"].includes(manager)) {
+  if (["cargo", "composer", "deno", "pub", "swiftpm", "vcpkg"].includes(manager)) {
     return semver.validRange(range) !== null || /^[0-9][0-9A-Za-z.*+_-]*$/u.test(range);
   }
   return /^[0-9][0-9A-Za-z.*+_-]*$/u.test(range);

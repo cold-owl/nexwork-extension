@@ -19,6 +19,11 @@ export type PackageManager =
   | "gradle"
   | "nuget"
   | "swiftpm"
+  | "vcpkg"
+  | "bazel"
+  | "sbt"
+  | "mix"
+  | "stack"
   | "multiple"
   | "unknown";
 

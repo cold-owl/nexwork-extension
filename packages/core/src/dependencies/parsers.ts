@@ -495,6 +495,48 @@ export function parseCargoManifest(text: string): ParsedTextDependency[] {
   return result;
 }
 
+
+export function parseVcpkgManifest(text: string): ParsedTextDependency[] {
+  const parsed = parseJson(text);
+  const result: ParsedTextDependency[] = [];
+  const dependencies = Array.isArray(parsed.dependencies) ? parsed.dependencies : [];
+  for (const item of dependencies) {
+    if (typeof item === "string") {
+      result.push({ name: item, requestedRange: "*", type: "production" });
+      continue;
+    }
+    if (!isRecord(item)) continue;
+    const name = readString(item.name);
+    if (!name) continue;
+    const requestedRange = readString(item["version>="]) ??
+      readString(item.version) ??
+      readString(item["version>"]) ??
+      "*";
+    result.push({ name, requestedRange, type: "production" });
+  }
+  const overrides = Array.isArray(parsed.overrides) ? parsed.overrides : [];
+  for (const item of overrides) {
+    if (!isRecord(item)) continue;
+    const name = readString(item.name);
+    const version = readString(item.version);
+    if (name && version) result.push({ name, requestedRange: version, type: "production" });
+  }
+  return result;
+}
+
+export function parseVcpkgLock(text: string): LockfileEntry[] {
+  const parsed = parseJson(text);
+  const dependencies = Array.isArray(parsed.dependencies) ? parsed.dependencies : [];
+  const entries: LockfileEntry[] = [];
+  for (const item of dependencies) {
+    if (!isRecord(item)) continue;
+    const name = readString(item.name);
+    const version = readString(item.version);
+    if (name && version) entries.push({ name, version });
+  }
+  return entries;
+}
+
 export function parseNugetProject(text: string): ParsedTextDependency[] {
   const result: ParsedTextDependency[] = [];
   const blocks = text.matchAll(/<PackageReference\b([^>]*?)(?:\/>|>([\s\S]*?)<\/PackageReference>)/giu);
