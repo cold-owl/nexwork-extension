@@ -11,16 +11,15 @@ Nexwork DevSetup is a VS Code development environment control center that perfor
 1. **Scan (read-only):** Detects JavaScript/TypeScript, Python, C, and C++ projects, manifests, lockfiles, and frameworks without executing project code.
 2. **Analyze:** Correlates declared dependencies against lockfiles and local `node_modules` / `.venv` metadata.
 3. **Plan:** Generates a deterministic DAG plan with risk classifications, prerequisites, and stale-state fingerprinting.
-4. **Approve & execute:** Read-only probes run automatically; file changes, package installs, CMake configure/build, and project scripts require explicit approval.
-5. **Verify & recover:** Separately reports command completion, setup completion, verification status, and recovery status.
+4. **Review & apply:** Review included actions, targets, risks and security disclosures, then use one **Approve & Run** confirmation. Nexwork creates exact action-bound approvals internally and runs read-only checks first.
+5. **Verify & recover:** Reports command completion, setup completion, verification status and recovery status, then automatically rescans after successful changes.
 
 ## Commands
 
 - **Nexwork: Open Dashboard**
 - **Nexwork: Scan Workspace**
-- **Nexwork: Cancel Execution**
-- **Nexwork: Inspect History**
-- **Nexwork: Provision Missing Environment Tools** — uses the unified repair pipeline to offer only tools confirmed missing by registered read-only probes; each package installation requires explicit approval bound through `ApprovalManager`, runs via `ExecutionCoordinator`, records verification results in the operation journal, and re-scans afterward.
+
+File search, refresh and reveal actions are available from the optional Files view. Operation history loads automatically in the Dashboard.
 
 ## Install and uninstall (VSIX)
 

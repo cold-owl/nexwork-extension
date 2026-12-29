@@ -63,7 +63,7 @@ The separate `nexwork.files` view is deliberately not a second workspace scanner
 3. `SetupPlanner.generateUnifiedPlan()` embeds `RepairPlanMetadata` (requirements, DAG, conflicts, manual/unsupported lists, action states, inventory fingerprint) into `SetupPlan` and generates typed `provision-environment` actions alongside regular setup/validation actions.
 4. `ExecutionPolicy`, `ApprovalManager`, `ExecutionCoordinator`, `OperationRegistry`, and `FileOperationJournal` execute both regular setup actions and `environment-provision` actions through one authoritative pathway. Provisioning actions are serialized within each DAG layer to avoid shared package-manager lock contention.
 5. `environment-provision` verifies completion using registered read-only `TOOLCHAIN_DEFINITIONS` probes. Installer exit code `0` with a failing probe is recorded as `verification_failed` (not `succeeded`).
-6. The VS Code `provisionMissingEnvironment` command delegates to this same unified pipeline and re-scans the workspace afterward.
+6. The Dashboard's single **Approve & Run** action creates separate approvals bound to each included action through `ApprovalManager` and submits the unified plan to `ExecutionCoordinator`. Read-only checks run first, provisioning steps are serialized, and the workspace is rescanned after successful changes.
 
 ## Planning flow
 

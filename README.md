@@ -78,13 +78,10 @@ The debug configuration uses `.vscode/launch.json` and the extension entry point
 
 - `Nexwork: Open Dashboard`
 - `Nexwork: Scan Workspace`
-- `Nexwork: Cancel Execution`
-- `Nexwork: Inspect History`
-- `Nexwork: Provision Missing Environment Tools`
 - `Nexwork: Search Workspace Files` (on-demand filename/path-fragment search through VS Code's workspace search provider; capped at 300 results)
 - `Nexwork: Refresh Files` (refreshes the native Files tree)
 
-The command `Nexwork: Scan Workspace` also works from the Command Palette. It is read-only and does not install packages or edit files. Environment inventory records executable names and paths from PATH plus environment-variable names only; it never reads environment-variable values or executes unknown commands.
+The Dashboard analyzes the workspace with read-only checks, then presents one review of project changes and environment setup. A single **Approve & Run** confirmation creates separate approvals bound to each included action; read-only checks run automatically first, and the workspace is rescanned after successful changes. Environment inventory records executable names and paths from PATH plus environment-variable names only; it never reads environment-variable values or executes unknown commands.
 
 ## Package VSIX
 
