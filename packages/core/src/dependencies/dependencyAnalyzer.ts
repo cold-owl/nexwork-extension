@@ -61,6 +61,7 @@ import type {
   DependencyAnalysisReport,
   InstalledNodePackage,
   InstalledPythonPackage,
+  InstalledComposerPackage,
   LockfileEntry,
   PackageManager
 } from "./types.js";
@@ -205,6 +206,14 @@ export class DependencyAnalyzer {
     input.warnings.push(...pythonInstalled.warnings);
     const pythonMetadata = pythonInstalled.packages;
     input.pythonEnvironmentStatus = pythonInstalled.environmentStatus;
+    const composerInstalled = await readInstalledComposerPackages(
+      project.root,
+      input.declarations,
+      maxMetadataFileBytes,
+      signal
+    );
+    input.warnings.push(...composerInstalled.warnings);
+    const composerMetadata = composerInstalled.packages;
     const grouped = new Map<string, ParsedDeclaration[]>();
     for (const declaration of input.declarations) {
       throwIfAborted(signal, "Dependency analysis cancelled.");
@@ -221,6 +230,7 @@ export class DependencyAnalyzer {
         input,
         nodeMetadata,
         pythonMetadata,
+        composerMetadata,
         workspaceContext.packages
       )
     );
@@ -253,6 +263,7 @@ export class DependencyAnalyzer {
     input: ProjectInput,
     nodeMetadata: Map<string, InstalledNodePackage>,
     pythonMetadata: Map<string, InstalledPythonPackage>,
+    composerMetadata: Map<string, InstalledComposerPackage>,
     workspacePackages: Map<string, WorkspacePackage>
   ): DependencyRecord {
     const name = declarations[0]?.name ?? normalizedName;
@@ -275,14 +286,17 @@ export class DependencyAnalyzer {
     );
     const nodePackage = nodeMetadata.get(normalizedName);
     const pythonPackage = pythonMetadata.get(normalizedName);
-    const installedVersion = workspace?.version ?? nodePackage?.version ?? pythonPackage?.version;
+    const composerPackage = composerMetadata.get(normalizedName);
+    const installedVersion = workspace?.version ?? nodePackage?.version ?? pythonPackage?.version ?? composerPackage?.version;
     const installedStatus = workspace
       ? workspace.version ? "installed" : "unknown"
       : nodePackage
         ? nodePackage.version ? "installed" : "unknown"
         : pythonPackage
           ? pythonPackage.version ? "installed" : "unknown"
-          : dependencyManager === "npm" || dependencyManager === "pnpm" ||
+          : composerPackage
+            ? composerPackage.version ? "installed" : "unknown"
+            : dependencyManager === "npm" || dependencyManager === "pnpm" ||
               dependencyManager === "yarn" || dependencyManager === "bun"
             ? "missing"
             : dependencyManager === "pip" || dependencyManager === "uv" ||
@@ -1711,6 +1725,61 @@ async function readInstalledNodePackages(
         kind: "malformed"
       });
     }
+  }
+  return { packages: result, warnings };
+}
+
+
+async function readInstalledComposerPackages(
+  root: string,
+  declarations: readonly ParsedDeclaration[],
+  maxMetadataFileBytes?: number,
+  signal?: AbortSignal
+): Promise<{
+  packages: Map<string, InstalledComposerPackage>;
+  warnings: DependencyWarning[];
+}> {
+  const result = new Map<string, InstalledComposerPackage>();
+  const warnings: DependencyWarning[] = [];
+  const declaredNames = new Set(
+    declarations
+      .filter((declaration) => declaration.sourceKind === "composer")
+      .map((declaration) => normalizePackageName(declaration.name))
+  );
+  if (declaredNames.size === 0) return { packages: result, warnings };
+
+  const installedPath = path.join(root, "vendor", "composer", "installed.json");
+  try {
+    throwIfAborted(signal, "Dependency analysis cancelled.");
+    const parsed: unknown = parseJson(
+      await readUtf8FileBounded(installedPath, maxMetadataFileBytes)
+    );
+    const packages = Array.isArray(parsed)
+      ? parsed
+      : isRecord(parsed) && Array.isArray(parsed.packages)
+        ? parsed.packages
+        : [];
+    for (const item of packages) {
+      throwIfAborted(signal, "Dependency analysis cancelled.");
+      if (!isRecord(item)) continue;
+      const name = readString(item.name);
+      if (!name) continue;
+      const normalized = normalizePackageName(name);
+      if (!declaredNames.has(normalized)) continue;
+      const version = readString(item.pretty_version) ?? readString(item.version);
+      result.set(normalized, {
+        name,
+        ...(version ? { version: version.replace(/^v(?=\d)/u, "") } : {})
+      });
+    }
+  } catch (error) {
+    if (isErrorCode(error, "ENOENT")) return { packages: result, warnings };
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    warnings.push({
+      path: installedPath,
+      message: error instanceof Error ? error.message : "Unable to read Composer installed package metadata",
+      kind: "malformed"
+    });
   }
   return { packages: result, warnings };
 }

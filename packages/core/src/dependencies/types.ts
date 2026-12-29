@@ -149,3 +149,8 @@ export interface InstalledPythonPackage {
   version?: string;
   requiresPython?: string;
 }
+
+export interface InstalledComposerPackage {
+  name: string;
+  version?: string;
+}

@@ -513,11 +513,26 @@ describe("DependencyAnalyzer", () => {
       packages: [{ name: "monolog/monolog", version: "3.0.0" }],
       "packages-dev": [{ name: "phpunit", version: "10.5.0" }]
     });
+    await writeJson(path.join(composerRoot, "vendor", "composer", "installed.json"), {
+      packages: [{ name: "monolog/monolog", pretty_version: "3.0.0", version: "3.0.0.0" }]
+    });
     const composer = await analyze(composerRoot);
     expect(composer.projects[0]?.packageManager).toBe("composer");
     expect(composer.projects[0]?.dependencies).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: "monolog/monolog", packageManager: "composer", lockfileStatus: "matched", lockfileVersion: "3.0.0" }),
-      expect.objectContaining({ name: "phpunit", types: ["development"], lockfileStatus: "matched" })
+      expect.objectContaining({
+        name: "monolog/monolog",
+        packageManager: "composer",
+        installedStatus: "installed",
+        installedVersion: "3.0.0",
+        lockfileStatus: "matched",
+        lockfileVersion: "3.0.0"
+      }),
+      expect.objectContaining({
+        name: "phpunit",
+        types: ["development"],
+        installedStatus: "unknown",
+        lockfileStatus: "matched"
+      })
     ]));
 
     const rubyRoot = await fixture();
