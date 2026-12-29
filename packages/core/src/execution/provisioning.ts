@@ -276,7 +276,7 @@ export interface ProvisioningExecutionOptions {
   elevatedHostConfirmed?: boolean;
   signal?: AbortSignal;
   /** Must run a registered read-only probe after installation; success alone is not proof of a usable toolchain. */
-  verify: (action: ProvisioningAction) => Promise<{ verified: boolean; details: string }>;
+  verify: (action: ProvisioningAction) => Promise<{ verified: boolean; details: string; version?: string }>;
   onResult?: (result: ProvisioningResult) => void | Promise<void>;
 }
 
@@ -474,7 +474,7 @@ export class EnvironmentProvisioner {
           });
           continue;
         }
-        let verification: { verified: boolean; details: string };
+        let verification: { verified: boolean; details: string; version?: string };
         try {
           verification = await options.verify(action);
         } catch (error) {
@@ -483,13 +483,18 @@ export class EnvironmentProvisioner {
             details: error instanceof Error ? error.message : "Post-install verification failed."
           };
         }
+        const versionMatches = !action.version ||
+          normalizePinnedVersion(verification.version ?? "") === action.version;
+        const verificationPassed = verification.verified && versionMatches;
         layerResults.push({
           actionId: action.id,
-          status: verification.verified ? "succeeded" : "failed",
+          status: verificationPassed ? "succeeded" : "failed",
           packageId: action.packageId, manager: action.manager, process,
-          details: verification.verified
-            ? `Installed ${[action.packageId, ...(action.additionalPackageIds ?? [])].join(", ")}; post-install verification passed: ${verification.details}`
-            : `Package manager completed, but post-install verification did not pass: ${verification.details}`
+          details: verificationPassed
+            ? `Installed ${[action.packageId, ...(action.additionalPackageIds ?? [])].join(", ")}${action.version ? ` at exact version ${action.version}` : ""}; post-install verification passed: ${verification.details}`
+            : action.version && verification.verified && !versionMatches
+              ? `Package manager completed, but exact version ${action.version} was not confirmed (reported: ${verification.version ?? "unknown"}). ${verification.details}`
+              : `Package manager completed, but post-install verification did not pass: ${verification.details}`
         });
       }
       for (const result of layerResults) {

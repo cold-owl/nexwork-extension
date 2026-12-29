@@ -415,6 +415,28 @@ describe("dependency resolution", () => {
     expect(pacman.requirements[0]?.resolvedProvider?.manager).toBe("pacman");
   });
 
+  it("resolves exact Node.js pins for WinGet and refuses ranges", () => {
+    const probes = [
+      { entryId: "runtime.node", entryName: "Node.js", probeId: "node", status: "unavailable" }
+    ];
+    const exact = resolveRepairDependencies({
+      platform: "windows",
+      requirements: [makeReq("runtime.node", "Node.js", { versionConstraint: "22.14.0" })],
+      inventory: makeInventory("C:\\workspace", probes)
+    });
+    expect(exact.requirements[0]?.status).toBe("missing");
+    expect(exact.requirements[0]?.resolvedProvider?.version).toBe("22.14.0");
+    expect(exact.requirements[0]?.resolvedProvider?.supportsVersionPin).toBe(true);
+
+    const range = resolveRepairDependencies({
+      platform: "windows",
+      requirements: [makeReq("runtime.node", "Node.js", { versionConstraint: ">=22 <23" })],
+      inventory: makeInventory("C:\\workspace", probes)
+    });
+    expect(range.requirements[0]?.status).toBe("unsupported");
+    expect(range.requirements[0]?.reason).toContain("exact semantic-version pins");
+  });
+
   it("does not propose a Windows install when WinGet is absent from machine inventory", () => {
     const inventory = {
       ...makeInventory("C:\\workspace", [

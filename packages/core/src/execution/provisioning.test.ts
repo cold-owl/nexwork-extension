@@ -56,9 +56,9 @@ describe("EnvironmentProvisioner", () => {
     expect(pacman.valid).toBe(true);
     expect(pacman.actions[0]?.manager).toBe("pacman");
 
-    const unknownManager = provisioner.resolve([{ entryId: "runtime.node" }], "linux", [], ["zypper"]);
+    const unknownManager = provisioner.resolve([{ entryId: "runtime.node" }], "linux", [], ["yum"]);
     expect(unknownManager.valid).toBe(false);
-    expect(unknownManager.unresolved[0]?.reason).toContain("zypper");
+    expect(unknownManager.unresolved[0]?.reason).toContain("yum");
 
     const ambiguousManagers = provisioner.resolve(
       [{ entryId: "runtime.node" }],
@@ -70,12 +70,46 @@ describe("EnvironmentProvisioner", () => {
     expect(ambiguousManagers.unresolved[0]?.reason).toContain("apt-get, dnf");
   });
 
-  it("rejects version pins when an adapter cannot guarantee the requested version", () => {
+  it("rejects version ranges when the selected adapter only supports exact versions", () => {
     const graph = new EnvironmentProvisioner().resolve([
-      { entryId: "runtime.node", version: "22.1.0" }
+      { entryId: "runtime.node", version: ">=22 <23" }
     ], "windows");
     expect(graph.valid).toBe(false);
-    expect(graph.unresolved[0]?.reason).toContain("cannot guarantee version");
+    expect(graph.unresolved[0]?.reason).toContain("exact semantic version");
+  });
+
+  it("supports exact WinGet versions and emits the pinned version as a separate argument", () => {
+    const graph = new EnvironmentProvisioner().resolve([
+      { entryId: "runtime.node", version: "v22.14.0" }
+    ], "windows");
+    expect(graph.valid).toBe(true);
+    expect(graph.actions[0]?.version).toBe("22.14.0");
+    expect(buildPackageCommand(graph.actions[0]!)).toEqual({
+      executable: "winget",
+      args: ["install", "--id", "OpenJS.NodeJS.LTS", "--exact", "--version", "22.14.0", "--silent",
+        "--scope", "user", "--accept-package-agreements", "--accept-source-agreements"]
+    });
+    const partial = new EnvironmentProvisioner().resolve([
+      { entryId: "runtime.node", version: "22" }
+    ], "windows");
+    expect(partial.valid).toBe(false);
+  });
+
+  it("supports Zypper and Alpine apk with curated package names and fixed arguments", () => {
+    const provisioner = new EnvironmentProvisioner();
+    const zypper = provisioner.resolve([{ entryId: "build.cmake" }], "linux", [], ["zypper"]);
+    expect(zypper.valid).toBe(true);
+    expect(buildPackageCommand(zypper.actions[0]!)).toEqual({
+      executable: "zypper",
+      args: ["--non-interactive", "install", "--no-recommends", "cmake"]
+    });
+    const apk = provisioner.resolve([{ entryId: "runtime.node" }], "linux", [], ["apk"]);
+    expect(apk.valid).toBe(true);
+    expect(apk.actions[0]?.additionalPackageIds).toEqual(["npm"]);
+    expect(buildPackageCommand(apk.actions[0]!)).toEqual({
+      executable: "apk",
+      args: ["add", "--no-progress", "nodejs", "npm"]
+    });
   });
 
   it("does not discard duplicate version constraints", () => {
@@ -84,7 +118,7 @@ describe("EnvironmentProvisioner", () => {
       { entryId: "runtime.node", version: "22" }
     ], "windows");
     expect(graph.valid).toBe(false);
-    expect(graph.unresolved[0]?.reason).toContain("cannot guarantee version 22");
+    expect(graph.unresolved[0]?.reason).toContain("exact semantic version");
   });
 
   it("reports conflicting versions for the same requirement", () => {

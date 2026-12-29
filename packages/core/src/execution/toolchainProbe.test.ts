@@ -98,6 +98,8 @@ describe("ToolchainProbe", () => {
     expect(parseVersionOutput("cmake", "cmake version 3.30.1")).toBe("3.30.1");
     expect(parseVersionOutput("clang", "clang version 17.0.6")).toBe("17.0.6");
     expect(parseVersionOutput("make", "GNU Make 4.4.1")).toBe("4.4.1");
+    expect(parseVersionOutput("zypper", "zypper 1.14.72")).toBe("1.14.72");
+    expect(parseVersionOutput("apk", "apk-tools 2.14.4")).toBe("2.14.4");
   });
 
   it("reports executables outside trusted roots as blocked-by-policy with the resolved path", async () => {
