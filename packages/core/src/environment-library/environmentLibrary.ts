@@ -1,5 +1,6 @@
 import { constants } from "node:fs";
-import { access, readdir, stat } from "node:fs/promises";
+import { access, stat } from "node:fs/promises";
+import { readDirectoryEntriesBounded } from "../readDirectoryEntriesBounded.js";
 import path from "node:path";
 import { getPerformanceBudget, mapWithConcurrency, throwIfAborted, type PerformanceProfile } from "../performance.js";
 import type { DependencyAnalysisReport } from "../dependencies/types.js";
@@ -296,12 +297,17 @@ export async function discoverPathExecutables(
     scannedDirectories += 1;
     let entries;
     try {
-      entries = await readdir(directory, { withFileTypes: true });
+      const result = await readDirectoryEntriesBounded(directory, maxFilesPerDirectory, options.signal);
+      entries = result.entries;
+      if (result.truncated) {
+        truncated = true;
+        warnings.push(`PATH directory entry limit reached for ${directory} (${maxFilesPerDirectory}).`);
+      }
     } catch (error) {
+      if (options.signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
       warnings.push(`Unable to inspect PATH directory ${directory}: ${error instanceof Error ? error.message : "access failed"}`);
       continue;
     }
-    entries.sort((a, b) => a.name.localeCompare(b.name));
     let directoryFiles = 0;
     for (const item of entries) {
       throwIfAborted(options.signal, "PATH discovery cancelled.");

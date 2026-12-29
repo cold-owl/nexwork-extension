@@ -159,6 +159,28 @@ describe("EnvironmentLibrary", () => {
     expect(result.scannedDirectories).toBe(1);
   });
 
+
+  it("bounds PATH directory enumeration and reports truncation", async () => {
+    const root = await fixture();
+    const extension = process.platform === "win32" ? ".exe" : "";
+    for (const name of ["z-last", "a-first", "m-middle"]) {
+      const executable = path.join(root, name + extension);
+      await writeFile(executable, "not executed");
+      if (process.platform !== "win32") await chmod(executable, 0o755);
+    }
+
+    const result = await discoverPathExecutables({
+      environment: { PATH: root, PATHEXT: ".COM;.EXE;.BAT;.CMD" },
+      platform: process.platform,
+      maxDirectories: 1,
+      maxFilesPerDirectory: 2
+    });
+
+    expect(result.truncated).toBe(true);
+    expect(result.observations.map((item) => item.name)).toEqual(["a-first", "m-middle"]);
+    expect(result.warnings.some((warning) => warning.includes("entry limit"))).toBe(true);
+  });
+
   it("collects environment variable names without collecting values", async () => {
     const result = await discoverPathExecutables({
       environment: {
