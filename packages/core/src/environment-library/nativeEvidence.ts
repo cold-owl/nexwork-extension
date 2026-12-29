@@ -1,0 +1,291 @@
+import { stat } from "node:fs/promises";
+import path from "node:path";
+import type {
+  EnvironmentPlatform,
+  NativeDevelopmentEvidence,
+  NativeDevelopmentEvidenceStatus
+} from "./types.js";
+
+export interface NativeEvidenceProbeOptions {
+  platform?: EnvironmentPlatform;
+  architecture?: string;
+  environment?: Readonly<Record<string, string | undefined>>;
+  includeRoots?: readonly string[];
+  libraryRoots?: readonly string[];
+  packageConfigRoots?: readonly string[];
+  maxRoots?: number;
+}
+
+interface NativeEvidenceProfile {
+  entryId: string;
+  entryName: string;
+  platforms?: readonly EnvironmentPlatform[];
+  headers: readonly string[];
+  libraries?: readonly string[];
+  packageConfigs?: readonly string[];
+}
+
+const PROFILES: readonly NativeEvidenceProfile[] = [
+  {
+    entryId: "library.openssl",
+    entryName: "OpenSSL",
+    headers: ["openssl/ssl.h"],
+    libraries: ["libssl.so", "libssl.so.3", "libssl.so.1.1", "libssl.dylib", "libssl.a", "libssl.lib", "ssl.lib"],
+    packageConfigs: ["openssl.pc", "libssl.pc", "OpenSSLConfig.cmake"]
+  },
+  {
+    entryId: "library.boost",
+    entryName: "Boost",
+    headers: ["boost/version.hpp"],
+    packageConfigs: ["BoostConfig.cmake", "boost-config.cmake", "boost.pc"]
+  },
+  {
+    entryId: "library.eigen",
+    entryName: "Eigen",
+    headers: ["eigen3/Eigen/Core", "Eigen/Core"],
+    packageConfigs: ["Eigen3Config.cmake", "eigen3-config.cmake"]
+  },
+  {
+    entryId: "library.qt",
+    entryName: "Qt",
+    headers: ["QtCore/qglobal.h", "qt6/QtCore/qglobal.h", "qt5/QtCore/qglobal.h"],
+    libraries: ["libQt6Core.so", "libQt6Core.dylib", "Qt6Core.lib", "libQt5Core.so", "libQt5Core.dylib", "Qt5Core.lib"],
+    packageConfigs: ["Qt6Config.cmake", "Qt5Config.cmake"]
+  },
+  {
+    entryId: "library.sdl",
+    entryName: "SDL",
+    headers: ["SDL2/SDL.h", "SDL3/SDL.h"],
+    libraries: ["libSDL2.so", "libSDL2-2.0.so", "libSDL2.dylib", "SDL2.lib", "SDL3.lib"],
+    packageConfigs: ["sdl2.pc", "sdl3.pc", "sdl2-config.cmake", "SDL2Config.cmake", "SDL3Config.cmake"]
+  },
+  {
+    entryId: "sdk.cuda",
+    entryName: "CUDA Toolkit",
+    headers: ["cuda.h", "cuda_runtime.h"],
+    libraries: ["libcudart.so", "libcudart.so.12", "libcudart.dylib", "cudart.lib", "cudart_static.lib"],
+    packageConfigs: ["CUDAToolkitConfig.cmake"]
+  },
+  {
+    entryId: "sdk.windows",
+    entryName: "Windows SDK",
+    platforms: ["windows"],
+    headers: ["Windows.h", "um/Windows.h", "ucrt/stdio.h"],
+    libraries: ["kernel32.lib", "onecore.lib"],
+    packageConfigs: ["WindowsTargetPlatformVersion.txt"]
+  }
+];
+
+function platformPath(platform: EnvironmentPlatform): typeof path.posix | typeof path.win32 {
+  return platform === "windows" ? path.win32 : path.posix;
+}
+
+function splitPathList(value: string | undefined, platform: EnvironmentPlatform): string[] {
+  if (!value) return [];
+  return value.split(platform === "windows" ? ";" : ":")
+    .map((item) => item.trim().replace(/^"(.*)"$/u, "$1"))
+    .filter(Boolean);
+}
+
+function isAbsolutePath(value: string, platform: EnvironmentPlatform): boolean {
+  return platformPath(platform).isAbsolute(value);
+}
+
+function uniqueRoots(
+  values: readonly string[],
+  platform: EnvironmentPlatform,
+  maxRoots: number
+): string[] {
+  const pathImpl = platformPath(platform);
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const value of values) {
+    const trimmed = value.trim();
+    if (!trimmed || !isAbsolutePath(trimmed, platform)) continue;
+    const normalized = pathImpl.normalize(trimmed);
+    const key = platform === "windows" ? normalized.toLowerCase() : normalized;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(normalized);
+    if (result.length >= maxRoots) break;
+  }
+  return result;
+}
+
+function createSearchRoots(options: NativeEvidenceProbeOptions): {
+  includeRoots: string[];
+  libraryRoots: string[];
+  configRoots: string[];
+} {
+  const platform = options.platform ?? (
+    process.platform === "win32" ? "windows" :
+      process.platform === "darwin" ? "macos" : "linux"
+  );
+  const arch = options.architecture ?? process.arch;
+  const env = options.environment ?? process.env;
+  const pathImpl = platformPath(platform);
+  const includeRoots: string[] = [...(options.includeRoots ?? [])];
+  const libraryRoots: string[] = [...(options.libraryRoots ?? [])];
+  const configRoots: string[] = [...(options.packageConfigRoots ?? [])];
+
+  includeRoots.push(
+    ...splitPathList(env.INCLUDE, platform),
+    ...splitPathList(env.CPATH, platform),
+    ...splitPathList(env.C_INCLUDE_PATH, platform),
+    ...splitPathList(env.CPLUS_INCLUDE_PATH, platform)
+  );
+  libraryRoots.push(
+    ...splitPathList(env.LIB, platform),
+    ...splitPathList(env.LIBRARY_PATH, platform),
+    ...splitPathList(env.LD_LIBRARY_PATH, platform),
+    ...splitPathList(env.DYLD_LIBRARY_PATH, platform)
+  );
+
+  const prefixes = [
+    ...splitPathList(env.CMAKE_PREFIX_PATH, platform),
+    ...splitPathList(env.VCPKG_ROOT, platform),
+    ...splitPathList(env.CUDA_PATH, platform)
+  ];
+  for (const prefix of prefixes) {
+    includeRoots.push(pathImpl.join(prefix, "include"));
+    libraryRoots.push(
+      pathImpl.join(prefix, "lib"),
+      pathImpl.join(prefix, "lib64"),
+      pathImpl.join(prefix, "lib", "x64")
+    );
+    configRoots.push(
+      pathImpl.join(prefix, "lib", "cmake"),
+      pathImpl.join(prefix, "lib64", "cmake"),
+      pathImpl.join(prefix, "lib", "pkgconfig"),
+      pathImpl.join(prefix, "lib64", "pkgconfig"),
+      pathImpl.join(prefix, "share", "pkgconfig")
+    );
+  }
+
+  if (platform === "linux") {
+    const triplet = arch === "arm64" ? "aarch64-linux-gnu" :
+      arch === "arm" ? "arm-linux-gnueabihf" : "x86_64-linux-gnu";
+    includeRoots.push("/usr/include", "/usr/local/include", "/opt/include");
+    libraryRoots.push(
+      "/usr/lib", "/usr/lib64", "/usr/local/lib", "/usr/local/lib64",
+      "/lib", "/lib64", `/usr/lib/${triplet}`, `/lib/${triplet}`
+    );
+    configRoots.push(
+      "/usr/lib/cmake", "/usr/local/lib/cmake", "/usr/lib/pkgconfig",
+      "/usr/local/lib/pkgconfig", `/usr/lib/${triplet}/cmake`,
+      `/usr/lib/${triplet}/pkgconfig`
+    );
+  } else if (platform === "macos") {
+    includeRoots.push("/usr/local/include", "/opt/homebrew/include", "/opt/local/include");
+    libraryRoots.push("/usr/local/lib", "/opt/homebrew/lib", "/opt/local/lib");
+    configRoots.push(
+      "/usr/local/lib/cmake", "/opt/homebrew/lib/cmake", "/opt/local/lib/cmake",
+      "/usr/local/lib/pkgconfig", "/opt/homebrew/lib/pkgconfig", "/opt/local/lib/pkgconfig"
+    );
+    if (env.SDKROOT && isAbsolutePath(env.SDKROOT, platform)) {
+      includeRoots.push(pathImpl.join(env.SDKROOT, "usr", "include"));
+      libraryRoots.push(pathImpl.join(env.SDKROOT, "usr", "lib"));
+    }
+  } else {
+    const sdkRoot = env.WindowsSdkDir;
+    const sdkVersion = env.WindowsSDKVersion?.replace(/[\\/]+$/u, "");
+    if (sdkRoot && isAbsolutePath(sdkRoot, platform)) {
+      const sdkInclude = pathImpl.join(sdkRoot, "Include", ...(sdkVersion ? [sdkVersion] : []));
+      const sdkLib = pathImpl.join(sdkRoot, "Lib", ...(sdkVersion ? [sdkVersion] : []));
+      includeRoots.push(
+        pathImpl.join(sdkInclude, "um"),
+        pathImpl.join(sdkInclude, "shared"),
+        pathImpl.join(sdkInclude, "ucrt")
+      );
+      libraryRoots.push(pathImpl.join(sdkLib, "um", "x64"), pathImpl.join(sdkLib, "ucrt", "x64"));
+    }
+  }
+
+  const maxRoots = Number.isFinite(options.maxRoots) ? Math.max(1, Math.min(64, Math.floor(options.maxRoots!))) : 32;
+  return {
+    includeRoots: uniqueRoots(includeRoots, platform, maxRoots),
+    libraryRoots: uniqueRoots(libraryRoots, platform, maxRoots),
+    configRoots: uniqueRoots(configRoots, platform, maxRoots)
+  };
+}
+
+async function findFiles(roots: readonly string[], candidates: readonly string[]): Promise<string[]> {
+  const found: string[] = [];
+  for (const root of roots) {
+    for (const relative of candidates) {
+      try {
+        const candidate = path.join(root, relative);
+        const info = await stat(candidate);
+        if (info.isFile()) found.push(candidate);
+      } catch {
+        // Missing or inaccessible evidence is intentionally not treated as proof.
+      }
+    }
+  }
+  return [...new Set(found)];
+}
+
+function summarize(
+  headers: readonly string[],
+  libraries: readonly string[],
+  packageConfigs: readonly string[]
+): { status: NativeDevelopmentEvidenceStatus; summary: string } {
+  const linkMetadataFound = libraries.length > 0 || packageConfigs.length > 0;
+  if (headers.length > 0 && linkMetadataFound) {
+    return {
+      status: "headers-and-link-metadata",
+      summary: "Header files and library/package metadata were found. A real compile/link check is still required."
+    };
+  }
+  if (headers.length > 0) {
+    return {
+      status: "headers-only",
+      summary: "Header files were found, but no matching library or package metadata was found in the searched roots."
+    };
+  }
+  if (linkMetadataFound) {
+    return {
+      status: "link-metadata-only",
+      summary: "Library or package metadata was found, but no matching headers were found in the searched roots."
+    };
+  }
+  return {
+    status: "not-found",
+    summary: "No known header, library or package metadata files were found in the bounded standard search roots."
+  };
+}
+
+/**
+ * Read-only evidence check for selected native SDK/library artifacts.
+ * It checks exact files in bounded standard roots and never invokes a compiler,
+ * package manager, shell, or project-controlled build script. Presence is not
+ * interpreted as proof of ABI compatibility or successful linking.
+ */
+export async function probeNativeDevelopmentEvidence(
+  options: NativeEvidenceProbeOptions = {}
+): Promise<NativeDevelopmentEvidence[]> {
+  const platform = options.platform ?? (
+    process.platform === "win32" ? "windows" :
+      process.platform === "darwin" ? "macos" : "linux"
+  );
+  const roots = createSearchRoots({ ...options, platform });
+  const profiles = PROFILES.filter((profile) => !profile.platforms || profile.platforms.includes(platform));
+  return Promise.all(profiles.map(async (profile) => {
+    const [headers, libraries, packageConfigs] = await Promise.all([
+      findFiles(roots.includeRoots, profile.headers),
+      findFiles(roots.libraryRoots, profile.libraries ?? []),
+      findFiles([...roots.configRoots, ...roots.libraryRoots], profile.packageConfigs ?? [])
+    ]);
+    const result = summarize(headers, libraries, packageConfigs);
+    return {
+      entryId: profile.entryId,
+      entryName: profile.entryName,
+      status: result.status,
+      headers,
+      libraries,
+      packageConfigs,
+      summary: result.summary,
+      verified: false as const
+    };
+  }));
+}
