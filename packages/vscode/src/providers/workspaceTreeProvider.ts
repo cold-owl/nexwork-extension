@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import path from "node:path";
-import type { ScanReport } from "@nexwork/core";
+import type { DependencyAnalysisReport, DependencyProjectReport, ScanReport } from "@nexwork/core";
 
 export class NexworkWorkspaceTreeProvider implements vscode.TreeDataProvider<NexworkWorkspaceTreeItem> {
   static readonly viewType = "nexwork.workspace";
@@ -11,16 +11,26 @@ export class NexworkWorkspaceTreeProvider implements vscode.TreeDataProvider<Nex
     new NexworkWorkspaceTreeItem(
       "Run Nexwork: Scan Workspace",
       vscode.TreeItemCollapsibleState.None,
-      { icon: "search", description: "Read-only project discovery" }
+      {
+        icon: "search",
+        description: "Read-only project discovery",
+        command: { command: "nexwork.scanWorkspace", title: "Scan Workspace" }
+      }
     )
   ];
 
-  update(report: ScanReport): void {
+  update(report: ScanReport, dependencies?: DependencyAnalysisReport): void {
+    const dependencyProjects = new Map(
+      (dependencies?.projects ?? []).map((project) => [path.resolve(project.root), project])
+    );
     this.roots = report.workspaceRoots.map((workspaceRoot) => {
       const projects = report.projects
         .filter((project) => isWithin(project.root, workspaceRoot))
         .sort((left, right) => left.root.localeCompare(right.root))
-        .map((project) => createProjectItem(project));
+        .map((project) => createProjectItem(
+          project,
+          dependencyProjects.get(path.resolve(project.root))
+        ));
       const workspaceItem = new NexworkWorkspaceTreeItem(
         path.basename(workspaceRoot) || workspaceRoot,
         vscode.TreeItemCollapsibleState.Expanded,
@@ -85,7 +95,10 @@ export class NexworkWorkspaceTreeItem extends vscode.TreeItem {
   }
 }
 
-function createProjectItem(project: ScanReport["projects"][number]): NexworkWorkspaceTreeItem {
+function createProjectItem(
+  project: ScanReport["projects"][number],
+  dependencyProject?: DependencyProjectReport
+): NexworkWorkspaceTreeItem {
   const packageManifest = project.manifests.find((manifest) => manifest.name);
   const projectName = packageManifest?.name ?? (path.basename(project.root) || project.root);
   const manifestItems = project.manifests
@@ -106,18 +119,113 @@ function createProjectItem(project: ScanReport["projects"][number]): NexworkWork
         contextValue: "nexworkManifest"
       }
     ));
+
+  const children: NexworkWorkspaceTreeItem[] = [];
+  if (manifestItems.length > 0) {
+    children.push(new NexworkWorkspaceTreeItem(
+      "Manifests",
+      vscode.TreeItemCollapsibleState.Collapsed,
+      { icon: "files", description: String(manifestItems.length), children: manifestItems }
+    ));
+  }
+
+  if (dependencyProject?.runtimeRequirement) {
+    children.push(new NexworkWorkspaceTreeItem(
+      `Runtime: ${dependencyProject.runtimeRequirement}`,
+      vscode.TreeItemCollapsibleState.None,
+      { icon: "terminal", description: dependencyProject.packageManager }
+    ));
+  } else if (dependencyProject && dependencyProject.packageManager !== "unknown") {
+    children.push(new NexworkWorkspaceTreeItem(
+      `Package manager: ${dependencyProject.packageManager}`,
+      vscode.TreeItemCollapsibleState.None,
+      { icon: "package" }
+    ));
+  }
+
+  if (dependencyProject && dependencyProject.dependencies.length > 0) {
+    const dependencyItems = dependencyProject.dependencies
+      .slice()
+      .sort((left, right) => left.name.localeCompare(right.name))
+      .slice(0, 200)
+      .map((dependency) => {
+        const versions = [
+          ...dependency.requestedRanges.map((range) => `requested ${range}`),
+          ...(dependency.lockfileVersion ? [`locked ${dependency.lockfileVersion}`] : []),
+          ...(dependency.installedVersion ? [`installed ${dependency.installedVersion}`] : [])
+        ];
+        const typeLabel = dependency.types.join(", ");
+        const tooltip = [
+          `${dependency.name}: ${dependency.status}`,
+          `Types: ${typeLabel || "unknown"}`,
+          ...versions,
+          `Lockfile: ${dependency.lockfileStatus}`,
+          ...dependency.sourceManifests
+        ].join("\n");
+        return new NexworkWorkspaceTreeItem(
+          dependency.name,
+          vscode.TreeItemCollapsibleState.None,
+          {
+            icon: dependencyStatusIcon(dependency.status),
+            description: dependency.installedVersion
+              ? `installed ${dependency.installedVersion}`
+              : dependency.lockfileVersion
+                ? `locked ${dependency.lockfileVersion}`
+                : dependency.status,
+            tooltip,
+            contextValue: "nexworkDependency"
+          }
+        );
+      });
+    if (dependencyProject.dependencies.length > 200) {
+      dependencyItems.push(new NexworkWorkspaceTreeItem(
+        `+ ${dependencyProject.dependencies.length - 200} more dependencies`,
+        vscode.TreeItemCollapsibleState.None,
+        { icon: "ellipsis", description: "Open the dashboard for the complete dependency list" }
+      ));
+    }
+    children.push(new NexworkWorkspaceTreeItem(
+      "Dependencies",
+      vscode.TreeItemCollapsibleState.Collapsed,
+      {
+        icon: "package",
+        description: `${dependencyProject.dependencies.length}`,
+        children: dependencyItems
+      }
+    ));
+  }
+
+  const projectDescription = [
+    project.languages.join(", "),
+    dependencyProject?.packageManager && dependencyProject.packageManager !== "unknown"
+      ? dependencyProject.packageManager
+      : undefined
+  ].filter(Boolean).join(" · ") || "Project";
+
   return new NexworkWorkspaceTreeItem(
     projectName,
     vscode.TreeItemCollapsibleState.Collapsed,
     {
       icon: "folder",
-      description: project.languages.join(", ") || "Project",
+      description: projectDescription,
       tooltip: project.root,
       resourceUri: vscode.Uri.file(project.root),
-      children: manifestItems,
+      children,
       contextValue: "nexworkProject"
     }
   );
+}
+
+function dependencyStatusIcon(status: string): string {
+  switch (status) {
+    case "installed": return "check";
+    case "missing": return "error";
+    case "mismatch": return "warning";
+    case "invalid-range": return "error";
+    case "conflict": return "warning";
+    case "declared": return "package";
+    default: return "question";
+  }
 }
 
 function isWithin(candidate: string, root: string): boolean {

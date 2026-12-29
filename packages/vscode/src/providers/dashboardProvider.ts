@@ -139,7 +139,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
 
   setWorkspaceTreeProvider(provider: NexworkWorkspaceTreeProvider): void {
     this.workspaceTreeProvider = provider;
-    if (this.lastScanState) provider.update(this.lastScanState.report);
+    if (this.lastScanState) provider.update(this.lastScanState.report, this.lastScanState.dependencies);
   }
 
   async scanWorkspace(): Promise<void> {
@@ -200,7 +200,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
             architecture: process.arch
           });
           this.lastScanState = { report, dependencies, plan, environmentInventory };
-          this.workspaceTreeProvider?.update(report);
+          this.workspaceTreeProvider?.update(report, dependencies);
           await this.postReport(report, dependencies, plan, environmentInventory);
         } catch (error) {
           if (controller.signal.aborted || isAbortError(error)) {
