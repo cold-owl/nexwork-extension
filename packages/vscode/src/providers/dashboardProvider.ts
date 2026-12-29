@@ -52,8 +52,8 @@ function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
 }
 
-function throwIfScanCancelled(signal: AbortSignal): void {
-  if (signal.aborted) {
+function throwIfScanCancelled(signal?: AbortSignal): void {
+  if (signal?.aborted) {
     const error = new Error("Workspace scan cancelled.");
     error.name = "AbortError";
     throw error;
@@ -110,7 +110,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
         approvalManager,
         journal,
         recoverySnapshotManager,
-        planStateValidator: async (plan) => this.isPlanCurrent(plan)
+        planStateValidator: async (plan, signal) => this.isPlanCurrent(plan, signal)
       })
   ) {}
 
@@ -814,7 +814,8 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     return false;
   }
 
-  private async isPlanCurrent(plan: SetupPlan): Promise<boolean> {
+  private async isPlanCurrent(plan: SetupPlan, signal?: AbortSignal): Promise<boolean> {
+    throwIfScanCancelled(signal);
     const roots = vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath);
     if (!roots || roots.length === 0) {
       return false;
@@ -828,10 +829,13 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     const reports = await mapWithConcurrency(
       roots,
       budget.workspaceConcurrency,
-      (root) => this.scanner.scan(root, { profile })
+      (root) => this.scanner.scan(root, { profile, signal }),
+      signal
     );
+    throwIfScanCancelled(signal);
     const report = combineScanReports(reports);
-    const dependencies = await this.dependencyAnalyzer.analyze(report, undefined, profile);
+    const dependencies = await this.dependencyAnalyzer.analyze(report, signal, profile);
+    throwIfScanCancelled(signal);
     if (createPlanStateFingerprint(report, dependencies, plan.repair?.inventoryFingerprint) !== plan.stateFingerprint) {
       return false;
     }
@@ -843,7 +847,8 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       return false;
     }
     // Check live PATH executable fingerprint (bounded read-only discovery, no env values read).
-    const pathInventory = await discoverPathExecutables({ profile });
+    const pathInventory = await discoverPathExecutables({ profile, signal });
+    throwIfScanCancelled(signal);
     const freshPathFingerprint = computePathFingerprint({
       generatedAt: "",
       workspaceRoot: report.workspaceRoot,
@@ -868,6 +873,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     const probeIdsToRun = new Set<string>();
     const entryByProbe = new Map<string, Array<{ entryId: string; entryName: string }>>();
     for (const action of provisionActions) {
+      throwIfScanCancelled(signal);
       const operation = action.operation;
       if (operation.kind !== "environment-provision") continue;
       const requirement = plan.repair.requirements.find((req) => req.entryId === operation.entryId);
@@ -907,7 +913,8 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     }
     const freshProbes: EnvironmentInventoryReport["probes"] = [];
     for (const probeId of probeIdsToRun) {
-      const check = await this.toolchainProbe.probeTool(probeId, report.workspaceRoot);
+      throwIfScanCancelled(signal);
+      const check = await this.toolchainProbe.probeTool(probeId, report.workspaceRoot, undefined, signal);
       for (const target of entryByProbe.get(probeId) ?? []) {
         freshProbes.push({
           entryId: target.entryId,
@@ -952,6 +959,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
         return false;
       }
     }
+    throwIfScanCancelled(signal);
     return true;
   }
 
