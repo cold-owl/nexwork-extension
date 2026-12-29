@@ -1275,6 +1275,9 @@ function versionSatisfies(version: string, range: string, manager: PackageManage
   if (range === "*" || range === "workspace:*") {
     return true;
   }
+  if (version === range || version.replace(/^v/u, "") === range.replace(/^v/u, "")) {
+    return true;
+  }
   if (manager === "npm" || manager === "pnpm" || manager === "yarn" || manager === "bun") {
     return semver.validRange(range) !== null && semver.satisfies(version, range, { includePrerelease: true });
   }
