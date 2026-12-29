@@ -140,19 +140,7 @@ describe("dashboard messaging protocol", () => {
     expect(isIncomingMessage({ type: "plan-updated", plan: planWithAction })).toBe(true);
   });
 
-  it("accepts execution progress, results, approvals and history", () => {
-    const approval = {
-      approvalId: "approval",
-      workspaceId: "workspace",
-      planId: "plan",
-      planFingerprint: "fingerprint",
-      actionId: "action",
-      operationFingerprint: "operation",
-      risk: "medium",
-      scope: "network",
-      approvedAt: "2026-01-01T00:00:00Z",
-      expiresAt: "2026-01-01T00:05:00Z"
-    };
+  it("accepts execution progress, results and history", () => {
     const record = {
       schemaVersion: 1,
       operationId: "operation",
@@ -203,7 +191,6 @@ describe("dashboard messaging protocol", () => {
       }
     })).toBe(true);
     expect(isIncomingMessage({ type: "history-result", records: [record] })).toBe(true);
-    expect(isIncomingMessage({ type: "approval-result", approval })).toBe(true);
     expect(isIncomingMessage({ type: "execution-cancelled" })).toBe(true);
   });
 

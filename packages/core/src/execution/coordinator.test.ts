@@ -9,6 +9,7 @@ import { FileOperationJournal } from "./journal.js";
 import { ExecutionPolicy } from "./policy.js";
 import { ProcessRunner } from "./processRunner.js";
 import { ToolchainProbe } from "./toolchainProbe.js";
+import { OperationRegistry } from "./operationRegistry.js";
 import type {
   SetupPlan,
   SetupPlanAction,
@@ -118,6 +119,70 @@ function plan(
 }
 
 describe("ExecutionCoordinator", () => {
+  it("completes read-only checks before starting changes in the same dependency layer", async () => {
+    const root = await fixture();
+    const readOnly = action("read-only", {
+      kind: "read-only-check",
+      executable: "node",
+      args: ["--version"],
+      cwd: root
+    });
+    const mutation = action("mutation", {
+      kind: "dependency-install",
+      packageManager: "npm",
+      args: ["install"],
+      cwd: root
+    });
+    const setupPlan = plan(root, [readOnly, mutation], [["read-only", "mutation"]]);
+    const policy = new ExecutionPolicy();
+    const approvalManager = new ApprovalManager();
+    const workspaceId = createWorkspaceIdentity(root);
+    const approval = approvalManager.createApproval({
+      workspaceId,
+      planId: setupPlan.id,
+      planFingerprint: setupPlan.stateFingerprint,
+      actionId: mutation.id,
+      operation: mutation.operation,
+      risk: mutation.risk,
+      scope: policy.approvalScope(mutation.operation)
+    });
+    const operationRegistry = new OperationRegistry();
+    const startOrder: string[] = [];
+    vi.spyOn(operationRegistry, "execute").mockImplementation(async (operation) => {
+      if (operation.kind === "read-only-check") {
+        startOrder.push("read-only-start");
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        startOrder.push("read-only-complete");
+      } else {
+        startOrder.push("mutation-start");
+      }
+      return {
+        status: "succeeded",
+        commandCompleted: true,
+        setupOperationCompleted: true,
+        verificationStatus: "verified",
+        stdout: "",
+        stderr: "",
+        affectedFiles: []
+      };
+    });
+    const coordinator = new ExecutionCoordinator({
+      operationRegistry,
+      approvalManager,
+      policy,
+      now: () => new Date("2026-01-01T00:00:00Z")
+    });
+    const run = await coordinator.executePlan({
+      plan: setupPlan,
+      workspaceId,
+      preflightOnly: false,
+      approvals: [approval]
+    });
+
+    expect(run.status).toBe("succeeded");
+    expect(startOrder).toEqual(["read-only-start", "read-only-complete", "mutation-start"]);
+  });
+
   it("runs read-only preflight checks and persists journal records", async () => {
     const root = await fixture();
     const nodeAction = action("node", {

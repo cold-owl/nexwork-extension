@@ -368,8 +368,6 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     } else if (message.type === "cancel-execution") {
       this.executionCoordinator.cancel();
       await this.postExecutionCancelled();
-    } else if (message.type === "history") {
-      await this.postHistory();
     }
   }
 

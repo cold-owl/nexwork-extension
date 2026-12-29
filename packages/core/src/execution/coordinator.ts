@@ -204,11 +204,15 @@ export class ExecutionCoordinator {
     const preflightOnly = request.preflightOnly ?? true;
 
     for (const layer of request.plan.parallelGroups) {
+      const preflightActions: string[] = [];
       const serialActions: string[] = [];
       const parallelActions: string[] = [];
       for (const actionId of layer) {
         const candidate = actionMap.get(actionId);
-        if (candidate?.operation.kind === "environment-provision") {
+        if (candidate?.operation.kind === "read-only-check" ||
+            candidate?.operation.kind === "compiler-detection") {
+          preflightActions.push(actionId);
+        } else if (candidate?.operation.kind === "environment-provision") {
           serialActions.push(actionId);
         } else {
           parallelActions.push(actionId);
@@ -255,29 +259,37 @@ export class ExecutionCoordinator {
         );
       };
 
-      const parallelSettled = await Promise.allSettled(parallelActions.map(async (actionId) => {
-        try {
-          return await runSingle(actionId);
-        } catch (error) {
-          // A failed sibling must stop other in-flight operations before this
-          // layer can unwind; the all-settled wait below prevents orphan work.
-          controller.abort();
-          throw error;
-        }
-      }));
-      const rejectedParallel = parallelSettled.find((result) => result.status === "rejected");
-      if (rejectedParallel?.status === "rejected") {
-        throw rejectedParallel.reason;
-      }
-      const parallelResults = parallelSettled.flatMap((result) =>
-        result.status === "fulfilled" ? [result.value] : []
-      );
+      const settleActions = async (actionIds: readonly string[]): Promise<ExecutionOperationResult[]> => {
+        const settled = await Promise.allSettled(actionIds.map(async (actionId) => {
+          try {
+            return await runSingle(actionId);
+          } catch (error) {
+            // A failed sibling must stop other in-flight operations before this
+            // layer can unwind; the all-settled wait below prevents orphan work.
+            controller.abort();
+            throw error;
+          }
+        }));
+        const rejected = settled.find((result) => result.status === "rejected");
+        if (rejected?.status === "rejected") throw rejected.reason;
+        return settled.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+      };
+
+      // Read-only checks form the layer's automatic preflight stage. Await them
+      // before launching any mutating action in the same dependency layer.
+      const preflightResults = await settleActions(preflightActions);
+      const parallelResults = controller.signal.aborted
+        ? []
+        : await settleActions(parallelActions);
       // Package managers commonly share global locks; serialize provisioning actions inside each layer.
       const serialResults: ExecutionOperationResult[] = [];
-      for (const actionId of serialActions) {
-        serialResults.push(await runSingle(actionId));
+      if (!controller.signal.aborted) {
+        for (const actionId of serialActions) {
+          serialResults.push(await runSingle(actionId));
+          if (controller.signal.aborted) break;
+        }
       }
-      const results = [...parallelResults, ...serialResults];
+      const results = [...preflightResults, ...parallelResults, ...serialResults];
 
       for (const result of results) {
         run.operations.push(result);
