@@ -441,7 +441,10 @@ describe("dependency resolution", () => {
   it("does not resolve JDK or .NET major-version mismatches to fixed WinGet package families", () => {
     const makeWindowsInventory = (entryId: string, entryName: string, probeId: string) => ({
       ...makeInventory("C:\\workspace", [
-        { entryId, entryName, probeId, status: "unavailable" }
+        { entryId, entryName, probeId, status: "unavailable" },
+        ...(entryId === "runtime.java"
+          ? [{ entryId, entryName, probeId: "javac", status: "unavailable" as const }]
+          : [])
       ]),
       observations: [{ name: "winget", source: "executable" as const, location: "C:\\Windows\\winget.exe" }]
     });
