@@ -27,7 +27,7 @@ The separate `nexwork.files` view is deliberately not a second workspace scanner
 5. Dependency directories, generated directories, and symlinks are skipped.
 6. Source extensions and manifests are classified.
 7. Nested source folders are attached to the nearest manifest root.
-8. A structured `ScanReport` is combined with dependency analysis. Multi-root scanning and dependency analysis use profile-bounded concurrency; cancellation is propagated through directory enumeration, filesystem discovery and metadata inspection.
+8. A structured `ScanReport` is combined with dependency analysis. Multi-root scanning and dependency analysis use profile-bounded concurrency; cancellation is propagated through directory enumeration, filesystem discovery, metadata inspection and requirement extraction.
 8. A bounded PATH inventory records executable names and paths without running binaries; environment-variable names are collected without reading values.
 9. The Environment Library matches project manifests, languages, dependencies, package managers and machine observations. Unknown and ambiguous names are retained.
 10. The extension runs only registered read-only probes for matched catalogue entries.
