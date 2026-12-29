@@ -228,7 +228,7 @@ describe("WorkspaceScanner", () => {
     expect(report.projects).toHaveLength(0);
     expect(report.truncated).toBe(true);
     expect(report.warnings.some((warning) =>
-      warning.message.includes("Nested-project inspection limit reached")
+      warning.message.includes("Nested-project inspection was truncated")
     )).toBe(true);
   });
 
