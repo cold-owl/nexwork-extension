@@ -35,7 +35,7 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - Setup Center with real plan generation, Environment Requirements & Repair Graph view, action lifecycle state badges, action details, stale warnings, and optional exclusion controls
 - Plan stale detection tied to scanner, dependency, and environment-inventory state fingerprints
 - Secure editor-independent process runner with structured arguments, allowlisted environment, timeouts and cancellation
-- Lazy Files tree reads one expanded directory at a time, skips symlinks, caps each folder at 500 entries and opens files in the native editor
+- Lazy Files tree reads one expanded directory at a time, skips symlinks, pages through large folders 500 entries at a time, caches at most 16 expanded directories and opens files in the native editor
 - On-demand file-name search reuses VS Code's workspace search provider and caps results at 300; neither browsing nor filename search builds a persistent index
 - Read-only version probes for supported runtimes, package managers (including Zypper and Alpine apk), compilers, build tools, SDK utilities, databases and developer tools
 - Curated Linux installation adapters for APT, DNF, Pacman, Zypper and Alpine apk for selected runtimes/build tools; exact semantic-version pins use provider-specific selectors on curated WinGet, APT, DNF and Zypper mappings, with post-install verification and no fallback to unpinned latest versions; current WinGet exact-pin mappings include Node.js, Python 3.14.x, Temurin JDK, Go, .NET SDK, CMake, LLVM/Clang, Ninja and Deno
