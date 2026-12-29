@@ -117,7 +117,13 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
     this.configureWebview(view.webview);
-    view.webview.onDidReceiveMessage((message: unknown) => this.enqueueWebviewMessage(message, view.webview));
+    const messageSubscription = view.webview.onDidReceiveMessage(
+      (message: unknown) => this.enqueueWebviewMessage(message, view.webview)
+    );
+    view.onDidDispose(() => {
+      messageSubscription.dispose();
+      if (this.view === view) this.view = undefined;
+    });
   }
 
   openDashboard(): void {
@@ -135,9 +141,14 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       }
     );
     this.panel = panel;
-    panel.onDidDispose(() => { this.panel = undefined; });
     this.configureWebview(panel.webview);
-    panel.webview.onDidReceiveMessage((message: unknown) => this.enqueueWebviewMessage(message, panel.webview));
+    const messageSubscription = panel.webview.onDidReceiveMessage(
+      (message: unknown) => this.enqueueWebviewMessage(message, panel.webview)
+    );
+    panel.onDidDispose(() => {
+      messageSubscription.dispose();
+      if (this.panel === panel) this.panel = undefined;
+    });
   }
 
   setWorkspaceTreeProvider(provider: NexworkWorkspaceTreeProvider): void {
