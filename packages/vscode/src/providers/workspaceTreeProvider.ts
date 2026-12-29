@@ -60,7 +60,8 @@ export class NexworkWorkspaceTreeProvider implements vscode.TreeDataProvider<Nex
   }
 
   getChildren(element?: NexworkWorkspaceTreeItem): NexworkWorkspaceTreeItem[] {
-    return element?.children ?? this.roots;
+    if (element) return element.children ?? [];
+    return this.roots;
   }
 
   dispose(): void {

@@ -3,6 +3,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import type { NexworkDashboardProvider } from "../../providers/dashboardProvider.js";
+import { NexworkWorkspaceTreeProvider } from "../../providers/workspaceTreeProvider.js";
 
 export async function run(): Promise<void> {
   const results: string[] = [];
@@ -52,6 +53,17 @@ export async function run(): Promise<void> {
     assert.ok(workspaceTitleCommands.includes("nexwork.searchWorkspaceFiles"), "Workspace toolbar search action is missing.");
     assert.ok(workspaceTitleCommands.includes("nexwork.openDashboard"), "Workspace toolbar dashboard action is missing.");
     log("activity-bar-contributions: passed");
+
+    // 2a. Native Workspace tree root and leaf semantics.
+    const treeProvider = new NexworkWorkspaceTreeProvider();
+    try {
+      const treeRoots = treeProvider.getChildren();
+      assert.equal(treeRoots.length, 1, "Workspace tree should expose its scan action before the first scan.");
+      assert.equal(treeProvider.getChildren(treeRoots[0]!).length, 0, "Workspace scan action must be a leaf.");
+    } finally {
+      treeProvider.dispose();
+    }
+    log("workspace-tree-leaf-semantics: passed");
 
     // 3. Dashboard opening, closing, and reopening
     await vscode.commands.executeCommand("nexwork.openDashboard");
