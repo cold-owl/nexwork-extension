@@ -24,8 +24,9 @@ The VS Code command `Nexwork: Provision Missing Environment Tools` delegates dir
 - Version pins and ranges are rejected unless an adapter explicitly guarantees the requested version.
   Current adapters do not claim version-pin support. The VS Code command also checks known
   project declarations such as `.nvmrc`/`.node-version`, `engines.node`, `.python-version`,
-  `requires-python`, `rust-toolchain`, `go.mod` and .NET `global.json`; it refuses to guess
-  a package version when one is present.
+  `requires-python`, `rust-toolchain`, asdf `.tool-versions`, `.ruby-version`,
+  `.java-version`, `.go-version`, Gemfile Ruby declarations, `go.mod` and .NET
+  `global.json`; it refuses to guess a package version when one is present.
 
 ## Provisioning adapters
 
