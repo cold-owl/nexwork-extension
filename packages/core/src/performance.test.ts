@@ -57,4 +57,48 @@ describe("performance budgets", () => {
     }, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
     expect(started).toBe(1);
   });
+
+  it("stops scheduling after a mapper fails and waits for in-flight work to settle", async () => {
+    let releaseSlowMapper!: () => void;
+    let markSlowMapperStarted!: () => void;
+    const slowMapperStarted = new Promise<void>((resolve) => {
+      markSlowMapperStarted = resolve;
+    });
+    const slowMapperGate = new Promise<void>((resolve) => {
+      releaseSlowMapper = resolve;
+    });
+    const started: number[] = [];
+    let slowMapperFinished = false;
+    let rejectionObserved = false;
+
+    const work = mapWithConcurrency([1, 2, 3, 4], 2, async (value) => {
+      started.push(value);
+      if (value === 1) throw new Error("mapper failed");
+      if (value === 2) {
+        markSlowMapperStarted();
+        await slowMapperGate;
+        slowMapperFinished = true;
+      }
+      return value;
+    }).catch((error: unknown) => {
+      rejectionObserved = true;
+      throw error;
+    });
+
+    try {
+      await slowMapperStarted;
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(started).toEqual([1, 2]);
+      expect(rejectionObserved).toBe(false);
+
+      releaseSlowMapper();
+      await expect(work).rejects.toThrow("mapper failed");
+      expect(slowMapperFinished).toBe(true);
+      expect(started).toEqual([1, 2]);
+    } finally {
+      releaseSlowMapper();
+    }
+  });
 });
