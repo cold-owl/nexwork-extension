@@ -1291,7 +1291,7 @@ const environmentProvisionDefinition: OperationDefinition = {
     try {
       buildPackageCommand({
         id: "validate",
-        entryId: operation.entryId,
+        entryId: operation.catalogEntryId ?? operation.entryId,
         displayName: operation.displayName,
         platform: operation.platform,
         manager: operation.manager,
@@ -1308,7 +1308,8 @@ const environmentProvisionDefinition: OperationDefinition = {
           !operation.probeIds.every((id) => typeof id === "string")) {
         return false;
       }
-      const expectedProbeIds = findCatalogEntry(operation.entryId)?.probeIds ?? [];
+      if (!findCatalogEntry(operation.entryId)) return false;
+      const expectedProbeIds = findCatalogEntry(operation.catalogEntryId ?? operation.entryId)?.probeIds ?? [];
       const suppliedProbeIds = new Set(operation.probeIds);
       return expectedProbeIds.length > 0 &&
         suppliedProbeIds.size === operation.probeIds.length &&
@@ -1339,7 +1340,7 @@ const environmentProvisionDefinition: OperationDefinition = {
     try {
       command = buildPackageCommand({
         id: action.id,
-        entryId: operation.entryId,
+        entryId: operation.catalogEntryId ?? operation.entryId,
         displayName: operation.displayName,
         platform: operation.platform,
         manager: operation.manager,

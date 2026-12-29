@@ -172,10 +172,18 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       return;
     }
     const platform = resolveEnvironmentPlatform();
+    const allRequirements = await extractEnvironmentRequirements(state.report, state.environmentInventory, {
+      readFile: readWorkspaceFileBounded
+    });
     const observedExecutables = new Set(state.environmentInventory.observations
       .filter((observation) => observation.source === "executable")
       .map((observation) => observation.name.toLowerCase()));
     const provisionable = PROVISIONING_CATALOG.filter((definition) => {
+      const isRequiredOrAlternative = allRequirements.some((requirement) =>
+        requirement.entryId === definition.entryId ||
+        requirement.alternatives?.includes(definition.entryId)
+      );
+      if (!isRequiredOrAlternative) return false;
       const match = state.environmentInventory.matches.find((item) => item.entryId === definition.entryId);
       const target = definition.packages[platform];
       if (!match || !target || !observedExecutables.has(target.manager)) return false;
@@ -207,10 +215,17 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       await this.postError("The workspace changed while selecting requirements. Scan again before provisioning.");
       return;
     }
-    const selectedEntryIds = new Set(selected.map((item) => item.description!));
-    const allRequirements = await extractEnvironmentRequirements(state.report, state.environmentInventory, {
-      readFile: readWorkspaceFileBounded
-    });
+    const selectedProviderEntryIds = new Set(selected.map((item) => item.description!));
+    const selectedEntryIds = new Set(allRequirements
+      .filter((requirement) =>
+        selectedProviderEntryIds.has(requirement.entryId) ||
+        requirement.alternatives?.some((entryId) => selectedProviderEntryIds.has(entryId))
+      )
+      .map((requirement) => requirement.entryId));
+    if (selectedEntryIds.size === 0) {
+      await this.postError("The selected tools do not map to any declared workspace environment requirement.");
+      return;
+    }
     // Include the full transitive requirement closure. A selected tool must not
     // be provisioned while a declared prerequisite is silently omitted.
     const requirementsById = new Map(allRequirements.map((requirement) => [requirement.entryId, requirement]));

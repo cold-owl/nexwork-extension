@@ -383,6 +383,57 @@ describe("dependency resolution", () => {
     expect(result.dependencyGraph.valid).toBe(false);
   });
 
+  it("selects a provisionable alternative provider when the preferred compiler is missing", () => {
+    const result = resolveRepairDependencies({
+      platform: "windows",
+      requirements: [
+        makeReq("compiler.gcc", "GCC", {
+          category: "compiler",
+          alternatives: ["compiler.gcc", "compiler.clang", "compiler.msvc"]
+        })
+      ],
+      inventory: makeInventory("C:\\workspace", [
+        { entryId: "compiler.gcc", entryName: "GCC", probeId: "gcc", status: "unavailable" },
+        { entryId: "compiler.clang", entryName: "Clang/LLVM", probeId: "clang", status: "unavailable" }
+      ])
+    });
+
+    expect(result.requirements[0]?.status).toBe("missing");
+    expect(result.requirements[0]?.resolvedProvider?.catalogEntryId).toBe("compiler.clang");
+    expect(result.requirements[0]?.resolvedProvider?.packageId).toBe("LLVM.LLVM");
+  });
+
+  it("builds an alternative-provider repair action with provider-specific verification", () => {
+    const root = "C:\\workspace";
+    const planner = new SetupPlanner();
+    const plan = planner.generateUnifiedPlan({
+      scanReport: makeScanReport(root),
+      dependencyAnalysis: makeDeps(),
+      environmentInventory: makeInventory(root, [
+        { entryId: "compiler.gcc", entryName: "GCC", probeId: "gcc", status: "unavailable" },
+        { entryId: "compiler.clang", entryName: "Clang/LLVM", probeId: "clang", status: "unavailable" }
+      ]),
+      requirements: [
+        makeReq("compiler.gcc", "GCC", {
+          category: "compiler",
+          alternatives: ["compiler.gcc", "compiler.clang", "compiler.msvc"]
+        })
+      ],
+      platform: "windows",
+      architecture: "x64"
+    });
+    const action = plan.actions.find((candidate) =>
+      candidate.operation.kind === "environment-provision"
+    );
+    expect(action?.operation.kind).toBe("environment-provision");
+    if (action?.operation.kind !== "environment-provision") return;
+    expect(action.operation.entryId).toBe("compiler.gcc");
+    expect(action.operation.catalogEntryId).toBe("compiler.clang");
+    expect(action.operation.packageId).toBe("LLVM.LLVM");
+    expect(action.operation.probeIds).toEqual(["clang", "clang++"]);
+    expect(new OperationRegistry().get("environment-provision")?.validate(action.operation)).toBe(true);
+  });
+
   it("handles alternative providers and preserves blocked-by-policy honestly", () => {
     const satisfiedByAlt = resolveRepairDependencies({
       platform: "windows",

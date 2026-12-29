@@ -656,7 +656,7 @@ function createJournalRecord(
     try {
       provisionCommand = buildPackageCommand({
         id: action.id,
-        entryId: operation.entryId,
+        entryId: operation.catalogEntryId ?? operation.entryId,
         displayName: operation.displayName,
         platform: operation.platform,
         manager: operation.manager,
