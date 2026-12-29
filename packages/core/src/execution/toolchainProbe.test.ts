@@ -135,7 +135,7 @@ describe("ToolchainProbe", () => {
     expect(parseVersionOutput("swift", output)).toBe("6.0.2");
   });
 
-    it("does not treat unrelated component versions as runtime versions", () => {
+  it("does not treat unrelated component versions as runtime versions", () => {
     expect(parseVersionOutput("swift", "swift-driver version: 1.115.1")).toBeUndefined();
     expect(parseVersionOutput("deno", "v8 13.0.245.12\ntypescript 5.6.2")).toBeUndefined();
     expect(parseVersionOutput("flutter", "Dart 3.6.0 · DevTools 2.40.2")).toBeUndefined();

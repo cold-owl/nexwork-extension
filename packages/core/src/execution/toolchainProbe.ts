@@ -177,6 +177,10 @@ export class ToolchainProbe {
   }
 }
 
+const STRICT_VERSION_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
+  "java", "javac", "go", "php", "ruby", "dart", "flutter", "deno", "swift"
+]);
+
 export function parseVersionOutput(tool: string, output: string): string | undefined {
   const patterns: Readonly<Record<string, RegExp>> = {
     node: /v([0-9]+(?:\.[0-9]+)+(?:-[0-9A-Za-z.-]+)?)/iu,
@@ -226,10 +230,7 @@ export function parseVersionOutput(tool: string, output: string): string | undef
   }
   // These CLIs emit multiple component/tooling versions. Never report the
   // first arbitrary number as the runtime version when its named marker is absent.
-  const strictVersionTools = new Set([
-    "java", "javac", "go", "php", "ruby", "dart", "flutter", "deno", "swift"
-  ]);
-  if (strictVersionTools.has(tool)) return undefined;
+  if (STRICT_VERSION_OUTPUT_TOOLS.has(tool)) return undefined;
 
   const fallback = /([0-9]+(?:\.[0-9]+)+(?:-[0-9A-Za-z.-]+)?)/u.exec(output);
   return fallback?.[1];
