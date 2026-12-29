@@ -57,7 +57,8 @@ export function selectProvisioningPackageTarget(
 ): ProvisioningPackageTarget | undefined {
   const targets = getProvisioningPackageTargets(definition, platform);
   if (availableManagers.length > 0) {
-    const matches = targets.filter((target) => availableManagers.includes(target.manager));
+    const detected = new Set(availableManagers.map((manager) => manager.toLowerCase()));
+    const matches = targets.filter((target) => detected.has(target.manager.toLowerCase()));
     // Multiple detected package databases are ambiguous; never choose one by preference.
     return matches.length === 1 ? matches[0] : undefined;
   }
@@ -98,7 +99,7 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   } },
   { entryId: "runtime.rust", displayName: "Rust toolchain", packages: {
     windows: { manager: "winget", packageId: "Rustlang.Rustup" },
-    linux: { manager: "apt-get", packageId: "rustc", requiresElevation: true }
+    linux: { manager: "apt-get", packageId: "cargo", requiresElevation: true }
   }, alternativePackages: {
     linux: [
       { manager: "dnf", packageId: "rust", requiresElevation: true },

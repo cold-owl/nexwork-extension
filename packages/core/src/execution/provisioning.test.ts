@@ -35,7 +35,7 @@ describe("EnvironmentProvisioner", () => {
 
   it("selects a Linux mapping only when its package manager is detected", () => {
     const provisioner = new EnvironmentProvisioner();
-    const dnf = provisioner.resolve([{ entryId: "runtime.node" }], "linux", [], ["dnf"]);
+    const dnf = provisioner.resolve([{ entryId: "runtime.node" }], "linux", [], ["DNF"]);
     expect(dnf.valid).toBe(true);
     expect(dnf.actions[0]?.manager).toBe("dnf");
     expect(dnf.actions[0]?.packageId).toBe("nodejs");
@@ -99,6 +99,15 @@ describe("EnvironmentProvisioner", () => {
     });
     expect(() => buildPackageCommand({ ...action, packageId: "--source;evil" })).toThrow();
     expect(() => buildPackageCommand({ ...action, packageId: "Other.Publisher.Tool" })).toThrow();
+  });
+
+  it("maps apt Rust provisioning to Cargo so both registered probes can verify", () => {
+    const graph = new EnvironmentProvisioner().resolve([
+      { entryId: "runtime.rust" }
+    ], "linux", [], ["apt-get"]);
+    expect(graph.valid).toBe(true);
+    expect(graph.actions[0]?.packageId).toBe("cargo");
+    expect(graph.actions[0]?.manager).toBe("apt-get");
   });
 
   it("resolves G++ through the distribution's compiler package", () => {
