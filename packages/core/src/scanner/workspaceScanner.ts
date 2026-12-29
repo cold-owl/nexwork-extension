@@ -1,4 +1,5 @@
 import { promises as fs } from "node:fs";
+import type { Dirent } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { readUtf8FileBounded } from "../readUtf8FileBounded.js";
@@ -10,6 +11,7 @@ export interface ScannerOptions {
   exclude?: readonly string[];
   maxFiles?: number;
   maxDepth?: number;
+  maxDirectoryEntries?: number;
   maxMetadataFileBytes?: number;
   profile?: PerformanceProfile;
 }
@@ -189,6 +191,7 @@ export class WorkspaceScanner {
     const budget = getPerformanceBudget(profile);
     const maxFiles = this.options.maxFiles ?? budget.maxScanFiles;
     const maxDepth = this.options.maxDepth ?? budget.maxScanDepth;
+    const maxDirectoryEntries = this.options.maxDirectoryEntries ?? budget.maxDirectoryEntries;
     const maxMetadataFileBytes = this.options.maxMetadataFileBytes ?? budget.maxMetadataFileBytes;
     const signal = scanOptions.signal;
     const customExcludes = new Set(this.options.exclude ?? []);
@@ -211,15 +214,21 @@ export class WorkspaceScanner {
         return;
       }
       directoriesScanned += 1;
-      let entries;
+      let entries: Dirent[];
       try {
-        entries = await fs.readdir(directory, { withFileTypes: true });
+        const result = await readDirectoryEntriesBounded(directory, maxDirectoryEntries);
+        entries = result.entries;
+        if (result.truncated) {
+          truncated = true;
+          warnings.push({
+            path: directory,
+            message: `Directory entry limit reached (${maxDirectoryEntries}); some entries were not inspected.`
+          });
+        }
       } catch (error) {
         warnings.push({ path: directory, message: error instanceof Error ? error.message : "Unable to read directory" });
         return;
       }
-
-      entries.sort((a, b) => a.name.localeCompare(b.name));
       for (const entry of entries) {
         throwIfAborted(signal, "Workspace scan cancelled.");
         if (entry.isSymbolicLink()) {
@@ -345,6 +354,71 @@ export class WorkspaceScanner {
         environmentMarkers: discoveredEnvironmentMarkers
       }
     };
+  }
+}
+
+
+/**
+ * Enumerate a directory with bounded memory. Keep the lexicographically first
+ * entries so traversal order remains deterministic even when a folder is huge.
+ */
+async function readDirectoryEntriesBounded(
+  directory: string,
+  maxEntries: number
+): Promise<{ entries: Dirent[]; truncated: boolean }> {
+  const limit = Math.max(1, Math.floor(maxEntries));
+  const handle = await fs.opendir(directory);
+  const heap: Dirent[] = [];
+  let truncated = false;
+  try {
+    while (true) {
+      const entry = await handle.read();
+      if (!entry) break;
+      if (heap.length < limit) {
+        pushMaxHeap(heap, entry);
+        continue;
+      }
+      truncated = true;
+      if (entry.name.localeCompare(heap[0]!.name) < 0) {
+        heap[0] = entry;
+        siftMaxHeap(heap, 0);
+      }
+    }
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
+  return {
+    entries: heap.sort((left, right) => left.name.localeCompare(right.name)),
+    truncated
+  };
+}
+
+function pushMaxHeap(heap: Dirent[], entry: Dirent): void {
+  let index = heap.length;
+  heap.push(entry);
+  while (index > 0) {
+    const parent = Math.floor((index - 1) / 2);
+    if (heap[parent]!.name.localeCompare(heap[index]!.name) >= 0) break;
+    [heap[parent], heap[index]] = [heap[index]!, heap[parent]!];
+    index = parent;
+  }
+}
+
+function siftMaxHeap(heap: Dirent[], start: number): void {
+  let index = start;
+  while (true) {
+    const left = index * 2 + 1;
+    const right = left + 1;
+    let largest = index;
+    if (left < heap.length && heap[left]!.name.localeCompare(heap[largest]!.name) > 0) {
+      largest = left;
+    }
+    if (right < heap.length && heap[right]!.name.localeCompare(heap[largest]!.name) > 0) {
+      largest = right;
+    }
+    if (largest === index) return;
+    [heap[index], heap[largest]] = [heap[largest]!, heap[index]!];
+    index = largest;
   }
 }
 

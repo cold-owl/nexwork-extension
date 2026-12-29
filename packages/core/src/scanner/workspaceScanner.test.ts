@@ -32,6 +32,21 @@ describe("WorkspaceScanner", () => {
       .rejects.toMatchObject({ name: "AbortError" });
   });
 
+
+  it("bounds directory entries and keeps the lexicographically first entries", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "z-last.ts"), "export {};");
+    await writeFile(path.join(root, "a-first.js"), "export {};");
+    await writeFile(path.join(root, "m-middle.py"), "pass");
+
+    const report = await new WorkspaceScanner({ maxDirectoryEntries: 2 }).scan(root);
+
+    expect(report.truncated).toBe(true);
+    expect(report.filesScanned).toBe(2);
+    expect(report.languages).toEqual(["javascript", "python"]);
+    expect(report.warnings.some((warning) => warning.message.includes("Directory entry limit"))).toBe(true);
+  });
+
   it("returns an empty report for an empty workspace", async () => {
     const root = await fixture();
     const report = await new WorkspaceScanner().scan(root);
