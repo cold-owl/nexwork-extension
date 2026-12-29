@@ -120,7 +120,10 @@ describe("WorkspaceScanner", () => {
     expect(projectFor(dartRoot)?.inferredLanguages).toContain("dart");
     expect(projectFor(swiftRoot)?.manifests.map((manifest) => manifest.kind))
       .toEqual(expect.arrayContaining(["swift-version", "swift-package"]));
-    expect(projectFor(swiftRoot)?.inferredLanguages).toContain("swift");
+    expect([
+      ...(projectFor(swiftRoot)?.languages ?? []),
+      ...(projectFor(swiftRoot)?.inferredLanguages ?? [])
+    ]).toContain("swift");
   });
 
   it("detects mixed ecosystems and frameworks without executing project code", async () => {

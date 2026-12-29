@@ -818,7 +818,6 @@ function inferLanguagesFromManifests(
     { kinds: ["sbt"], language: "scala" },
     { kinds: ["mix"], language: "elixir" },
     { kinds: ["stack"], language: "haskell" },
-    { kinds: ["swift-package"], language: "swift" },
     { kinds: ["vcpkg"], language: "cpp" }
   ];
   for (const rule of manifestLanguageRules) {
