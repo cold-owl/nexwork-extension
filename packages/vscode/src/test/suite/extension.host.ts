@@ -336,6 +336,45 @@ export async function run(): Promise<void> {
       concurrentTree.dispose();
     }
 
+    // 2e. Refresh fences off an older in-flight directory snapshot.
+    let releaseOldRead!: () => void;
+    let staleReadCount = 0;
+    const staleReadGate = new Promise<void>((resolve) => { releaseOldRead = resolve; });
+    const staleSource: FileTreeSource = {
+      getRoots: () => [{ name: "Refresh Fixture", uri: pageRoot }],
+      readDirectory: async (uri) => {
+        if (uri.toString() === pageRoot.toString()) {
+          return [["refresh-target", vscode.FileType.Directory]];
+        }
+        staleReadCount += 1;
+        if (staleReadCount === 1) {
+          await staleReadGate;
+          return [["old-snapshot.txt", vscode.FileType.File]];
+        }
+        return [["fresh-snapshot.txt", vscode.FileType.File]];
+      },
+      searchFiles: async () => []
+    };
+    const staleTree = new NexworkFileTreeProvider(staleSource, 10);
+    try {
+      const staleRoot = (await staleTree.getChildren())[0]!;
+      const refreshTarget = (await staleTree.getChildren(staleRoot))[0]!;
+      const oldExpansion = staleTree.getChildren(refreshTarget);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(staleReadCount, 1, "The initial directory read should be in flight.");
+      staleTree.refresh();
+      const freshExpansion = await staleTree.getChildren(refreshTarget);
+      assert.ok(freshExpansion.some((item) => item.label === "fresh-snapshot.txt"));
+      releaseOldRead();
+      const oldResult = await oldExpansion;
+      assert.deepEqual(oldResult, [], "An expansion started before refresh must not publish stale entries.");
+      assert.equal(staleReadCount, 2, "Refresh should permit a fresh read while the old request is still pending.");
+      log("files-refresh-stale-read-fencing: passed");
+    } finally {
+      releaseOldRead();
+      staleTree.dispose();
+    }
+
     // 3. Dashboard opening, closing, and reopening
     await vscode.commands.executeCommand("nexwork.openDashboard");
     await new Promise((resolve) => setTimeout(resolve, 400));
