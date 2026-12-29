@@ -291,6 +291,9 @@ export function createSetupPlan(
           platform: prov.platform,
           manager: prov.manager,
           packageId: prov.packageId,
+          ...(prov.additionalPackageIds?.length
+            ? { additionalPackageIds: [...prov.additionalPackageIds] }
+            : {}),
           requiresElevation: prov.requiresElevation,
           probeIds: [...(entry?.probeIds ?? [])],
           cwd: input.scanReport.workspaceRoot,
@@ -308,7 +311,7 @@ export function createSetupPlan(
             risk: prov.risk,
             approval: "explicit",
             prerequisites,
-            expectedOutcome: `${prov.catalogDisplayName} (${prov.packageId}) will be installed in ${prov.scope} scope to fulfil ${req.displayName}, then verified with read-only probes.`,
+            expectedOutcome: `${prov.catalogDisplayName} (${[prov.packageId, ...(prov.additionalPackageIds ?? [])].join(", ")}) will be installed in ${prov.scope} scope to fulfil ${req.displayName}, then verified with read-only probes.`,
             operation,
             affectedFiles: [],
             reversibility: "irreversible",

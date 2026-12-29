@@ -151,6 +151,7 @@ export type ProposedOperation =
       platform: ProvisioningPlatform;
       manager: ProvisioningManager;
       packageId: string;
+      additionalPackageIds?: string[];
       requiresElevation: boolean;
       probeIds: string[];
       cwd: string;

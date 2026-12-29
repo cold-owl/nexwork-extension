@@ -661,6 +661,7 @@ function createJournalRecord(
         platform: operation.platform,
         manager: operation.manager,
         packageId: operation.packageId,
+        ...(operation.additionalPackageIds ? { additionalPackageIds: operation.additionalPackageIds } : {}),
         requiresElevation: operation.requiresElevation,
         ...(operation.version ? { version: operation.version } : {}),
         prerequisites: action.prerequisites,

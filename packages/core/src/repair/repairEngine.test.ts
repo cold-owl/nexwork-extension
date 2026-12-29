@@ -485,6 +485,32 @@ describe("dependency resolution", () => {
     expect(result.requirements[0]?.resolvedProvider?.packageId).toBe("LLVM.LLVM");
   });
 
+  it("passes every curated package ID for a multi-package Linux provider through the setup plan", () => {
+    const root = "C:\\workspace";
+    const planner = new SetupPlanner();
+    const plan = planner.generateUnifiedPlan({
+      scanReport: makeScanReport(root),
+      dependencyAnalysis: makeDeps(),
+      environmentInventory: {
+        ...makeInventory(root, [
+          { entryId: "runtime.rust", entryName: "Rust", probeId: "rustc", status: "unavailable" }
+        ]),
+        observations: [{ name: "dnf", source: "executable", location: "/usr/bin/dnf" }]
+      },
+      requirements: [makeReq("runtime.rust", "Rust")],
+      platform: "linux",
+      architecture: "x64"
+    });
+    const action = plan.actions.find((candidate) =>
+      candidate.operation.kind === "environment-provision"
+    );
+    expect(action?.operation.kind).toBe("environment-provision");
+    if (action?.operation.kind !== "environment-provision") return;
+    expect(action.operation.packageId).toBe("rust");
+    expect(action.operation.additionalPackageIds).toEqual(["cargo"]);
+    expect(new OperationRegistry().get("environment-provision")?.validate(action.operation)).toBe(true);
+  });
+
   it("builds an alternative-provider repair action with provider-specific verification", () => {
     const root = "C:\\workspace";
     const planner = new SetupPlanner();
