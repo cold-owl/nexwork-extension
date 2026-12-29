@@ -807,9 +807,19 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     if (!roots || roots.length === 0) {
       return false;
     }
-    const reports = await Promise.all(roots.map((root) => this.scanner.scan(root)));
+    // Plan revalidation is still a workspace scan. Honor the user's performance
+    // profile here too, rather than bypassing the normal concurrency and size budgets.
+    const configuredProfile = vscode.workspace.getConfiguration("nexwork")
+      .get<PerformanceProfileSetting>("performanceProfile", "auto");
+    const profile = resolvePerformanceProfile(configuredProfile);
+    const budget = getPerformanceBudget(profile);
+    const reports = await mapWithConcurrency(
+      roots,
+      budget.workspaceConcurrency,
+      (root) => this.scanner.scan(root, { profile })
+    );
     const report = combineScanReports(reports);
-    const dependencies = await this.dependencyAnalyzer.analyze(report);
+    const dependencies = await this.dependencyAnalyzer.analyze(report, undefined, profile);
     if (createPlanStateFingerprint(report, dependencies, plan.repair?.inventoryFingerprint) !== plan.stateFingerprint) {
       return false;
     }
@@ -821,7 +831,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       return false;
     }
     // Check live PATH executable fingerprint (bounded read-only discovery, no env values read).
-    const pathInventory = await discoverPathExecutables();
+    const pathInventory = await discoverPathExecutables({ profile });
     const freshPathFingerprint = computePathFingerprint({
       generatedAt: "",
       workspaceRoot: report.workspaceRoot,
