@@ -1307,8 +1307,12 @@ function versionSatisfies(version: string, range: string, manager: PackageManage
     return cabalVersionSatisfies(version, range);
   }
   if (manager === "nuget" || manager === "maven" || manager === "gradle") {
+    // Preserve exact ecosystem versions with qualifiers (for example Gradle's
+    // "33.3.0-jre") instead of stripping them with semver.coerce.
+    if (version.trim() === range.trim()) return true;
+    const candidate = semver.valid(version) ?? semver.coerce(version)?.version ?? version;
     return intervalVersionSatisfies(version, range) ??
-      semver.satisfies(semver.coerce(version) ?? version, range, { includePrerelease: true });
+      semver.satisfies(candidate, range, { includePrerelease: true });
   }
   if (["composer", "deno", "pub", "swiftpm", "vcpkg"].includes(manager)) {
     const candidate = semver.coerce(version);
