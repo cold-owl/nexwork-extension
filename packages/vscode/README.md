@@ -16,10 +16,9 @@ Nexwork DevSetup is a VS Code development environment control center that perfor
 
 ## Commands
 
-- **Nexwork: Open Dashboard**
-- **Nexwork: Scan Workspace**
+- **Nexwork: Open Dashboard** (the primary Command Palette entry)
 
-File search, refresh and reveal actions are available from the optional Files view. The Dashboard prioritizes fixes and changes; routine checks, skipped suggestions, inventory, repair graphs, command output and history are progressively disclosed when needed.
+Scan from the Dashboard or the Nexwork status bar. Search and refresh are in the Files view toolbar; reveal is available from a file or folder's context menu. Search supports file-name and workspace-relative path fragments and returns at most 300 results. The Dashboard prioritizes fixes and changes; routine checks, skipped suggestions, inventory, repair graphs, command output and history are progressively disclosed when needed. Files browsing remains lazy, paginated and cache-bounded, with no persistent background index. Performance defaults to Auto; executable trust roots remain an advanced machine-scoped security setting.
 
 ## Install and uninstall (VSIX)
 

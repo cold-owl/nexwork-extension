@@ -25,10 +25,11 @@ export async function run(): Promise<void> {
     // 2. Activity bar container & view contribution check
     const pkg = extension.packageJSON as {
       contributes?: {
-        commands?: Array<{ command: string }>;
+        commands?: Array<{ command: string; icon?: string }>;
         viewsContainers?: { activitybar?: Array<{ id: string }> };
         views?: Record<string, Array<{ id: string }>>;
         viewsWelcome?: Array<{ view: string; contents: string }>;
+        configuration?: { properties?: Record<string, { type?: string; scope?: string; default?: unknown; enum?: string[]; items?: { type?: string }; markdownDescription?: string }> };
         menus?: {
           "view/title"?: Array<{ command: string; when?: string }>;
           "view/item/context"?: Array<{ command: string; when?: string }>;
@@ -58,6 +59,10 @@ export async function run(): Promise<void> {
       pkg.contributes?.commands?.some((item) => item.command === "nexwork.searchWorkspaceFiles"),
       "Nexwork workspace file search command is missing."
     );
+    const searchCommand = pkg.contributes?.commands?.find((item) => item.command === "nexwork.searchWorkspaceFiles");
+    const refreshCommand = pkg.contributes?.commands?.find((item) => item.command === "nexwork.refreshFiles");
+    assert.equal(searchCommand?.icon, "$(search)", "Files search should have a clear search icon.");
+    assert.equal(refreshCommand?.icon, "$(refresh)", "Files refresh should have a clear refresh icon.");
     const contributedCommandIds = pkg.contributes?.commands?.map((item) => item.command) ?? [];
     assert.ok(contributedCommandIds.includes("nexwork.openDashboard"), "Open Dashboard should be the primary Nexwork command.");
     assert.ok(!contributedCommandIds.includes("nexwork.revealProject"), "The removed Workspace tree must not leave a reveal-project command.");
@@ -67,9 +72,26 @@ export async function run(): Promise<void> {
     for (const command of contributedCommandIds.filter((id) => id !== "nexwork.openDashboard")) {
       assert.ok(hiddenPaletteCommands.has(command), `${command} should stay contextual rather than appear globally in the command palette.`);
     }
+    assert.deepEqual(
+      contributedCommandIds.filter((id) => !hiddenPaletteCommands.has(id)),
+      ["nexwork.openDashboard"],
+      "Open Dashboard should be the only global Nexwork Command Palette entry."
+    );
     const dashboardWelcome = pkg.contributes?.viewsWelcome?.find((item) => item.view === "nexwork.dashboard");
     assert.ok(dashboardWelcome?.contents.includes("command:nexwork.scanWorkspace"), "Dashboard welcome should offer the initial scan.");
     assert.ok(!dashboardWelcome?.contents.includes("Open Full Dashboard"), "The duplicate full-dashboard action should be removed.");
+    const filesWelcome = pkg.contributes?.viewsWelcome?.find((item) => item.view === "nexwork.files");
+    assert.ok(filesWelcome?.contents.includes("Search and refresh are in the view toolbar"), "Files welcome text should direct users to the existing toolbar actions.");
+    assert.ok(!filesWelcome?.contents.includes("command:nexwork.refreshFiles"), "Files refresh should not be duplicated as a welcome action.");
+    assert.ok(!filesWelcome?.contents.includes("command:nexwork.searchWorkspaceFiles"), "Files search should not be duplicated as a welcome action.");
+    const performanceSetting = pkg.contributes?.configuration?.properties?.["nexwork.performanceProfile"];
+    const executableRootsSetting = pkg.contributes?.configuration?.properties?.["nexwork.trustedExecutableRoots"];
+    assert.equal(performanceSetting?.default, "auto", "Automatic performance selection should remain the default.");
+    assert.equal(performanceSetting?.scope, "window", "Performance profile should remain a window setting.");
+    assert.ok(performanceSetting?.markdownDescription?.includes("Auto is recommended"), "Performance setting should explain the recommended default.");
+    assert.equal(executableRootsSetting?.scope, "machine", "Executable trust must remain machine-scoped.");
+    assert.equal(executableRootsSetting?.items?.type, "string", "Executable trust entries should remain explicit path strings.");
+    assert.ok(executableRootsSetting?.markdownDescription?.includes("Advanced"), "Executable trust should be clearly marked as advanced.");
     const fileTitleCommands = pkg.contributes?.menus?.["view/title"]
       ?.filter((item) => item.when === "view == nexwork.files")
       .map((item) => item.command) ?? [];
@@ -113,6 +135,16 @@ export async function run(): Promise<void> {
           searchResults.some((uri) => uri.fsPath === path.join(fileFixturePath, searchableName)),
           "The shared file source did not return the workspace filename search result."
         );
+        const searchableFolder = "nexwork-search-path-" + String(Date.now());
+        const searchablePath = path.join(fileFixturePath, searchableFolder, "deeper");
+        const nestedSearchTarget = path.join(searchablePath, "nested-path-target.txt");
+        await fs.mkdir(searchablePath, { recursive: true });
+        await fs.writeFile(nestedSearchTarget, "nested search");
+        const folderResults = await fileSource.searchFiles(searchableFolder, 10, searchCancellation.token);
+        assert.ok(folderResults.some((uri) => uri.fsPath === nestedSearchTarget), "Searching a folder-name fragment should return files inside matching folders.");
+        const pathQuery = [searchableFolder, "deeper", "nested-path-target"].join(path.sep);
+        const pathResults = await fileSource.searchFiles(pathQuery, 10, searchCancellation.token);
+        assert.ok(pathResults.some((uri) => uri.fsPath === nestedSearchTarget), "Searching a path fragment should support the host operating system's separators.");
       } finally {
         searchCancellation.dispose();
       }

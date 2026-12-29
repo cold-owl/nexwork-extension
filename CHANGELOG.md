@@ -4,6 +4,11 @@ All notable changes to Nexwork DevSetup are documented in this file.
 
 ## 0.1.0 (Release Candidate)
 
+### Changed
+- Simplified the Files view welcome state and moved search/refresh guidance to the existing toolbar; the Command Palette now exposes only the primary Open Dashboard command.
+- File search now matches partial file names, matching folder names and workspace-relative path fragments across Windows and POSIX path separators, while remaining on-demand and capped at 300 results.
+- Clarified the Auto/Low Resource/Balanced/Deep Discovery trade-offs and marked executable trust roots as an advanced machine-level security setting; trust and approval behavior are unchanged.
+
 ### Added
 - Editor-independent workspace scanner for JavaScript/TypeScript, Python, C, and C++ projects with symlink skipping, depth/file limits, and deterministic state fingerprinting.
 - Dependency analyzer correlating manifests, lockfiles, local `node_modules`, and local Python `.venv` metadata without executing project code.

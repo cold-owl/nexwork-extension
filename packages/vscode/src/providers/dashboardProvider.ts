@@ -43,6 +43,7 @@ import {
 } from "../messaging/webviewProtocol.js";
 import { mergeTrustedExecutableRoots } from "../security/trustedExecutableRoots.js";
 import { VsCodeFileTreeSource, type FileTreeSource } from "./fileTreeProvider.js";
+import { normalizeFileSearchQuery } from "./fileSearch.js";
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
@@ -248,31 +249,49 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
 
   async searchWorkspaceFiles(): Promise<void> {
     if (!vscode.workspace.workspaceFolders?.length) {
-      await vscode.window.showInformationMessage("Open a workspace folder before searching files.");
+      await vscode.window.showInformationMessage("Open a folder or workspace before searching files.");
       return;
     }
     const rawQuery = await vscode.window.showInputBox({
-      title: "Nexwork: Search Workspace Files",
-      prompt: "Search file and folder names across the current workspace.",
+      title: "Search Files",
+      prompt: "Search file names or workspace-relative path fragments.",
       placeHolder: "package.json, .ts, src/main..."
     });
-    if (!rawQuery?.trim()) return;
-    const query = rawQuery.trim().replace(/[^\p{L}\p{N}._ /-]/gu, "");
+    if (rawQuery === undefined || rawQuery.trim().length === 0) return;
+    const query = normalizeFileSearchQuery(rawQuery);
     if (!query) {
       await vscode.window.showWarningMessage("Enter a file name, extension or path fragment.");
       return;
     }
 
-    const files = await vscode.window.withProgress(
-      {
-        location: vscode.ProgressLocation.Window,
-        title: "Nexwork: searching workspace files",
-        cancellable: true
-      },
-      async (_progress, token) => this.fileTreeSource.searchFiles(query, 300, token)
-    );
-    if (!files || files.length === 0) {
-      await vscode.window.showInformationMessage(`No workspace files matched "${query}".`);
+    let wasCancelled = false;
+    let files: readonly vscode.Uri[];
+    try {
+      files = await vscode.window.withProgress(
+        {
+          location: vscode.ProgressLocation.Window,
+          title: "Searching files",
+          cancellable: true
+        },
+        async (_progress, token) => {
+          wasCancelled = token.isCancellationRequested;
+          const cancellation = token.onCancellationRequested(() => { wasCancelled = true; });
+          try {
+            return await this.fileTreeSource.searchFiles(query, 300, token);
+          } finally {
+            cancellation.dispose();
+          }
+        }
+      );
+    } catch (error) {
+      if (wasCancelled) return;
+      const message = error instanceof Error ? error.message : "Unknown search error.";
+      await vscode.window.showWarningMessage("File search could not be completed: " + message);
+      return;
+    }
+    if (wasCancelled) return;
+    if (files.length === 0) {
+      await vscode.window.showInformationMessage('No file or path matched "' + query + '".');
       return;
     }
 
@@ -286,8 +305,8 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       };
     });
     const selected = await vscode.window.showQuickPick(items, {
-      title: "Nexwork: File Results",
-      placeHolder: `Choose a file matching "${query}" (${files.length}${files.length === 300 ? "+" : ""} results)`,
+      title: "File Results",
+      placeHolder: 'Choose a file matching "' + query + '" (' + files.length + (files.length === 300 ? "+" : "") + " results)",
       matchOnDescription: true,
       matchOnDetail: true
     });
@@ -295,7 +314,6 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     const document = await vscode.workspace.openTextDocument(selected.uri);
     await vscode.window.showTextDocument(document, { preview: true });
   }
-
   private enqueueWebviewMessage(message: unknown, source: vscode.Webview): void {
     const next = this.messageQueue.then(async () => {
       this.responseWebview = source;

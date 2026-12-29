@@ -41,12 +41,14 @@
       {
         "command": "nexwork.searchWorkspaceFiles",
         "title": "Nexwork: Search Files",
-        "category": "Nexwork"
+        "category": "Nexwork",
+        "icon": "$(search)"
       },
       {
         "command": "nexwork.refreshFiles",
         "title": "Nexwork: Refresh Files",
-        "category": "Nexwork"
+        "category": "Nexwork",
+        "icon": "$(refresh)"
       },
       {
         "command": "nexwork.revealFile",
@@ -84,7 +86,7 @@
       },
       {
         "view": "nexwork.files",
-        "contents": "Browse folders on demand. Only expanded folders are read; no second file index is built.\n[Refresh Files](command:nexwork.refreshFiles)\n[Search File Names](command:nexwork.searchWorkspaceFiles)"
+        "contents": "Browse folders on demand. Expand a folder to view its contents. Search and refresh are in the view toolbar; no background file index is built."
       }
     ],
     "configuration": {
@@ -94,7 +96,7 @@
           "type": "array",
           "default": [],
           "scope": "machine",
-          "markdownDescription": "Additional executable directories Nexwork may trust when resolving development tools from PATH. Add only specific directories you control (for example, a directory containing a package-manager shim). **Every executable under each listed directory becomes eligible for Nexwork's normal execution checks.** Do not add your workspace, broad user-profile folders, Downloads, or temporary directories. This is a user-level machine setting and cannot be set in workspace configuration.",
+          "markdownDescription": "**Advanced · Security.** Add only specific executable directories you control, such as a directory containing a package-manager shim. **Every executable inside each listed directory becomes eligible for Nexwork's normal execution checks.** Do not add your workspace, broad user-profile folders, Downloads, or temporary directories. This is a user-level, machine-scoped setting and cannot be set by a workspace.",
           "items": {
             "type": "string"
           }
@@ -108,14 +110,14 @@
             "deep-discovery"
           ],
           "enumDescriptions": [
-            "Automatically selects Low Resource on machines with less than 8 GiB RAM and Balanced otherwise.",
-            "Lower scan limits and probe concurrency for machines with limited resources.",
-            "Balanced workspace coverage with bounded background work.",
-            "Higher scan and discovery limits for large, complex workspaces."
+            "Recommended. Uses Low Resource below 8 GiB of system memory and Balanced otherwise.",
+            "Reduces scan limits and parallel checks to lower CPU and memory use.",
+            "A good default for most workspaces, with bounded discovery and probe work.",
+            "Searches more deeply in large workspaces; may use more CPU, memory and disk."
           ],
           "default": "auto",
           "scope": "window",
-          "markdownDescription": "Controls Nexwork's scan, PATH discovery, workspace concurrency and environment-probe budgets. Does not change provisioning safety or approval requirements."
+          "markdownDescription": "Choose how deeply Nexwork scans a workspace. **Auto is recommended.** Low Resource reduces discovery and probe budgets; Deep Discovery can use more CPU, memory and disk. This setting never changes executable trust, execution policy or approval requirements."
         }
       }
     },
@@ -131,12 +133,12 @@
         {
           "command": "nexwork.refreshFiles",
           "when": "view == nexwork.files",
-          "group": "navigation"
+          "group": "navigation@2"
         },
         {
           "command": "nexwork.searchWorkspaceFiles",
           "when": "view == nexwork.files",
-          "group": "navigation"
+          "group": "navigation@1"
         }
       ],
       "commandPalette": [

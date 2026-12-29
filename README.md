@@ -36,7 +36,7 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - Plan stale detection tied to scanner, dependency, and environment-inventory state fingerprints
 - Secure editor-independent process runner with structured arguments, allowlisted environment, timeouts and cancellation
 - Lazy Files tree reads one expanded directory at a time, skips symlinks, pages through large folders 500 entries at a time, caches at most 16 directories and 10,000 entry records and opens files in the native editor
-- On-demand file-name search reuses VS Code's workspace search provider and caps results at 300; neither browsing nor filename search builds a persistent index
+- On-demand file-name and workspace-relative path-fragment search uses VS Code's workspace search provider and caps results at 300; neither browsing nor search builds a persistent index
 - Read-only version probes for supported runtimes, package managers (including Zypper and Alpine apk), compilers, build tools, SDK utilities, databases and developer tools
 - Curated Linux installation adapters for APT, DNF, Pacman, Zypper and Alpine apk for selected runtimes/build tools; exact semantic-version pins use provider-specific selectors on curated WinGet, APT, DNF and Zypper mappings, with post-install verification and no fallback to unpinned latest versions; current WinGet exact-pin mappings include Node.js, Python 3.14.x, Temurin JDK, Go, .NET SDK, CMake, LLVM/Clang, Ninja and Deno
 - Policy-bound approvals, execution coordinator, persistent redacted operation journal, and recovery snapshots
@@ -76,10 +76,9 @@ The debug configuration uses `.vscode/launch.json` and the extension entry point
 
 ## Commands
 
-- `Nexwork: Open Dashboard`
-- `Nexwork: Scan Workspace`
-- `Nexwork: Search Workspace Files` (on-demand filename/path-fragment search through VS Code's workspace search provider; capped at 300 results)
-- `Nexwork: Refresh Files` (refreshes the native Files tree)
+- `Nexwork: Open Dashboard` (the primary Nexwork Command Palette entry)
+- Scan from the Dashboard's **Scan workspace** action or the Nexwork status bar.
+- Search and refresh from the Files view toolbar; reveal a file or folder through its context menu. Search supports file names and workspace-relative path fragments, with results capped at 300.
 
 The Dashboard analyzes the workspace with read-only checks, then presents one review of project changes and environment setup. A single **Approve & Run** confirmation creates separate approvals bound to each included action; read-only checks run automatically first, and the workspace is rescanned after successful changes. The first view prioritizes fixes and changes; inventory, repair diagnostics, command output and history are available through Advanced disclosures. Environment inventory records executable names and paths from PATH plus environment-variable names only; it never reads environment-variable values or executes unknown commands.
 
@@ -90,6 +89,8 @@ pnpm package
 ```
 
 This creates `nexwork-devsetup.vsix` at the repository root.
+
+The optional Files view remains on-demand: folders are read only when expanded, large directories are paged, and no persistent or background index is created. The performance profile is set to **Auto** by default; executable trust roots are an advanced machine-level security setting.
 
 ## Architecture
 

@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { buildFileSearchGlob } from "./fileSearch.js";
 
 const DEFAULT_DIRECTORY_PAGE_SIZE = 500;
 const MAX_CACHED_DIRECTORIES = 16;
@@ -39,8 +40,10 @@ export class VsCodeFileTreeSource implements FileTreeSource {
     maxResults: number,
     token: vscode.CancellationToken
   ): Promise<readonly vscode.Uri[]> {
+    const include = buildFileSearchGlob(query);
+    if (!include) return [];
     return vscode.workspace.findFiles(
-      "**/*" + query + "*",
+      include,
       "**/{node_modules,.git,.venv,venv,dist,build,target,out,.next,.turbo}/**",
       maxResults,
       token
