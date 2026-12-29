@@ -55,6 +55,8 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
   readonly onDidChangeTreeData = this.emitter.event;
   private readonly visibleLimits = new Map<string, number>();
   private readonly directoryCache = new Map<string, CachedFileTreeEntry[]>();
+  private readonly pendingDirectoryReads = new Map<string, { generation: number; promise: Promise<CachedFileTreeEntry[]> }>();
+  private cacheGeneration = 0;
   private cachedEntryCount = 0;
   private readonly pageSize: number;
 
@@ -68,6 +70,7 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
   }
 
   refresh(): void {
+    this.cacheGeneration += 1;
     this.visibleLimits.clear();
     this.directoryCache.clear();
     this.cachedEntryCount = 0;
@@ -90,6 +93,46 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
       if (oldest === undefined) break;
       this.visibleLimits.delete(oldest);
     }
+  }
+
+  private async readDirectoryOnce(key: string, uri: vscode.Uri): Promise<CachedFileTreeEntry[]> {
+    const generation = this.cacheGeneration;
+    const pending = this.pendingDirectoryReads.get(key);
+    if (pending?.generation === generation) return pending.promise;
+
+    let promise: Promise<CachedFileTreeEntry[]>;
+    promise = this.source.readDirectory(uri).then((entries) => {
+      const mapped = entries
+        .filter(([name, type]) =>
+          name !== "." &&
+          name !== ".." &&
+          (type & vscode.FileType.SymbolicLink) === 0
+        )
+        .map(([name, type]) => ({
+          name,
+          uri: vscode.Uri.joinPath(uri, name),
+          isDirectory: (type & vscode.FileType.Directory) !== 0
+        }))
+        .sort((left, right) => {
+          if (left.isDirectory !== right.isDirectory) return left.isDirectory ? -1 : 1;
+          return left.name.localeCompare(right.name, undefined, {
+            numeric: true,
+            sensitivity: "base"
+          });
+        });
+
+      // A refresh during I/O invalidates the result; do not repopulate a fresh cache
+      // with a directory snapshot captured before that refresh.
+      if (this.cacheGeneration === generation) this.cacheDirectory(key, mapped);
+      return mapped;
+    }).finally(() => {
+      if (this.pendingDirectoryReads.get(key)?.promise === promise) {
+        this.pendingDirectoryReads.delete(key);
+      }
+    });
+
+    this.pendingDirectoryReads.set(key, { generation, promise });
+    return promise;
   }
 
   private cacheDirectory(key: string, entries: CachedFileTreeEntry[]): void {
@@ -152,9 +195,8 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
       this.directoryCache.delete(directoryKey);
       this.directoryCache.set(directoryKey, visibleEntries);
     } else {
-      let entries: readonly [string, vscode.FileType][];
       try {
-        entries = await this.source.readDirectory(element.resourceUri);
+        visibleEntries = await this.readDirectoryOnce(directoryKey, element.resourceUri);
       } catch (error) {
         const message = error instanceof Error ? error.message : "Unable to read this folder.";
         return [new NexworkFileTreeItem(
@@ -166,26 +208,6 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
           message
         )];
       }
-
-      visibleEntries = entries
-        .filter(([name, type]) =>
-          name !== "." &&
-          name !== ".." &&
-          (type & vscode.FileType.SymbolicLink) === 0
-        )
-        .map(([name, type]) => ({
-          name,
-          uri: vscode.Uri.joinPath(element.resourceUri!, name),
-          isDirectory: (type & vscode.FileType.Directory) !== 0
-        }))
-        .sort((left, right) => {
-          if (left.isDirectory !== right.isDirectory) return left.isDirectory ? -1 : 1;
-          return left.name.localeCompare(right.name, undefined, {
-            numeric: true,
-            sensitivity: "base"
-          });
-        });
-      this.cacheDirectory(directoryKey, visibleEntries);
     }
     const visibleLimit = this.visibleLimits.get(directoryKey) ?? this.pageSize;
     const shownEntries = visibleEntries.slice(0, visibleLimit);
