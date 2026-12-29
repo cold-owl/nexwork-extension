@@ -198,7 +198,27 @@ export function parseVersionOutput(tool: string, output: string): string | undef
     cmake: /cmake\s+version\s+([0-9]+(?:\.[0-9]+)+(?:[A-Za-z0-9.-]+)?)/iu,
     ninja: /([0-9]+(?:\.[0-9]+)+(?:-[0-9A-Za-z.-]+)?)/iu,
     make: /GNU\s+Make\s+([0-9]+(?:\.[0-9]+)+(?:[A-Za-z0-9.-]+)?)/iu,
-    conan: /Conan\s+version\s+([0-9]+(?:\.[0-9]+)+(?:[A-Za-z0-9.-]+)?)/iu
+    conan: /Conan\s+version\s+([0-9]+(?:\.[0-9]+)+(?:[A-Za-z0-9.-]+)?)/iu,
+    java: /\b(?:openjdk|java)\s+version\s+["']?([0-9]+(?:\.[0-9]+)+(?:_[0-9]+)?(?:[-+][0-9A-Za-z.-]+)?)/iu,
+    javac: /\b(?:javac|Java compiler)\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/iu,
+    go: /\bgo\s+version\s+go([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/iu,
+    php: /\bPHP\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/iu,
+    ruby: /\bruby\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/iu,
+    dart: /\bDart SDK version:\s*([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/iu,
+    flutter: /^Flutter\s+([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)/imu,
+    deno: /^deno\s+([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)/imu,
+    swift: /\b(?:Apple )?Swift version\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/iu,
+    elixir: /^Elixir\s+([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)/imu,
+    mix: /^Mix\s+([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)/imu,
+    ghc: /version\s+([0-9]+(?:\.[0-9]+)+)\s*$/imu,
+    pwsh: /^PowerShell\s+([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)/imu,
+    openssl: /^OpenSSL\s+([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)/imu,
+    git: /^git version\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/imu,
+    docker: /^Docker version\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/imu,
+    terraform: /^Terraform v?([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/imu,
+    psql: /\(PostgreSQL\)\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/iu,
+    composer: /^Composer version\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/imu,
+    bundle: /^Bundler version\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/imu
   };
   const match = patterns[tool]?.exec(output);
   if (match?.[1]) {
