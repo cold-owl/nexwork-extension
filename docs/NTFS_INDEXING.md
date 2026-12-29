@@ -46,7 +46,9 @@ If the helper uses a privileged service identity, it must enforce the connected 
 
 The extension now has a shared `FileTreeSource` seam used by both the lazy Files tree and filename search. The default `VsCodeFileTreeSource` delegates to `workspace.fs.readDirectory()` and `workspace.findFiles()`.
 
-The future indexed source should implement that same boundary, then evolve the directory contract to support service-side offset/cursor pages so large folders are not transferred as one unbounded array. The UI should not know whether results came from VS Code, an NTFS index, or a fallback source.
+**Important current limitation:** the VS Code `workspace.fs.readDirectory()` API returns a complete immediate-directory listing. Nexwork's 500-item UI pagination limits rendered tree items, not the size of that initial filesystem response. The provider deduplicates concurrent reads, fences off stale reads after refresh, and bounds retained directory-cache entries, but it cannot guarantee a hard memory or I/O bound for one exceptionally large directory through this API. Directories above the cache budget are not retained, so requesting another page may require another full enumeration. Do not describe the current Files view as streaming or fully bounded directory enumeration.
+
+The next source-contract revision should expose cancellable `readDirectoryPage(uri, cursor, limit)` semantics. The NTFS adapter can serve true indexed pages directly. For ordinary local filesystems, evaluate a streaming directory-handle implementation; for virtual/remote VS Code filesystems, retain the VS Code API fallback and communicate its weaker bound. Preserve stable ordering only where the source can provide it without materializing an unbounded listing. The UI should not know whether results came from VS Code, an NTFS index, or a fallback source.
 
 Selection rules:
 
