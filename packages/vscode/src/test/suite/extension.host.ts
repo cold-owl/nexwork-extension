@@ -80,8 +80,14 @@ export async function run(): Promise<void> {
           }],
           frameworks: ["React"],
           packageManagers: ["pnpm"]
+        }, {
+          root: path.join(treeWorkspaceRoot, "source-only"),
+          languages: ["python"],
+          manifests: [],
+          frameworks: [],
+          packageManagers: []
         }],
-        languages: ["typescript"],
+        languages: ["python", "typescript"],
         warnings: [],
         filesScanned: 1,
         directoriesScanned: 2,
@@ -136,20 +142,32 @@ export async function run(): Promise<void> {
           missing: 0, mismatches: 0, conflicts: 0, invalidRanges: 0, unknown: 0
         }
       };
+      const baseDependency = treeDependencies.projects[0]!.dependencies[0]!;
+      treeDependencies.projects[0]!.dependencies = Array.from({ length: 201 }, (_, index) => ({
+        ...baseDependency,
+        name: `react-${index}`
+      }));
       treeProvider.update(treeScanReport, treeDependencies);
       const populatedRoots = treeProvider.getChildren();
       assert.equal(populatedRoots.length, 1);
-      const projectItem = treeProvider.getChildren(populatedRoots[0]!)[0];
+      const workspaceProjects = treeProvider.getChildren(populatedRoots[0]!);
+      assert.equal(workspaceProjects.length, 2);
+      const projectItem = workspaceProjects[0];
       assert.equal(projectItem?.label, "tree-fixture");
+      assert.equal(workspaceProjects[1]?.collapsibleState, vscode.TreeItemCollapsibleState.None);
       const projectChildren = treeProvider.getChildren(projectItem!);
       assert.ok(projectChildren.some((item) => item.label === "Manifests"));
       assert.ok(projectChildren.some((item) => item.label === "Package manager: pnpm"));
       const dependencyGroup = projectChildren.find((item) => item.label === "Dependencies");
       assert.ok(dependencyGroup, "Project dependency group is missing.");
-      const dependency = treeProvider.getChildren(dependencyGroup)[0];
-      assert.equal(dependency?.label, "react");
+      const dependencyItems = treeProvider.getChildren(dependencyGroup);
+      const dependency = dependencyItems[0];
+      assert.equal(dependency?.label, "react-0");
       assert.ok(String(dependency?.tooltip).includes("requested ^19.0.0"));
       assert.ok(String(dependency?.tooltip).includes("locked 19.0.0"));
+      const moreDependencies = dependencyItems[dependencyItems.length - 1];
+      assert.equal(moreDependencies?.label, "+ 1 more dependencies");
+      assert.equal(moreDependencies?.command?.command, "nexwork.openDashboard");
     } finally {
       treeProvider.dispose();
     }

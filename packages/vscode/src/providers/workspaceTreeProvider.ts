@@ -46,7 +46,15 @@ export class NexworkWorkspaceTreeProvider implements vscode.TreeDataProvider<Nex
           new NexworkWorkspaceTreeItem(
             "No projects detected",
             vscode.TreeItemCollapsibleState.None,
-            { icon: "info", description: "Try Deep Discovery for larger workspaces" }
+            {
+              icon: "info",
+              description: "Try Deep Discovery for larger workspaces",
+              command: {
+                command: "workbench.action.openSettings",
+                title: "Open Nexwork Performance Settings",
+                arguments: ["nexwork.performanceProfile"]
+              }
+            }
           )
         ];
       }
@@ -182,7 +190,14 @@ function createProjectItem(
       dependencyItems.push(new NexworkWorkspaceTreeItem(
         `+ ${dependencyProject.dependencies.length - 200} more dependencies`,
         vscode.TreeItemCollapsibleState.None,
-        { icon: "ellipsis", description: "Open the dashboard for the complete dependency list" }
+        {
+          icon: "ellipsis",
+          description: "Open the dashboard for the complete dependency list",
+          command: {
+            command: "nexwork.openDashboard",
+            title: "Open Dashboard"
+          }
+        }
       ));
     }
     children.push(new NexworkWorkspaceTreeItem(
@@ -205,7 +220,7 @@ function createProjectItem(
 
   return new NexworkWorkspaceTreeItem(
     projectName,
-    vscode.TreeItemCollapsibleState.Collapsed,
+    children.length > 0 ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None,
     {
       icon: "folder",
       description: projectDescription,
