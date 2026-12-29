@@ -67,6 +67,8 @@ interface MergedRequirement {
   constraints: string[];
   dependsOn: string[];
   alternatives: string[];
+  preferredProviderEntryId?: string;
+  providerPreferenceConflict?: boolean;
   provenance: RequirementProvenance[];
   evidenceCaveat?: string;
 }
@@ -95,6 +97,16 @@ export function resolveRepairDependencies(
       });
       continue;
     }
+    const allowedProviderIds = new Set([req.entryId, ...(req.alternatives ?? [])]);
+    if (req.preferredProviderEntryId && !allowedProviderIds.has(req.preferredProviderEntryId)) {
+      conflicts.push({
+        entryId: req.entryId,
+        kind: "unsupported-platform",
+        message: `Selected provider ${req.preferredProviderEntryId} is not a declared provider alternative for ${req.entryId}.`,
+        relatedEntryIds: [req.preferredProviderEntryId]
+      });
+      continue;
+    }
     const requestConstraints = [...new Set([
       req.versionConstraint,
       ...req.provenance.map((source) => source.versionConstraint)
@@ -111,6 +123,7 @@ export function resolveRepairDependencies(
         constraints: requestConstraints,
         dependsOn: [...new Set(req.dependsOn ?? [])].sort(),
         alternatives: [...new Set(req.alternatives ?? [])].sort(),
+        ...(req.preferredProviderEntryId ? { preferredProviderEntryId: req.preferredProviderEntryId } : {}),
         provenance: [...req.provenance],
         ...(req.evidenceCaveat ?? entry.evidenceCaveat
           ? { evidenceCaveat: req.evidenceCaveat ?? entry.evidenceCaveat }
@@ -125,6 +138,14 @@ export function resolveRepairDependencies(
       }
       existing.dependsOn = [...new Set([...existing.dependsOn, ...(req.dependsOn ?? [])])].sort();
       existing.alternatives = [...new Set([...existing.alternatives, ...(req.alternatives ?? [])])].sort();
+      if (req.preferredProviderEntryId) {
+        if (existing.preferredProviderEntryId &&
+            existing.preferredProviderEntryId !== req.preferredProviderEntryId) {
+          existing.providerPreferenceConflict = true;
+        } else {
+          existing.preferredProviderEntryId = req.preferredProviderEntryId;
+        }
+      }
       existing.provenance.push(...req.provenance);
     }
   }
@@ -145,9 +166,11 @@ export function resolveRepairDependencies(
   for (const item of [...merged.values()].sort((a, b) => a.entryId.localeCompare(b.entryId))) {
     const constraintMerge = mergeVersionConstraints(item.constraints);
     const probes = probesByEntry.get(item.entryId) ?? [];
-    const availableProbe = probes.find((p) => p.status === "available");
-    // Check alternative providers if this entry itself isn't available.
-    const availableAlternative = !availableProbe
+    const selectedProbeEntryId = item.preferredProviderEntryId ?? item.entryId;
+    const selectedProviderProbes = probesByEntry.get(selectedProbeEntryId) ?? [];
+    const availableProbe = selectedProviderProbes.find((p) => p.status === "available");
+    // If the user explicitly selected a provider, do not silently satisfy it with another compiler.
+    const availableAlternative = !item.preferredProviderEntryId && !availableProbe
       ? item.alternatives.find((altId) =>
           (probesByEntry.get(altId) ?? []).some((p) => p.status === "available")
         )
@@ -161,7 +184,9 @@ export function resolveRepairDependencies(
     const availableManagers = (input.inventory?.observations ?? [])
       .filter((observation) => observation.source === "executable")
       .map((observation) => observation.name.toLowerCase());
-    const providerCandidates = [item.entryId, ...item.alternatives.filter((entryId) => entryId !== item.entryId)];
+    const providerCandidates = item.preferredProviderEntryId
+      ? [item.preferredProviderEntryId]
+      : [item.entryId, ...item.alternatives.filter((entryId) => entryId !== item.entryId)];
     const providerEntryId = providerCandidates.find((entryId) => {
       const definition = provisioningMap.get(entryId);
       return Boolean(definition &&
@@ -194,7 +219,16 @@ export function resolveRepairDependencies(
     let status: ResolvedEnvironmentRequirement["status"];
     let reason: string;
 
-    if (constraintMerge.conflict) {
+    if (item.providerPreferenceConflict) {
+      status = "conflict";
+      reason = `Conflicting explicit package provider selections were supplied for ${item.displayName}.`;
+      conflicts.push({
+        entryId: item.entryId,
+        kind: "version-conflict",
+        message: reason,
+        relatedEntryIds: [item.preferredProviderEntryId ?? item.entryId]
+      });
+    } else if (constraintMerge.conflict) {
       status = "conflict";
       reason = constraintMerge.reason;
       conflicts.push({
@@ -232,8 +266,9 @@ export function resolveRepairDependencies(
         });
       } else {
         status = "satisfied";
-        reason = availableAlternative
-          ? `Satisfied by alternative provider ${availableAlternative}${installedVersion ? ` (${installedVersion})` : ""}.`
+        const satisfiedProvider = item.preferredProviderEntryId ?? availableAlternative;
+        reason = satisfiedProvider && satisfiedProvider !== item.entryId
+          ? `Satisfied by selected alternative provider ${satisfiedProvider}${installedVersion ? ` (${installedVersion})` : ""}.`
           : `Detected ${item.displayName}${installedVersion ? ` ${installedVersion}` : ""}${constraintMerge.merged ? ` matching ${constraintMerge.merged}` : ""}.`;
       }
     } else if (blockedProviderProbe) {

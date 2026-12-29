@@ -51,6 +51,8 @@ export interface ExtractedEnvironmentRequirement {
   versionConstraint?: string;
   dependsOn?: readonly string[];
   alternatives?: readonly string[];
+  /** Explicit user-selected catalogue provider for this logical requirement. */
+  preferredProviderEntryId?: string;
   provenance: RequirementProvenance[];
   evidenceCaveat?: string;
 }

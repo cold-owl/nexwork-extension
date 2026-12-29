@@ -423,6 +423,45 @@ describe("dependency resolution", () => {
     expect(result.requirements[0]?.reason).toContain("package manager");
   });
 
+  it("honours an explicit alternative compiler selection even when the primary compiler is installed", () => {
+    const result = resolveRepairDependencies({
+      platform: "linux",
+      requirements: [
+        makeReq("compiler.gcc", "GCC", {
+          category: "compiler",
+          alternatives: ["compiler.gcc", "compiler.clang", "compiler.msvc"],
+          preferredProviderEntryId: "compiler.clang"
+        })
+      ],
+      inventory: {
+        ...makeInventory("/workspace", [
+          { entryId: "compiler.gcc", entryName: "GCC", probeId: "gcc", status: "available", version: "13.2.0" },
+          { entryId: "compiler.clang", entryName: "Clang", probeId: "clang", status: "unavailable" }
+        ]),
+        observations: [{ name: "apt-get", source: "executable", location: "/usr/bin/apt-get" }]
+      }
+    });
+
+    expect(result.requirements[0]?.status).toBe("missing");
+    expect(result.requirements[0]?.resolvedProvider?.catalogEntryId).toBe("compiler.clang");
+    expect(result.requirements[0]?.resolvedProvider?.packageId).toBe("clang");
+  });
+
+  it("rejects an explicit provider that is not a declared alternative", () => {
+    const result = resolveRepairDependencies({
+      platform: "windows",
+      requirements: [
+        makeReq("compiler.gcc", "GCC", {
+          category: "compiler",
+          alternatives: ["compiler.gcc", "compiler.clang"],
+          preferredProviderEntryId: "runtime.node"
+        })
+      ]
+    });
+    expect(result.requirements).toHaveLength(0);
+    expect(result.conflicts[0]?.message).toContain("not a declared provider alternative");
+  });
+
   it("selects a provisionable alternative provider when the preferred compiler is missing", () => {
     const result = resolveRepairDependencies({
       platform: "windows",

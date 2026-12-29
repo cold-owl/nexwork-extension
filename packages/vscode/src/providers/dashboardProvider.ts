@@ -220,12 +220,25 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       return;
     }
     const selectedProviderEntryIds = new Set(selected.map((item) => item.description!));
-    const selectedEntryIds = new Set(allRequirements
-      .filter((requirement) =>
-        selectedProviderEntryIds.has(requirement.entryId) ||
-        requirement.alternatives?.some((entryId) => selectedProviderEntryIds.has(entryId))
-      )
-      .map((requirement) => requirement.entryId));
+    const preferredProviderByRequirement = new Map<string, string>();
+    const ambiguousProviderChoices: string[] = [];
+    for (const requirement of allRequirements) {
+      const candidates = [...new Set([requirement.entryId, ...(requirement.alternatives ?? [])])];
+      const chosen = candidates.filter((entryId) => selectedProviderEntryIds.has(entryId));
+      if (chosen.length > 1) {
+        ambiguousProviderChoices.push(requirement.displayName);
+      } else if (chosen.length === 1) {
+        preferredProviderByRequirement.set(requirement.entryId, chosen[0]!);
+      }
+    }
+    if (ambiguousProviderChoices.length > 0) {
+      await vscode.window.showWarningMessage(
+        `Choose only one compiler/provider for each requirement: ${ambiguousProviderChoices.join(", ")}.`,
+        { modal: true }
+      );
+      return;
+    }
+    const selectedEntryIds = new Set(preferredProviderByRequirement.keys());
     if (selectedEntryIds.size === 0) {
       await this.postError("The selected tools do not map to any declared workspace environment requirement.");
       return;
@@ -244,7 +257,14 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
         }
       }
     }
-    const selectedRequirements = allRequirements.filter((req) => requirementClosure.has(req.entryId));
+    const selectedRequirements = allRequirements
+      .filter((req) => requirementClosure.has(req.entryId))
+      .map((req) => {
+        const preferredProviderEntryId = preferredProviderByRequirement.get(req.entryId);
+        return preferredProviderEntryId
+          ? { ...req, preferredProviderEntryId }
+          : req;
+      });
     const unifiedPlan = this.setupPlanner.generateUnifiedPlan({
       scanReport: state.report,
       dependencyAnalysis: state.dependencies,
