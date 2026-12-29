@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 
 const DEFAULT_DIRECTORY_PAGE_SIZE = 500;
 const MAX_CACHED_DIRECTORIES = 16;
+const MAX_CACHED_ENTRIES = 10_000;
 
 interface CachedFileTreeEntry {
   name: string;
@@ -40,6 +41,7 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
   readonly onDidChangeTreeData = this.emitter.event;
   private readonly visibleLimits = new Map<string, number>();
   private readonly directoryCache = new Map<string, CachedFileTreeEntry[]>();
+  private cachedEntryCount = 0;
   private readonly pageSize: number;
 
   constructor(
@@ -54,6 +56,7 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
   refresh(): void {
     this.visibleLimits.clear();
     this.directoryCache.clear();
+    this.cachedEntryCount = 0;
     this.emitter.fire(undefined);
   }
 
@@ -63,6 +66,31 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
     const currentLimit = this.visibleLimits.get(key) ?? this.pageSize;
     this.visibleLimits.set(key, currentLimit + this.pageSize);
     this.emitter.fire(undefined);
+  }
+
+  private cacheDirectory(key: string, entries: CachedFileTreeEntry[]): void {
+    // A very large directory is still pageable, but is deliberately not retained.
+    if (entries.length > MAX_CACHED_ENTRIES) return;
+
+    const previous = this.directoryCache.get(key);
+    if (previous) {
+      this.cachedEntryCount -= previous.length;
+      this.directoryCache.delete(key);
+    }
+
+    while (
+      this.directoryCache.size >= MAX_CACHED_DIRECTORIES ||
+      this.cachedEntryCount + entries.length > MAX_CACHED_ENTRIES
+    ) {
+      const oldest = this.directoryCache.keys().next().value;
+      if (oldest === undefined) break;
+      const removed = this.directoryCache.get(oldest);
+      if (removed) this.cachedEntryCount -= removed.length;
+      this.directoryCache.delete(oldest);
+    }
+
+    this.directoryCache.set(key, entries);
+    this.cachedEntryCount += entries.length;
   }
 
   getTreeItem(element: NexworkFileTreeItem): vscode.TreeItem {
@@ -133,12 +161,7 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
             sensitivity: "base"
           });
         });
-      this.directoryCache.set(directoryKey, visibleEntries);
-      while (this.directoryCache.size > MAX_CACHED_DIRECTORIES) {
-        const oldest = this.directoryCache.keys().next().value;
-        if (oldest === undefined) break;
-        this.directoryCache.delete(oldest);
-      }
+      this.cacheDirectory(directoryKey, visibleEntries);
     }
     const visibleLimit = this.visibleLimits.get(directoryKey) ?? this.pageSize;
     const shownEntries = visibleEntries.slice(0, visibleLimit);
