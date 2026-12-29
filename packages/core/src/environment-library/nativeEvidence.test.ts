@@ -32,7 +32,7 @@ describe("native development artifact evidence", () => {
     await writeFile(path.join(configRoot, "openssl.pc"), "Name: OpenSSL\n");
 
     const evidence = await probeNativeDevelopmentEvidence({
-      platform: "linux",
+      platform: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux",
       environment: {},
       includeRoots: [includeRoot],
       libraryRoots: [libraryRoot],
@@ -56,7 +56,7 @@ describe("native development artifact evidence", () => {
     await writeFile(path.join(includeRoot, "eigen3", "Eigen", "Core"), "/* Eigen fixture */");
 
     const evidence = await probeNativeDevelopmentEvidence({
-      platform: "linux",
+      platform: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux",
       environment: {},
       includeRoots: [includeRoot],
       libraryRoots: [],
@@ -78,7 +78,7 @@ describe("native development artifact evidence", () => {
       path.join(root, "include", String(index))
     );
     const evidence = await probeNativeDevelopmentEvidence({
-      platform: "linux",
+      platform: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux",
       environment: {},
       includeRoots,
       libraryRoots: [],
