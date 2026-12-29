@@ -734,4 +734,20 @@ describe("DependencyAnalyzer", () => {
     ]));
   });
 
+
+  it("applies the selected performance profile to dependency metadata reads", async () => {
+    const root = await fixture();
+    const manifest = path.join(root, "package.json");
+    await writeFile(
+      manifest,
+      JSON.stringify({ name: "large-project", version: "1.0.0" }) + " ".repeat(2 * 1024 * 1024)
+    );
+    const scanReport = await new WorkspaceScanner().scan(root);
+    const report = await new DependencyAnalyzer().analyze(scanReport, undefined, "low-resource");
+
+    expect(report.warnings.some((warning) =>
+      warning.path === manifest && warning.message.includes("configured limit")
+    )).toBe(true);
+  });
+
 });
