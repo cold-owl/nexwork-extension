@@ -3,7 +3,6 @@ import type { ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import {
   isIncomingMessage,
-  type ApprovalRecord,
   type DependencyAnalysisReport,
   type DependencyProjectReport,
   type ExecutionProgress,
@@ -23,11 +22,8 @@ declare const acquireVsCodeApi: () => {
     | { type: "cancel-scan" }
     | { type: "exclude-action"; planId: string; actionId: string }
     | { type: "include-action"; planId: string; actionId: string }
-    | { type: "run-preflight"; planId: string }
-    | { type: "approve-action"; planId: string; actionId: string }
-    | { type: "start-execution"; planId: string }
-    | { type: "cancel-execution" }
-    | { type: "history" }): void;
+    | { type: "approve-and-run"; planId: string }
+    | { type: "cancel-execution" }): void;
 };
 
 const vscode = acquireVsCodeApi();
@@ -45,7 +41,6 @@ function Dashboard(): ReactElement {
   const [executionProgress, setExecutionProgress] = useState<ExecutionProgress | null>(null);
   const [history, setHistory] = useState<OperationJournalRecord[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
-  const [approvals, setApprovals] = useState<Record<string, ApprovalRecord>>({});
   const [expandedActions, setExpandedActions] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -68,15 +63,6 @@ function Dashboard(): ReactElement {
         setEnvironmentInventory(message.environmentInventory ?? null);
         setPlan(message.plan);
         setExecutionRun((current) => (current?.planId === message.plan.id ? current : null));
-        setApprovals((current) => {
-          const next: Record<string, ApprovalRecord> = {};
-          for (const [id, record] of Object.entries(current)) {
-            if (record.planFingerprint === message.plan.stateFingerprint) {
-              next[id] = record;
-            }
-          }
-          return next;
-        });
         setError(null);
         setScanning(false);
       } else if (message.type === "scan-error") {
@@ -85,9 +71,6 @@ function Dashboard(): ReactElement {
         setExecuting(false);
       } else if (message.type === "plan-updated") {
         setPlan(message.plan);
-        if (message.plan.stale) {
-          setApprovals({});
-        }
       } else if (message.type === "execution-result") {
         setExecutionRun(message.run);
         setExecutionProgress(null);
@@ -98,11 +81,6 @@ function Dashboard(): ReactElement {
       } else if (message.type === "history-result") {
         setHistory(message.records);
         setHistoryLoaded(true);
-      } else if (message.type === "approval-result") {
-        setApprovals((current) => ({
-          ...current,
-          [message.approval.actionId]: message.approval
-        }));
       } else if (message.type === "execution-cancelled") {
         setExecutionProgress(null);
         setExecuting(false);
@@ -167,26 +145,11 @@ function Dashboard(): ReactElement {
     }
   };
 
-  const runPreflight = (): void => {
-    if (plan && !plan.stale) {
-      setExecuting(true);
-      setError(null);
-      vscode.postMessage({ type: "run-preflight", planId: plan.id });
-    }
-  };
-
-  const approveAction = (actionId: string): void => {
-    if (plan && !plan.stale) {
-      vscode.postMessage({ type: "approve-action", planId: plan.id, actionId });
-    }
-  };
-
-  const startExecution = (): void => {
-    if (plan && !plan.stale) {
-      setExecuting(true);
-      setError(null);
-      vscode.postMessage({ type: "start-execution", planId: plan.id });
-    }
+  const approveAndRun = (): void => {
+    if (!plan || plan.stale) return;
+    setExecuting(true);
+    setError(null);
+    vscode.postMessage({ type: "approve-and-run", planId: plan.id });
   };
 
   const cancelScan = (): void => {
@@ -197,11 +160,6 @@ function Dashboard(): ReactElement {
     vscode.postMessage({ type: "cancel-execution" });
   };
 
-  const inspectHistory = (): void => {
-    vscode.postMessage({ type: "history" });
-  };
-
-  const activeApprovalList = Object.values(approvals);
   const workspaceName = report
     ? report.workspaceRoots.length > 1
       ? `${baseName(report.workspaceRoot)} (+${report.workspaceRoots.length - 1} ${report.workspaceRoots.length - 1 === 1 ? "folder" : "folders"})`
@@ -669,42 +627,9 @@ function Dashboard(): ReactElement {
                   repair={plan.repair}
                 />
               )}
-              <div className="execution-controls" role="group" aria-label="Execution controls">
-                <button
-                  type="button"
-                  onClick={runPreflight}
-                  disabled={executing || scanning || plan.stale}
-                >
-                  Run read-only preflight
-                </button>
-                <button
-                  type="button"
-                  onClick={startExecution}
-                  disabled={executing || scanning || plan.stale}
-                >
-                  Start approved execution
-                </button>
-                <button
-                  type="button"
-                  onClick={cancelExecution}
-                  disabled={!executing}
-                >
-                  Cancel execution
-                </button>
-                <button type="button" onClick={inspectHistory}>
-                  Refresh history
-                </button>
-              </div>
-              {activeApprovalList.length > 0 && (
-                <div className="approval-state" role="status" aria-live="polite">
-                  {activeApprovalList.map((record) => (
-                    <p key={record.approvalId}>
-                      Approval bound to action <code>{record.actionId}</code> (scope: {record.scope}), expires{" "}
-                      {new Date(record.expiresAt).toLocaleString()}.
-                    </p>
-                  ))}
-                </div>
-              )}
+              <p className="muted-summary setup-flow-note">
+                Read-only checks run automatically first. Review each included action, its target, risk and security disclosure below; one confirmation covers all included changes.
+              </p>
               {executionProgress && (
                 <div
                   className="execution-progress"
@@ -788,15 +713,24 @@ function Dashboard(): ReactElement {
                       plan.repair?.actionStates?.[action.id]
                     }
                     expanded={expandedActions.has(action.id)}
-                    approved={Boolean(approvals[action.id])}
-                    stale={plan.stale}
                     disabled={executing || scanning}
                     onToggle={() => toggleDetails(action.id)}
                     onExclude={() => excludeAction(action.id)}
                     onInclude={() => includeAction(action.id)}
-                    onApprove={() => approveAction(action.id)}
                   />
                 ))}
+              </div>
+              <div className="execution-controls" role="group" aria-label="Apply reviewed setup">
+                <button
+                  type="button"
+                  onClick={approveAndRun}
+                  disabled={executing || scanning || plan.stale || plan.summary.includedActions === 0}
+                >
+                  {executing ? "Applying…" : `Approve & Run (${plan.summary.includedActions} actions)`}
+                </button>
+                <button type="button" onClick={cancelExecution} disabled={!executing}>
+                  Cancel
+                </button>
               </div>
             </section>
           )}
@@ -1131,34 +1065,22 @@ function SetupAction(props: {
   action: SetupPlanAction;
   lifecycleState: string | undefined;
   expanded: boolean;
-  approved: boolean;
-  stale: boolean;
   disabled: boolean;
   onToggle(): void;
   onExclude(): void;
   onInclude(): void;
-  onApprove(): void;
 }): ReactElement {
   const {
     workspaceRoot,
     action,
     lifecycleState,
     expanded,
-    approved,
-    stale,
     disabled,
     onToggle,
     onExclude,
     onInclude,
-    onApprove
   } = props;
   const category = actionCategory(action);
-  const executesHostCode =
-    action.operation.kind === "script-run" ||
-    action.operation.kind === "cmake-configure" ||
-    action.operation.kind === "build-validation" ||
-    action.operation.kind === "python-validation" ||
-    action.operation.kind === "environment-provision";
   return (
     <article className={`setup-action ${action.excluded ? "excluded" : ""}`} aria-label={action.title}>
       <div className="setup-action-heading">
@@ -1172,7 +1094,7 @@ function SetupAction(props: {
               {action.operation.version ? ` · Exact version: ${action.operation.version}` : ""}
             </p>
           )}
-          {(action.risk === "high" || action.risk === "critical" || executesHostCode) && (
+          {(action.approval === "required" || action.approval === "explicit") && (
             <p className="inline-disclosure">
               {action.securityDisclosure}
             </p>
@@ -1217,17 +1139,6 @@ function SetupAction(props: {
             aria-label={`Include ${action.title}`}
           >
             Include recommendation
-          </button>
-        )}
-        {(action.approval === "required" || action.approval === "explicit") &&
-          !action.excluded && (
-          <button
-            type="button"
-            onClick={onApprove}
-            disabled={approved || stale || disabled}
-            aria-label={approved ? `${action.title} approved` : `Approve ${action.title}`}
-          >
-            {approved ? "Approved" : "Approve action"}
           </button>
         )}
       </div>
