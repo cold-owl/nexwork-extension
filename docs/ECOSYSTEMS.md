@@ -12,6 +12,8 @@ The core includes a deterministic, bundled catalogue covering more than 100 entr
 - Platform guides exist for Windows, Linux and macOS. They contain read-only probe references, references to existing typed Nexwork operations, and manual instructions. They never carry arbitrary shell commands.
 - PATH discovery is bounded and read-only. It records executable names and paths, not file contents. Environment-variable names are recorded, never values.
 - Each catalogue entry is explicitly marked `supported`, `partial` or `catalog-only`. A catalogue match does not imply automatic installation support.
+- Selected Linux package mappings are available through detected APT, DNF, Pacman, Zypper and Alpine apk. This is a curated list, not complete distribution-wide package coverage.
+- Alpine mappings include `nodejs` plus `npm`, `python3`, `build-base`, `cmake`, `clang`, `ninja`, `make` and `sqlite` where applicable.
 
 ## Implemented scanner support
 
@@ -52,7 +54,7 @@ The core includes a deterministic, bundled catalogue covering more than 100 entr
 - CMake build validation with non-metadata build artifact verification.
 - Compiler detection (`gcc`, `g++`, `clang`, `cl`).
 - Conan and Make availability probes.
-- Compiler installation and global toolchain changes remain unsupported.
+- Compiler installation and global toolchain changes remain unsupported outside the selected curated package mappings; all compiler packages remain machine-scope and require an already-elevated host.
 - Additional ecosystem manifests can be catalogued and displayed before their dependency formats and setup workflows are implemented.
 - Read-only version probes do not prove SDK completeness, library headers, running services, or correct linker/search paths. Catalogue caveats identify these limits where relevant.
 

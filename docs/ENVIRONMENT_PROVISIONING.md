@@ -24,8 +24,7 @@ The VS Code command `Nexwork: Provision Missing Environment Tools` delegates dir
   toolchain is marked satisfied; partial compiler, JDK or Rust detections remain unknown.
 - Provisioning mappings are selected only from package managers present in a supplied PATH
   inventory. An explicitly empty inventory is not treated as permission to assume a manager.
-- Version pins and ranges are rejected unless an adapter explicitly guarantees the requested version.
-  Current adapters do not claim version-pin support. The VS Code command also checks known
+- Ranges, tags and partial versions are never translated into installer versions. Exact semantic-version pins are currently supported only by the Windows Node.js WinGet mapping using the explicit `--version` switch. The post-install Node.js probe must report that exact version for verification to pass; every other provider rejects pins. The VS Code command also checks known
   project declarations such as `.nvmrc`/`.node-version`, `engines.node`, `.python-version`,
   `requires-python`, `rust-toolchain`, asdf `.tool-versions`, `.ruby-version`,
   `.java-version`, `.go-version`, Gemfile Ruby declarations, `go.mod` and .NET
@@ -39,7 +38,7 @@ The initial curated adapter set is intentionally small:
 |---|---|---|
 | Windows | `winget` | User scope only |
 | macOS | `brew` | Homebrew-managed installation |
-| Linux | `apt-get`, `dnf`, or `pacman` | The manager must be detected on PATH; the extension host must already be running with administrator/root privileges |
+| Linux | `apt-get`, `dnf`, `pacman`, `zypper`, or `apk` | The manager must be detected on PATH; the extension host must already be running with administrator/root privileges |
 
 The adapter constructs fixed argument arrays from a bundled package allowlist. It does not
 accept shell strings, package IDs, URLs, extra flags or commands from workspace manifests.
@@ -59,12 +58,12 @@ Execution results and verification statuses are persisted in `FileOperationJourn
 
 This is a controlled first adapter layer, not universal machine provisioning. Read-only native-artifact evidence currently covers OpenSSL, Boost, Eigen, Qt, SDL, CUDA Toolkit and Windows SDK, but it does not compile/link against them or prove ABI compatibility. Automated provisioning does not
 yet cover every runtime, SDK, native library, package-manager distribution, version manager,
-service or driver. Linux mappings currently cover common runtimes and build tools through
-APT, DNF and Pacman. Some verified toolchains require multiple curated package IDs
+service or driver. Linux mappings currently cover selected runtimes and build tools through
+APT, DNF, Pacman, Zypper and Alpine apk; this is not complete distribution coverage. Some verified toolchains require multiple curated package IDs
 (for example Fedora Rust installs both `rust` and `cargo`); the resolver selects a mapping only when exactly one matching package
-manager executable is present in the bounded PATH inventory. The public
+manager executable is present in the bounded PATH inventory. Exact version pins are limited to WinGet Node.js; the public
 `EnvironmentProvisioner.resolve()` API also requires detected manager names whenever multiple
 mappings exist. It does not infer a distribution, choose between multiple detected package
-databases, or silently substitute another manager. Other managers such as Zypper, APK and Nix remain unsupported.
+databases, or silently substitute another manager. Nix and all package mappings not explicitly listed in the curated catalogue remain unsupported.
 Windows machine-scope packages and Visual Studio workloads remain manual. Missing catalogue
 mappings are surfaced as unresolved rather than guessed.

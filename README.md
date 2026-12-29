@@ -29,7 +29,8 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - Setup Center with real plan generation, Environment Requirements & Repair Graph view, action lifecycle state badges, action details, stale warnings, and optional exclusion controls
 - Plan stale detection tied to scanner, dependency, and environment-inventory state fingerprints
 - Secure editor-independent process runner with structured arguments, allowlisted environment, timeouts and cancellation
-- Read-only version probes for supported runtimes, package managers, compilers, build tools, SDK utilities, databases and developer tools
+- Read-only version probes for supported runtimes, package managers (including Zypper and Alpine apk), compilers, build tools, SDK utilities, databases and developer tools
+- Curated Linux installation adapters for APT, DNF, Pacman, Zypper and Alpine apk for selected runtimes/build tools; WinGet supports exact Node.js semantic-version pins with post-install exact-version verification
 - Policy-bound approvals, execution coordinator, persistent redacted operation journal, and recovery snapshots
 - Setup Center execution status, preflight, approval, cancellation, and history controls
 - Fixture-based scanner tests
@@ -115,4 +116,4 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ECOSYSTEMS.md](docs/ECOS
 
 Nexwork does not provide OS-level sandboxing. CMake configuration/build and project scripts can execute repository-controlled code. Python package installation can execute third-party build backends. JavaScript installs require an existing lockfile, use immutable modes, and disable lifecycle scripts.
 
-A process exit code is not treated as project readiness. Setup completion and verification are reported separately. Package installation and CMake partial output recovery are limited; external side effects are not rolled back. The Environment Knowledge Library is deterministic and bundled; its platform guides are structured reference data, not executable shell scripts. Environment provisioning is limited to a curated per-platform package allowlist (Windows user-scope `winget`, macOS `brew`, and Linux `apt-get`, `dnf` or `pacman` when detected and already elevated); version pins, unsupported platforms, and catalogue-only/partial entries remain explicit and manual.
+A process exit code is not treated as project readiness. Setup completion and verification are reported separately. Package installation and CMake partial output recovery are limited; external side effects are not rolled back. The Environment Knowledge Library is deterministic and bundled; its platform guides are structured reference data, not executable shell scripts. Environment provisioning is limited to a curated per-platform package allowlist (Windows user-scope `winget`, macOS `brew`, and Linux `apt-get`, `dnf`, `pacman`, `zypper` or `apk` when detected and already elevated). Exact semantic-version pins are currently supported only for the WinGet Node.js mapping; ranges, partial versions and pins for other providers remain manual.

@@ -17,10 +17,12 @@ All notable changes to Nexwork DevSetup are documented in this file.
 - VS Code adapter with activity bar view, welcome view, commands, restrictive CSP, and isolated multi-root Extension Development Host tests.
 - Cross-platform CI matrix (Windows, Linux, macOS) in `.github/workflows/ci.yml`.
 
-### Added
 - Unified Environment Repair Engine v2 with provenance-preserving requirement extraction, version-constraint conflict detection, transitive repair graphs, provider alternatives, package-manager detection, explicit approval binding, journaled installation and post-install verification.
 - Curated Windows WinGet, macOS Homebrew, and Linux APT/DNF/Pacman provisioning adapters, including multi-package toolchain mappings and mandatory elevation restrictions.
 - Bounded native artifact evidence for selected native libraries and SDKs; the report remains explicitly unverified and does not replace compile/link checks.
+- Curated openSUSE Zypper and Alpine apk adapters for selected runtime/build-tool packages, while retaining detected-manager selection and already-elevated-host requirements.
+- Exact Node.js semantic-version pins through WinGet `--version`, with post-install verification requiring the detected Node version to match exactly.
+- VS Code dashboard section navigation, ecosystem-category coverage summary, and workbench theme-variable integration.
 
 ### Known limitations
 - No OS-level sandboxing (`shell: false` does not isolate repository scripts, CMake logic, or Python build backends).
