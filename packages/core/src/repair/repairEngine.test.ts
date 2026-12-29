@@ -594,7 +594,7 @@ describe("unified planning, security, and execution", () => {
     expect(subset?.stateFingerprint).toBe(plan.stateFingerprint);
     expect(subset?.actions.map((action) =>
       action.operation.kind === "environment-provision" ? action.operation.entryId : action.id
-    )).toEqual(["build.cmake", "build.ninja"]);
+    ).sort()).toEqual(["build.cmake", "build.ninja"]);
     expect(subset?.executionOrder).toEqual([
       plan.actions.find((action) => action.operation.kind === "environment-provision" &&
         action.operation.entryId === "build.cmake")!.id,
