@@ -188,6 +188,7 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
 
     if (!element.isDirectory || !element.resourceUri) return [];
 
+    const requestGeneration = this.cacheGeneration;
     const directoryKey = element.resourceUri.toString();
     let visibleEntries = this.directoryCache.get(directoryKey);
     if (visibleEntries) {
@@ -198,6 +199,7 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
       try {
         visibleEntries = await this.readDirectoryOnce(directoryKey, element.resourceUri);
       } catch (error) {
+        if (requestGeneration !== this.cacheGeneration) return [];
         const message = error instanceof Error ? error.message : "Unable to read this folder.";
         return [new NexworkFileTreeItem(
           "Unable to read folder",
@@ -209,6 +211,10 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
         )];
       }
     }
+    // A refresh can occur while the filesystem request is in flight. Do not
+    // publish the old snapshot into the newly refreshed tree.
+    if (requestGeneration !== this.cacheGeneration) return [];
+
     const visibleLimit = this.visibleLimits.get(directoryKey) ?? this.pageSize;
     const shownEntries = visibleEntries.slice(0, visibleLimit);
     const children = shownEntries.map((entry) => new NexworkFileTreeItem(
