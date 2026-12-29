@@ -241,7 +241,23 @@ export class ExecutionCoordinator {
         );
       };
 
-      const parallelResults = await Promise.all(parallelActions.map(runSingle));
+      const parallelSettled = await Promise.allSettled(parallelActions.map(async (actionId) => {
+        try {
+          return await runSingle(actionId);
+        } catch (error) {
+          // A failed sibling must stop other in-flight operations before this
+          // layer can unwind; the all-settled wait below prevents orphan work.
+          controller.abort();
+          throw error;
+        }
+      }));
+      const rejectedParallel = parallelSettled.find((result) => result.status === "rejected");
+      if (rejectedParallel?.status === "rejected") {
+        throw rejectedParallel.reason;
+      }
+      const parallelResults = parallelSettled.flatMap((result) =>
+        result.status === "fulfilled" ? [result.value] : []
+      );
       // Package managers commonly share global locks; serialize provisioning actions inside each layer.
       const serialResults: ExecutionOperationResult[] = [];
       for (const actionId of serialActions) {
