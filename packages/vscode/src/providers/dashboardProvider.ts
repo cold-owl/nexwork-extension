@@ -122,7 +122,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     );
     view.onDidDispose(() => {
       messageSubscription.dispose();
-      if (this.view === view) this.view = undefined;
+      if (this.view === view) delete this.view;
     });
   }
 
