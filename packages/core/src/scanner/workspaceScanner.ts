@@ -117,6 +117,8 @@ const PROJECT_MANIFEST_NAMES = new Set([
   "stack.yaml",
   "package.swift",
   "package.resolved",
+  "packages.lock.json",
+  "gradle.lockfile",
   ".env.example",
   ".env.sample",
   ".env.template"
@@ -557,7 +559,9 @@ async function inspectManifest(
     "bun.lockb": { kind: "bun-lock", manager: "bun" },
     "uv.lock": { kind: "uv-lock", manager: "uv" },
     "poetry.lock": { kind: "poetry-lock", manager: "poetry" },
-    "conan.lock": { kind: "conan-lock", manager: "conan" }
+    "conan.lock": { kind: "conan-lock", manager: "conan" },
+    "packages.lock.json": { kind: "nuget-lock", manager: "nuget" },
+    "gradle.lockfile": { kind: "gradle-lock", manager: "gradle" }
   };
   const lockfile = lockfileKinds[lowerName];
   if (lockfile) {

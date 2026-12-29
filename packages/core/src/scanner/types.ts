@@ -53,7 +53,9 @@ export interface ProjectManifest {
     | "sbt"
     | "mix"
     | "stack"
-    | "swift-package";
+    | "swift-package"
+    | "nuget-lock"
+    | "gradle-lock";
   path: string;
   name?: string;
   confidence: "high" | "medium";
