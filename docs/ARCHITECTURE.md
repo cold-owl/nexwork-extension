@@ -11,6 +11,7 @@ Nexwork uses a strict TypeScript monorepo with a VS Code-independent core.
 - `packages/core/src/planner` converts scan, dependency, environment inventory, and requirement results into a single unified setup DAG (`SetupPlan` with optional `RepairPlanMetadata`). It performs no filesystem writes, command execution, or package installation.
 - `packages/core/src/execution` provides structured process execution, toolchain probes, curated provisioning command builders, operation registry, approval binding, plan coordination, persistent journaling, and recovery snapshots. It remains editor-independent and does not import VS Code APIs.
 - `packages/vscode` is the editor adapter. It activates lazily through contributed views/commands, registers the detected-project tree, a separate lazy filesystem tree and on-demand file search, validates webview messages, and applies a restrictive Content Security Policy.
+- Optional Windows NTFS-backed file discovery is deliberately separate from the VS Code host; see [the indexing-service proposal](./NTFS_INDEXING.md).
 - `apps/dashboard` is a React user interface. It is bundled into static assets and loaded through the VS Code webview.
 
 ## Native file browsing
