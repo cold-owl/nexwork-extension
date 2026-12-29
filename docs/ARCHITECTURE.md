@@ -18,11 +18,11 @@ Nexwork uses a strict TypeScript monorepo with a VS Code-independent core.
 1. The VS Code adapter resolves all workspace folders and selects the configured performance profile.
 2. Profile budgets bound scan files/depth/metadata sizes, PATH discovery, probe count, and workspace/probe concurrency.
 3. Workspace scanning is cancellable and does not activate until the user opens Nexwork or invokes a Nexwork command.
-4. `WorkspaceScanner.scan()` traverses the directory with deterministic ordering.
-3. Dependency directories, generated directories, and symlinks are skipped.
-4. Source extensions and manifests are classified.
-5. Nested source folders are attached to the nearest manifest root.
-6. A structured `ScanReport` is combined with dependency analysis. Multi-root scanning and dependency analysis use profile-bounded concurrency; cancellation is propagated through filesystem discovery and metadata inspection.
+4. `WorkspaceScanner.scan()` traverses directories with deterministic ordering while retaining no more than the profile's per-directory entry budget.
+5. Dependency directories, generated directories, and symlinks are skipped.
+6. Source extensions and manifests are classified.
+7. Nested source folders are attached to the nearest manifest root.
+8. A structured `ScanReport` is combined with dependency analysis. Multi-root scanning and dependency analysis use profile-bounded concurrency; cancellation is propagated through directory enumeration, filesystem discovery and metadata inspection.
 7. A bounded PATH inventory records executable names and paths without running binaries; environment-variable names are collected without reading values.
 8. The Environment Library matches project manifests, languages, dependencies, package managers and machine observations. Unknown and ambiguous names are retained.
 9. The extension runs only registered read-only probes for matched catalogue entries.
@@ -40,9 +40,10 @@ Nexwork uses a strict TypeScript monorepo with a VS Code-independent core.
 ## Dependency flow
 
 1. The VS Code adapter combines workspace scan reports.
-2. `DependencyAnalyzer` correlates project manifests and lockfiles for JavaScript/TypeScript (npm, pnpm, Yarn, Bun), Python (pip, uv, Poetry), CMake/Conan, Go modules, Cargo, Composer, Bundler, Deno, Dart Pub, NuGet, Maven, Gradle and Swift Package Manager. Parser depth varies by ecosystem; dependency declarations and lockfile versions are reported separately from installed state.
-3. Analysis concurrency is bounded by the active performance profile and can be cancelled.
-3. It reads only local installed-package metadata for declared versions.
+2. `DependencyAnalyzer` correlates JavaScript/TypeScript, Python, CMake/Conan, Go modules, Cargo, Composer, Bundler, Deno, Dart Pub, NuGet, Maven, Gradle, Swift Package Manager, vcpkg, Scala SBT, Elixir Mix and Haskell Cabal/Stack manifests and the lock formats that are supported.
+3. Parser depth varies by ecosystem. Declarations and lockfile-resolved versions are distinct from installed-state evidence; unavailable installed metadata remains unknown.
+4. Analysis concurrency is bounded by the active performance profile and can be cancelled.
+5. It reads local installed-package metadata only for ecosystems with explicit inspection support.
 4. It records declared, installed, missing, mismatch, conflict, invalid-range, unknown, and workspace states.
 5. It performs runtime/framework compatibility checks only when local metadata is sufficient.
 6. A structured `DependencyAnalysisReport` is posted to the dashboard.

@@ -20,7 +20,7 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - Per-platform structured setup guides with typed read-only probe references and existing Nexwork operation references; no arbitrary guide shell commands
 - Package manager detection from package manager metadata and lockfiles
 - Editor-independent dependency intelligence with normalized production/development declarations
-- npm, pnpm, Yarn, Bun, pip/uv/Poetry, CMake, Conan, Go modules, Cargo, Composer, Bundler, Deno, Dart Pub, NuGet, Maven, Gradle and SwiftPM manifest/lockfile correlation (installed-state verification remains ecosystem-specific)
+- npm, pnpm, Yarn, Bun, pip/uv/Poetry, CMake, Conan, Go modules, Cargo, Composer, Bundler, Deno, Dart Pub, NuGet, Maven, Gradle, SwiftPM, vcpkg, SBT, Mix and Cabal dependency declaration analysis, with supported lockfile correlation (installed-state verification remains ecosystem-specific)
 - Declared, installed, lockfile, workspace, conflict, invalid-range, and mismatch status
 - Runtime and framework compatibility checks where installed metadata is available
 - Dependency dashboard metrics and analysis warnings

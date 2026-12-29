@@ -23,11 +23,14 @@ The core includes a deterministic, bundled catalogue covering more than 100 entr
 - Python source, `pyproject.toml`, `requirements.txt`, and `Pipfile`
 - C/C++ source files, CMake, Make, Conan and vcpkg manifest detection
 - Java, Rust, Go, C#, PHP, Ruby, Dart, Kotlin, Swift, Scala, Elixir, Haskell, Lua, Perl, R, SQL, shell and PowerShell source extensions
-- Maven, Gradle, Cargo, Go modules/workspaces, Composer, Bundler, .NET project/solution files, global.json, Pubspec, Deno, Rust toolchain pins, Node version pins, Docker/Compose, Terraform and Protobuf project markers
+- Maven, Gradle, Cargo, Go modules/workspaces, Composer, Bundler, .NET project/solution files, global.json, Pubspec, Deno, Swift Package Manager, SBT, Mix, Haskell Cabal/Stack, Rust toolchain pins, Node version pins, Docker/Compose, Terraform and Protobuf project markers
 - npm, pnpm, Yarn, and Bun package.json/lockfile correlation
 - Python requirements, pyproject, uv, and Poetry correlation
 - CMake `find_package` dependencies
 - Conan `conanfile.txt`, `conanfile.py`, and `conan.lock` correlation
+- Go `go.mod`/ `go.sum`, Cargo `Cargo.toml`/ `Cargo.lock`, Composer `composer.json`/ `composer.lock`, and Bundler `Gemfile`/ `Gemfile.lock` declarations and lock correlation
+- Deno imports/lockfile, Dart Pub dependencies/lockfile, NuGet `PackageReference`/ `packages.lock.json`, Maven POM, Gradle dependency declarations/lockfile and Swift Package.swift/Package.resolved correlation
+- vcpkg manifest/lockfile and declaration analysis for Scala SBT, Elixir Mix and Haskell Cabal projects; lock/local installed-state completeness varies by ecosystem
 
 ## Implemented setup operations
 
