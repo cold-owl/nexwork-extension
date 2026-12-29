@@ -61,7 +61,10 @@ export interface ProjectManifest {
     | "gradle-version-catalog"
     | "bazel"
     | "bazel-lock"
-    | "bazel-version";
+    | "bazel-version"
+    | "dart-version"
+    | "swift-version"
+    | "deno-version";
   path: string;
   name?: string;
   confidence: "high" | "medium";

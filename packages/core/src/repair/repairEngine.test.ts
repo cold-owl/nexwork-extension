@@ -920,6 +920,58 @@ describe("requirement extraction", () => {
       .toBe("3.3.6");
   });
 
+
+  it("extracts Deno, Dart and Swift runtime version requirements", async () => {
+    const root = await makeTempDir();
+    const denoVersion = path.join(root, ".deno-version");
+    const dartVersion = path.join(root, ".dart-version");
+    const swiftVersion = path.join(root, ".swift-version");
+    const pubspec = path.join(root, "pubspec.yaml");
+    const packageSwift = path.join(root, "Package.swift");
+    const goMod = path.join(root, "go.mod");
+    const contents = new Map<string, string>([
+      [denoVersion, "2.1.4\n"],
+      [dartVersion, "3.6.1\n"],
+      [swiftVersion, "6.0.2\n"],
+      [pubspec, "name: sample\nenvironment:\n  sdk: '>=3.4.0 <4.0.0'\n"],
+      [packageSwift, "// swift-tools-version: 5.10\nimport PackageDescription\n"],
+      [goMod, "module example.com/sample\ngo 1.22\n"]
+    ]);
+    const scan = makeScanReport(root, {
+      projects: [{
+        root,
+        languages: ["dart", "swift", "go"],
+        manifests: [
+          { kind: "deno-version", path: denoVersion },
+          { kind: "dart-version", path: dartVersion },
+          { kind: "swift-version", path: swiftVersion },
+          { kind: "pubspec", path: pubspec },
+          { kind: "swift-package", path: packageSwift },
+          { kind: "go-mod", path: goMod }
+        ],
+        frameworks: [],
+        packageManagers: ["pub", "deno"]
+      }]
+    });
+    const extracted = await extractEnvironmentRequirements(scan, undefined, {
+      readFile: async (filePath) => contents.get(filePath)
+    });
+    const byId = new Map(extracted.map((requirement) => [requirement.entryId, requirement]));
+
+    expect(byId.get("runtime.deno")?.versionConstraint).toBe("2.1.4");
+    expect(byId.get("runtime.dart")?.versionConstraint).toBe("3.6.1");
+    expect(byId.get("runtime.dart")?.provenance).toEqual(expect.arrayContaining([
+      expect.objectContaining({ manifestKind: "pubspec", versionConstraint: ">=3.4.0 <4.0.0" })
+    ]));
+    expect(byId.get("runtime.swift")?.versionConstraint).toBe("6.0.2");
+    expect(byId.get("runtime.swift")?.provenance).toEqual(expect.arrayContaining([
+      expect.objectContaining({ manifestKind: "swift-package", versionConstraint: ">=5.10" })
+    ]));
+    expect(byId.get("runtime.go")?.provenance).toEqual(expect.arrayContaining([
+      expect.objectContaining({ manifestKind: "go-mod", versionConstraint: ">=1.22.0" })
+    ]));
+  });
+
   it("preserves every runtime constraint declared by separate workspace projects", async () => {
     const root = await makeTempDir();
     const projectA = path.join(root, "packages", "a");

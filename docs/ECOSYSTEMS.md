@@ -33,6 +33,8 @@ The core includes a deterministic, bundled catalogue covering more than 100 entr
 - vcpkg and Bazel module manifests/lockfiles, .bazelversion, build-file and workspace markers
 - Scala SBT, Elixir Mix and Haskell Cabal dependency declaration analysis; local installed-state completeness varies by ecosystem
 - .php-version and Composer PHP platform constraints feed runtime requirement extraction; automated PHP provisioning remains provider-dependent
+- Deno .deno-version, Dart .dart-version/pubspec SDK constraints and Swift .swift-version/Package.swift tools-version feed the repair requirement graph
+- Go's go.mod `go` directive is interpreted as a minimum supported toolchain version, not an exact pin
 
 ## Implemented setup operations
 

@@ -22,7 +22,9 @@ const RUNTIME_MANIFEST_KINDS: Readonly<Record<string, readonly string[]>> = {
   "runtime.java": ["maven", "gradle", "java-version", "tool-versions"],
   "runtime.ruby": ["ruby-version", "gemfile", "tool-versions"],
   "runtime.php": ["php-version", "composer"],
-  "runtime.deno": ["tool-versions"],
+  "runtime.dart": ["dart-version", "pubspec", "tool-versions"],
+  "runtime.swift": ["swift-version", "swift-package", "tool-versions"],
+  "runtime.deno": ["deno-version", "tool-versions"],
   "build.bazel": ["bazel-version"]
 };
 
@@ -308,7 +310,10 @@ async function extractVersionFromManifest(
     manifestKind === "php-version" ||
     manifestKind === "bazel-version" ||
     manifestKind === "java-version" ||
-    manifestKind === "go-version"
+    manifestKind === "go-version" ||
+    manifestKind === "dart-version" ||
+    manifestKind === "swift-version" ||
+    manifestKind === "deno-version"
   ) {
     return content.split(/\r?\n/u)[0]?.trim() || undefined;
   }
@@ -321,6 +326,8 @@ async function extractVersionFromManifest(
       "runtime.java": ["java"],
       "runtime.ruby": ["ruby"],
       "runtime.php": ["php"],
+      "runtime.dart": ["dart"],
+      "runtime.swift": ["swift"],
       "runtime.deno": ["deno"]
     };
     const acceptedNames = new Set(toolNames[entryId] ?? []);
@@ -361,7 +368,19 @@ async function extractVersionFromManifest(
   }
   if (manifestKind === "go-mod") {
     const match = /^\s*go\s+([0-9]+(?:\.[0-9]+){0,2})/mu.exec(content);
-    return match?.[1] || undefined;
+    if (!match?.[1]) return undefined;
+    const parts = match[1].split(".");
+    const minimum = parts.length === 2 ? `${match[1]}.0` : match[1];
+    return `>=${minimum}`;
+  }
+  if (manifestKind === "pubspec") {
+    const environmentBlock = /^environment:\s*\r?\n((?:[ \t]+.*\r?\n?)*)/mu.exec(content)?.[1] ?? "";
+    const sdk = /^\s+sdk:\s*["']?([^"'\r\n#]+?)["']?\s*(?:#.*)?$/mu.exec(environmentBlock);
+    return sdk?.[1]?.trim() || undefined;
+  }
+  if (manifestKind === "swift-package") {
+    const toolsVersion = /^\s*\/\/\s*swift-tools-version:\s*([0-9]+(?:\.[0-9]+){1,2}(?:-[0-9A-Za-z.-]+)?)\s*$/mu.exec(content)?.[1];
+    return toolsVersion ? `>=${toolsVersion}` : undefined;
   }
   if (manifestKind === "composer") {
     try {
