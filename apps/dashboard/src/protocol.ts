@@ -216,6 +216,8 @@ export interface ProposedOperation {
   platform?: string;
   manager?: string;
   packageId?: string;
+  catalogEntryId?: string;
+  additionalPackageIds?: string[];
   requiresElevation?: boolean;
   probeIds?: string[];
   version?: string;
@@ -239,6 +241,7 @@ export interface RepairResolvedProviderInfo {
   requiresElevation: boolean;
   risk: string;
   supportsVersionPin: boolean;
+  version?: string;
 }
 
 export interface RepairResolvedRequirement {
@@ -835,8 +838,11 @@ function isProposedOperation(value: unknown): value is ProposedOperation {
       typeof value.displayName === "string" &&
       (value.platform === "windows" || value.platform === "linux" || value.platform === "macos") &&
       (value.manager === "winget" || value.manager === "brew" || value.manager === "apt-get" ||
-        value.manager === "dnf" || value.manager === "pacman") &&
+        value.manager === "dnf" || value.manager === "pacman" || value.manager === "zypper" ||
+        value.manager === "apk") &&
       typeof value.packageId === "string" &&
+      (value.catalogEntryId === undefined || typeof value.catalogEntryId === "string") &&
+      (value.additionalPackageIds === undefined || isStringArray(value.additionalPackageIds)) &&
       typeof value.requiresElevation === "boolean" &&
       isStringArray(value.probeIds) &&
       typeof value.cwd === "string" &&

@@ -208,6 +208,12 @@ function Dashboard(): ReactElement {
       })
     : [];
   const metadata = report?.metadata;
+  const ecosystemCoverage = environmentInventory
+    ? Object.entries(environmentInventory.matches.reduce<Record<string, number>>((counts, match) => {
+        counts[match.category] = (counts[match.category] ?? 0) + 1;
+        return counts;
+      }, {})).sort(([a], [b]) => a.localeCompare(b))
+    : [];
 
   return (
     <main aria-label="Nexwork DevSetup dashboard">
@@ -221,6 +227,15 @@ function Dashboard(): ReactElement {
           {scanning ? "Scanning…" : "Scan workspace"}
         </button>
       </header>
+
+      {report && (
+        <nav className="dashboard-nav" aria-label="Dashboard sections">
+          <a href="#workspace-overview">Overview</a>
+          <a href="#environment-inventory">Environment</a>
+          <a href="#detected-projects">Projects</a>
+          <a href="#setup-center">Setup center</a>
+        </nav>
+      )}
 
       {error && (
         <section className="panel error error-banner" role="alert">
@@ -267,7 +282,7 @@ function Dashboard(): ReactElement {
       )}
       {report && (
         <>
-          <section className="panel workspace-overview" aria-label="Workspace overview">
+          <section className="panel workspace-overview" id="workspace-overview" aria-label="Workspace overview">
             <div className="workspace-overview-heading">
               <div>
                 <p className="eyebrow">WORKSPACE</p>
@@ -344,7 +359,7 @@ function Dashboard(): ReactElement {
 
 
           {environmentInventory && (
-            <section className="panel" aria-label="Environment knowledge library">
+            <section className="panel" id="environment-inventory" aria-label="Environment knowledge library">
               <div className="section-heading">
                 <div>
                   <p className="eyebrow">DETERMINISTIC ENVIRONMENT LIBRARY</p>
@@ -360,6 +375,16 @@ function Dashboard(): ReactElement {
                 <article><span>Unrecognised</span><strong>{environmentInventory.summary.unrecognizedObservations}</strong></article>
                 <article><span>Ambiguous</span><strong>{environmentInventory.summary.ambiguousObservations}</strong></article>
               </div>
+              {ecosystemCoverage.length > 0 && (
+                <div className="coverage-strip" aria-label="Matched ecosystem areas">
+                  <span className="muted-summary">Matched areas</span>
+                  <div className="chips compact-chips">
+                    {ecosystemCoverage.map(([category, count]) => (
+                      <span key={category}>{category} · {count}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
               {environmentInventory.probes.length > 0 && (
                 <details>
                   <summary>Read-only tool checks ({environmentInventory.probes.length})</summary>
@@ -473,7 +498,7 @@ function Dashboard(): ReactElement {
             </section>
           )}
 
-          <section className="panel" aria-label="Detected projects">
+          <section className="panel" id="detected-projects" aria-label="Detected projects">
             <div className="section-heading">
               <h2>Projects ({report.projects.length})</h2>
               {dependencies && (
@@ -503,7 +528,7 @@ function Dashboard(): ReactElement {
           </section>
 
           {plan && (
-            <section className="panel setup-center">
+            <section className="panel setup-center" id="setup-center">
               <div className="setup-heading">
                 <div>
                   <p className="eyebrow">SETUP CENTER</p>
@@ -922,6 +947,9 @@ function RepairRequirementRow(props: {
           {requirement.mergedConstraint && (
             <span className="mini-chip">req: {requirement.mergedConstraint}</span>
           )}
+          {requirement.resolvedProvider?.version && (
+            <span className="mini-chip chip-ok">exact pin: {requirement.resolvedProvider.version}</span>
+          )}
           {requirement.installedVersion && (
             <span className="mini-chip">found: {requirement.installedVersion}</span>
           )}
@@ -942,6 +970,7 @@ function RepairRequirementRow(props: {
             Provider: <code>{requirement.resolvedProvider.manager}</code> · Package:{" "}
             <code>{requirement.resolvedProvider.packageId}</code> · Scope: {requirement.resolvedProvider.scope}
             {requirement.resolvedProvider.requiresElevation ? " (requires already-elevated host)" : ""}
+            {requirement.resolvedProvider.version ? ` · Exact version pin: ${requirement.resolvedProvider.version}` : ""}
           </p>
         )}
         {requirement.alternatives.length > 0 && (
@@ -1010,6 +1039,7 @@ function SetupAction(props: {
             <p className="muted-summary">
               Provider: <code>{action.operation.manager}</code> · Package: <code>{action.operation.packageId}</code> · Scope:{" "}
               {action.operation.requiresElevation ? "machine (requires already-elevated host)" : "user"}
+              {action.operation.version ? ` · Exact version: ${action.operation.version}` : ""}
             </p>
           )}
           {(action.risk === "high" || action.risk === "critical" || executesHostCode) && (
