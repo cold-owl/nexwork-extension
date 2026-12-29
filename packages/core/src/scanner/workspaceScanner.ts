@@ -11,6 +11,7 @@ import { getPerformanceBudget, throwIfAborted, type PerformanceProfile } from ".
 export interface ScannerOptions {
   exclude?: readonly string[];
   maxFiles?: number;
+  maxDirectories?: number;
   maxDepth?: number;
   maxDirectoryEntries?: number;
   maxMetadataFileBytes?: number;
@@ -202,6 +203,7 @@ export class WorkspaceScanner {
     const profile = scanOptions.profile ?? this.options.profile ?? "balanced";
     const budget = getPerformanceBudget(profile);
     const maxFiles = this.options.maxFiles ?? budget.maxScanFiles;
+    const maxDirectories = this.options.maxDirectories ?? budget.maxScanDirectories;
     const maxDepth = this.options.maxDepth ?? budget.maxScanDepth;
     const maxDirectoryEntries = this.options.maxDirectoryEntries ?? budget.maxDirectoryEntries;
     const maxMetadataFileBytes = this.options.maxMetadataFileBytes ?? budget.maxMetadataFileBytes;
@@ -217,6 +219,7 @@ export class WorkspaceScanner {
     const environmentMarkers = new Set<string>();
     let filesScanned = 0;
     let directoriesScanned = 0;
+    let directoryLimitReached = false;
     let truncated = false;
 
     const visit = async (directory: string, depth: number): Promise<void> => {
@@ -227,6 +230,15 @@ export class WorkspaceScanner {
       }
       if (depth > maxDepth) {
         truncated = true;
+        return;
+      }
+      if (directoriesScanned >= maxDirectories) {
+        truncated = true;
+        directoryLimitReached = true;
+        warnings.push({
+          path: directory,
+          message: `Workspace directory limit reached (${maxDirectories}); some directories were not inspected.`
+        });
         return;
       }
       directoriesScanned += 1;
@@ -248,6 +260,7 @@ export class WorkspaceScanner {
       }
       for (const entry of entries) {
         throwIfAborted(signal, "Workspace scan cancelled.");
+        if (directoryLimitReached) return;
         if (filesScanned >= maxFiles) {
           truncated = true;
           break;
@@ -269,6 +282,7 @@ export class WorkspaceScanner {
             documentationDirs.add(entryPath);
           }
           await visit(entryPath, depth + 1);
+          if (directoryLimitReached) return;
           continue;
         }
         if (!entry.isFile()) {
