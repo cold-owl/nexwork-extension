@@ -642,10 +642,10 @@ describe("dependency resolution", () => {
     expect(blocked.conflicts.some((c) => c.kind === "policy-blocked")).toBe(true);
   });
 
-  it("refuses unpinned installs when a version constraint is declared and marks missing providers unsupported", () => {
+  it("refuses version ranges that no installer can guarantee and marks missing providers unsupported", () => {
     const pinned = resolveRepairDependencies({
       platform: "windows",
-      requirements: [makeReq("runtime.node", "Node.js", { versionConstraint: "20.11.0" })],
+      requirements: [makeReq("runtime.node", "Node.js", { versionConstraint: ">=20.11.0 <21" })],
       inventory: makeInventory("C:\\workspace", [
         { entryId: "runtime.node", entryName: "Node.js", probeId: "node", status: "unavailable" }
       ])
