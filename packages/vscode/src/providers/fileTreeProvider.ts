@@ -102,24 +102,29 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
 
     let promise: Promise<CachedFileTreeEntry[]>;
     promise = this.source.readDirectory(uri).then((entries) => {
-      const mapped = entries
-        .filter(([name, type]) =>
-          name !== "." &&
-          name !== ".." &&
-          (type & vscode.FileType.SymbolicLink) === 0
-        )
-        .map(([name, type]) => ({
+      // Build one mapped array instead of filter()+map()+sort() intermediates.
+      // This matters for directories with tens of thousands of children: the
+      // VS Code filesystem API already materializes the source listing for us.
+      const mapped: CachedFileTreeEntry[] = [];
+      for (const [name, type] of entries) {
+        if (
+          name === "." ||
+          name === ".." ||
+          (type & vscode.FileType.SymbolicLink) !== 0
+        ) continue;
+        mapped.push({
           name,
           uri: vscode.Uri.joinPath(uri, name),
           isDirectory: (type & vscode.FileType.Directory) !== 0
-        }))
-        .sort((left, right) => {
-          if (left.isDirectory !== right.isDirectory) return left.isDirectory ? -1 : 1;
-          return left.name.localeCompare(right.name, undefined, {
-            numeric: true,
-            sensitivity: "base"
-          });
         });
+      }
+      mapped.sort((left, right) => {
+        if (left.isDirectory !== right.isDirectory) return left.isDirectory ? -1 : 1;
+        return left.name.localeCompare(right.name, undefined, {
+          numeric: true,
+          sensitivity: "base"
+        });
+      });
 
       // A refresh during I/O invalidates the result; do not repopulate a fresh cache
       // with a directory snapshot captured before that refresh.
