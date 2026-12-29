@@ -5,6 +5,7 @@ import * as vscode from "vscode";
 import type { DependencyAnalysisReport, ScanReport } from "@nexwork/core";
 import type { NexworkDashboardProvider } from "../../providers/dashboardProvider.js";
 import { NexworkWorkspaceTreeProvider } from "../../providers/workspaceTreeProvider.js";
+import { NexworkFileTreeProvider } from "../../providers/fileTreeProvider.js";
 
 export async function run(): Promise<void> {
   const results: string[] = [];
@@ -44,6 +45,14 @@ export async function run(): Promise<void> {
       "Nexwork Workspace tree contribution is missing."
     );
     assert.ok(
+      pkg.contributes?.views?.nexwork?.some((item) => item.id === "nexwork.files"),
+      "Nexwork Files tree contribution is missing."
+    );
+    assert.ok(
+      pkg.contributes?.commands?.some((item) => item.command === "nexwork.refreshFiles"),
+      "Nexwork file tree refresh command is missing."
+    );
+    assert.ok(
       pkg.contributes?.commands?.some((item) => item.command === "nexwork.searchWorkspaceFiles"),
       "Nexwork workspace file search command is missing."
     );
@@ -53,6 +62,11 @@ export async function run(): Promise<void> {
     assert.ok(workspaceTitleCommands.includes("nexwork.scanWorkspace"), "Workspace toolbar scan action is missing.");
     assert.ok(workspaceTitleCommands.includes("nexwork.searchWorkspaceFiles"), "Workspace toolbar search action is missing.");
     assert.ok(workspaceTitleCommands.includes("nexwork.openDashboard"), "Workspace toolbar dashboard action is missing.");
+    const fileTitleCommands = pkg.contributes?.menus?.["view/title"]
+      ?.filter((item) => item.when === "view == nexwork.files")
+      .map((item) => item.command) ?? [];
+    assert.ok(fileTitleCommands.includes("nexwork.refreshFiles"), "Files toolbar refresh action is missing.");
+    assert.ok(fileTitleCommands.includes("nexwork.searchWorkspaceFiles"), "Files toolbar search action is missing.");
     log("activity-bar-contributions: passed");
 
     // 2a. Native Workspace tree root and leaf semantics.
@@ -172,6 +186,43 @@ export async function run(): Promise<void> {
       treeProvider.dispose();
     }
     log("workspace-tree-project-and-dependency-navigation: passed");
+
+    // 2b. Native Files tree browses only the expanded directory.
+    const fileWorkspace = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(fileWorkspace, "The Extension Host fixture workspace is missing.");
+    const fileFixturePath = path.join(
+      fileWorkspace!.uri.fsPath,
+      ".nexwork-file-tree-fixture-" + String(Date.now())
+    );
+    const fileTreeProvider = new NexworkFileTreeProvider();
+    try {
+      await fs.mkdir(path.join(fileFixturePath, "nested"), { recursive: true });
+      await fs.writeFile(path.join(fileFixturePath, "root.txt"), "root");
+      await fs.writeFile(path.join(fileFixturePath, "nested", "child.txt"), "child");
+
+      const fileRoots = await fileTreeProvider.getChildren();
+      const fileRoot = fileRoots.find((item) =>
+        item.resourceUri?.fsPath === fileWorkspace!.uri.fsPath
+      );
+      assert.ok(fileRoot, "Files tree did not expose the workspace folder.");
+      const rootEntries = await fileTreeProvider.getChildren(fileRoot!);
+      const fixtureFolder = rootEntries.find((item) => item.resourceUri?.fsPath === fileFixturePath);
+      const rootFile = rootEntries.find((item) => item.label === "root.txt");
+      assert.ok(fixtureFolder, "Files tree did not expose the immediate child folder.");
+      assert.ok(rootFile, "Files tree did not expose the immediate root file.");
+      assert.equal(fixtureFolder!.collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
+      assert.equal(rootEntries.some((item) => item.label === "child.txt"), false,
+        "Files tree eagerly traversed a nested folder.");
+      const nestedEntries = await fileTreeProvider.getChildren(fixtureFolder!);
+      const nestedFile = nestedEntries.find((item) => item.label === "child.txt");
+      assert.ok(nestedFile, "Files tree did not expose nested files after the folder was expanded.");
+      assert.equal(nestedFile!.command?.command, "vscode.open");
+      assert.equal(nestedFile!.resourceUri?.fsPath, path.join(fileFixturePath, "nested", "child.txt"));
+      log("lazy-files-tree-navigation: passed");
+    } finally {
+      fileTreeProvider.dispose();
+      await fs.rm(fileFixturePath, { recursive: true, force: true });
+    }
 
     // 3. Dashboard opening, closing, and reopening
     await vscode.commands.executeCommand("nexwork.openDashboard");

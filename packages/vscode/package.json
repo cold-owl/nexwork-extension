@@ -61,6 +61,16 @@
         "command": "nexwork.searchWorkspaceFiles",
         "title": "Nexwork: Search Workspace Files",
         "category": "Nexwork"
+      },
+      {
+        "command": "nexwork.refreshFiles",
+        "title": "Nexwork: Refresh Files",
+        "category": "Nexwork"
+      },
+      {
+        "command": "nexwork.revealFile",
+        "title": "Nexwork: Reveal File",
+        "category": "Nexwork"
       }
     ],
     "viewsContainers": {
@@ -83,6 +93,11 @@
           "type": "webview",
           "id": "nexwork.dashboard",
           "name": "Dashboard"
+        },
+        {
+          "type": "tree",
+          "id": "nexwork.files",
+          "name": "Files"
         }
       ]
     },
@@ -94,6 +109,10 @@
       {
         "view": "nexwork.dashboard",
         "contents": "Nexwork performs a read-only workspace scan first.\n[Scan Workspace](command:nexwork.scanWorkspace)\n[Open Full Dashboard](command:nexwork.openDashboard)"
+      },
+      {
+        "view": "nexwork.files",
+        "contents": "Browse workspace folders on demand. Only the folder you expand is read; no second file index is built.\n[Refresh Files](command:nexwork.refreshFiles)\n[Search File Names](command:nexwork.searchWorkspaceFiles)"
       }
     ],
     "configuration": {
@@ -134,6 +153,11 @@
           "command": "nexwork.revealProject",
           "when": "view == nexwork.workspace && viewItem == nexworkProject",
           "group": "navigation"
+        },
+        {
+          "command": "nexwork.revealFile",
+          "when": "view == nexwork.files && viewItem == nexworkFile",
+          "group": "navigation"
         }
       ],
       "view/title": [
@@ -150,6 +174,16 @@
         {
           "command": "nexwork.openDashboard",
           "when": "view == nexwork.workspace",
+          "group": "navigation"
+        },
+        {
+          "command": "nexwork.refreshFiles",
+          "when": "view == nexwork.files",
+          "group": "navigation"
+        },
+        {
+          "command": "nexwork.searchWorkspaceFiles",
+          "when": "view == nexwork.files",
           "group": "navigation"
         }
       ]

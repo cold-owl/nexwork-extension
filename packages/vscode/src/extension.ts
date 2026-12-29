@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { WorkspaceScanner } from "@nexwork/core";
 import { NexworkDashboardProvider } from "./providers/dashboardProvider.js";
 import { NexworkWorkspaceTreeProvider, type NexworkWorkspaceTreeItem } from "./providers/workspaceTreeProvider.js";
+import { NexworkFileTreeProvider, type NexworkFileTreeItem } from "./providers/fileTreeProvider.js";
 
 let activeProvider: NexworkDashboardProvider | undefined;
 
@@ -9,6 +10,7 @@ export function activate(context: vscode.ExtensionContext): NexworkDashboardProv
   const scanner = new WorkspaceScanner();
   const provider = new NexworkDashboardProvider(context, scanner);
   const workspaceTree = new NexworkWorkspaceTreeProvider();
+  const fileTree = new NexworkFileTreeProvider();
   provider.setWorkspaceTreeProvider(workspaceTree);
   const statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 80);
   provider.setStatusBarItem(statusBarItem);
@@ -18,8 +20,14 @@ export function activate(context: vscode.ExtensionContext): NexworkDashboardProv
     statusBarItem,
     vscode.window.registerWebviewViewProvider(NexworkDashboardProvider.viewType, provider),
     workspaceTree,
+    fileTree,
+    vscode.workspace.onDidChangeWorkspaceFolders(() => fileTree.refresh()),
     vscode.window.createTreeView(NexworkWorkspaceTreeProvider.viewType, {
       treeDataProvider: workspaceTree,
+      showCollapseAll: true
+    }),
+    vscode.window.createTreeView(NexworkFileTreeProvider.viewType, {
+      treeDataProvider: fileTree,
       showCollapseAll: true
     }),
     vscode.commands.registerCommand("nexwork.openDashboard", () => provider.openDashboard()),
@@ -27,6 +35,10 @@ export function activate(context: vscode.ExtensionContext): NexworkDashboardProv
     vscode.commands.registerCommand("nexwork.cancelExecution", () => provider.cancelExecution()),
     vscode.commands.registerCommand("nexwork.cancelScan", () => provider.cancelScan()),
     vscode.commands.registerCommand("nexwork.searchWorkspaceFiles", () => provider.searchWorkspaceFiles()),
+    vscode.commands.registerCommand("nexwork.refreshFiles", () => fileTree.refresh()),
+    vscode.commands.registerCommand("nexwork.revealFile", (item?: NexworkFileTreeItem) => {
+      if (item?.resourceUri) return vscode.commands.executeCommand("revealInExplorer", item.resourceUri);
+    }),
     vscode.commands.registerCommand("nexwork.revealProject", (item?: NexworkWorkspaceTreeItem) => {
       if (item?.resourceUri) return vscode.commands.executeCommand("revealInExplorer", item.resourceUri);
     }),
