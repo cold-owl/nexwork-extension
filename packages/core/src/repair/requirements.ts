@@ -20,7 +20,8 @@ const RUNTIME_MANIFEST_KINDS: Readonly<Record<string, readonly string[]>> = {
   "runtime.go": ["go-mod", "go-version", "tool-versions"],
   "runtime.dotnet": ["global-json", "dotnet-project"],
   "runtime.java": ["maven", "gradle", "java-version", "tool-versions"],
-  "runtime.ruby": ["ruby-version", "gemfile", "tool-versions"]
+  "runtime.ruby": ["ruby-version", "gemfile", "tool-versions"],
+  "runtime.php": ["php-version", "composer"]
 };
 
 const BUILD_TOOL_MANIFESTS: Readonly<Record<string, string>> = {
@@ -293,6 +294,7 @@ async function extractVersionFromManifest(
     manifestKind === "node-version" ||
     manifestKind === "python-version" ||
     manifestKind === "ruby-version" ||
+    manifestKind === "php-version" ||
     manifestKind === "java-version" ||
     manifestKind === "go-version"
   ) {
@@ -305,7 +307,8 @@ async function extractVersionFromManifest(
       "runtime.rust": ["rust"],
       "runtime.go": ["golang", "go"],
       "runtime.java": ["java"],
-      "runtime.ruby": ["ruby"]
+      "runtime.ruby": ["ruby"],
+      "runtime.php": ["php"]
     };
     const acceptedNames = new Set(toolNames[entryId] ?? []);
     for (const line of content.split(/\r?\n/u)) {
@@ -346,6 +349,27 @@ async function extractVersionFromManifest(
   if (manifestKind === "go-mod") {
     const match = /^\s*go\s+([0-9]+(?:\.[0-9]+){0,2})/mu.exec(content);
     return match?.[1] || undefined;
+  }
+  if (manifestKind === "composer") {
+    try {
+      const parsed: unknown = JSON.parse(content);
+      if (typeof parsed !== "object" || parsed === null) return undefined;
+      const root = parsed as Record<string, unknown>;
+      const require = typeof root.require === "object" && root.require !== null
+        ? root.require as Record<string, unknown>
+        : {};
+      const config = typeof root.config === "object" && root.config !== null
+        ? root.config as Record<string, unknown>
+        : {};
+      const platform = typeof config.platform === "object" && config.platform !== null
+        ? config.platform as Record<string, unknown>
+        : {};
+      const required = typeof require.php === "string" ? require.php.trim() : "";
+      const platformVersion = typeof platform.php === "string" ? platform.php.trim() : "";
+      return required || platformVersion || undefined;
+    } catch {
+      return undefined;
+    }
   }
   if (manifestKind === "gemfile") {
     const match = /^\s*ruby\s+["']([^"']+)["']/mu.exec(content);

@@ -40,6 +40,7 @@ export interface ProjectManifest {
     | "vcpkg-lock"
     | "rust-toolchain"
     | "ruby-version"
+    | "php-version"
     | "java-version"
     | "go-version"
     | "tool-versions"

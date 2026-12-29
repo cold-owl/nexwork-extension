@@ -793,6 +793,41 @@ describe("requirement extraction", () => {
     }
   });
 
+
+  it("extracts PHP runtime pins and Composer platform constraints", async () => {
+    const root = await makeTempDir();
+    const phpVersion = path.join(root, ".php-version");
+    const composer = path.join(root, "composer.json");
+    const contents = new Map<string, string>([
+      [phpVersion, "8.3.6\n"],
+      [composer, JSON.stringify({
+        require: { php: "^8.2", "monolog/monolog": "^3.0" },
+        config: { platform: { php: "8.2.10" } }
+      })]
+    ]);
+    const scan = makeScanReport(root, {
+      projects: [{
+        root,
+        languages: ["php"],
+        manifests: [
+          { kind: "php-version", path: phpVersion },
+          { kind: "composer", path: composer }
+        ],
+        frameworks: [],
+        packageManagers: ["composer"]
+      }]
+    });
+    const extracted = await extractEnvironmentRequirements(scan, undefined, {
+      readFile: async (filePath) => contents.get(filePath)
+    });
+    const runtime = extracted.find((item) => item.entryId === "runtime.php");
+    expect(runtime?.versionConstraint).toBe("8.3.6");
+    expect(runtime?.provenance).toEqual(expect.arrayContaining([
+      expect.objectContaining({ manifestKind: "php-version", versionConstraint: "8.3.6" }),
+      expect.objectContaining({ manifestKind: "composer", versionConstraint: "^8.2" })
+    ]));
+  });
+
   it("extracts Ruby version constraints from Gemfiles", async () => {
     const root = await makeTempDir();
     const gemfile = path.join(root, "Gemfile");
