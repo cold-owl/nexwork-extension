@@ -659,6 +659,32 @@ describe("dependency resolution", () => {
 });
 
 describe("requirement extraction", () => {
+  it("uses native artifact evidence to explain manual library requirements without marking them verified", () => {
+    const inventory = {
+      ...makeInventory("/workspace", []),
+      nativeEvidence: [{
+        entryId: "library.openssl",
+        entryName: "OpenSSL",
+        status: "headers-only" as const,
+        headers: ["/usr/include/openssl/ssl.h"],
+        libraries: [],
+        packageConfigs: [],
+        summary: "Header files were found, but no matching library or package metadata was found.",
+        verified: false as const
+      }]
+    };
+    const result = resolveRepairDependencies({
+      platform: "linux",
+      requirements: [makeReq("library.openssl", "OpenSSL", { category: "library" })],
+      inventory
+    });
+
+    expect(result.requirements[0]?.status).toBe("manual");
+    expect(result.requirements[0]?.reason).toContain("Native artifact scan");
+    expect(result.requirements[0]?.reason).toContain("no matching library");
+    expect(result.requirements[0]?.status).not.toBe("satisfied");
+  });
+
   it("requires a C++ compiler rather than accepting a C-only GCC installation", async () => {
     const root = await makeTempDir();
     const scan = makeScanReport(root, {
