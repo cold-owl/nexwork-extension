@@ -508,10 +508,11 @@ export function parseVcpkgManifest(text: string): ParsedTextDependency[] {
     if (!isRecord(item)) continue;
     const name = readString(item.name);
     if (!name) continue;
-    const requestedRange = readString(item["version>="]) ??
-      readString(item.version) ??
-      readString(item["version>"]) ??
-      "*";
+    const minimumVersion = readString(item["version>="]);
+    const greaterVersion = readString(item["version>"]);
+    const requestedRange = minimumVersion ? `>=${minimumVersion}` :
+      greaterVersion ? `>${greaterVersion}` :
+      readString(item.version) ?? "*";
     result.push({ name, requestedRange, type: "production" });
   }
   const overrides = Array.isArray(parsed.overrides) ? parsed.overrides : [];
@@ -568,6 +569,7 @@ export function parseMixDependencies(text: string): ParsedTextDependency[] {
 export function parseCabalDependencies(text: string): ParsedTextDependency[] {
   const result: ParsedTextDependency[] = [];
   let dependencyType: DependencyType = "production";
+  let bufferType: DependencyType = dependencyType;
   let collecting = false;
   let buffer = "";
   const flush = (): void => {
@@ -578,21 +580,23 @@ export function parseCabalDependencies(text: string): ParsedTextDependency[] {
         result.push({
           name: match[1]!,
           requestedRange: (match[2] ?? "").trim() || "*",
-          type: dependencyType
+          type: bufferType
         });
       }
     }
     buffer = "";
   };
   for (const line of text.split(/\r?\n/u)) {
-    const section = /^(test-suite|benchmark)\b/iu.exec(line.trim());
+    const trimmedLine = line.trim();
+    const section = /^(test-suite|benchmark)\b/iu.exec(trimmedLine);
     if (section) dependencyType = "development";
-    else if (/^(library|executable|foreign-library)\b/iu.test(line.trim())) dependencyType = "production";
+    else if (/^(library|executable|foreign-library)\b/iu.test(trimmedLine)) dependencyType = "production";
 
     const field = /^\s*build-depends\s*:\s*(.*)$/iu.exec(line);
     if (field) {
       if (collecting) flush();
       collecting = true;
+      bufferType = dependencyType;
       buffer = field[1] ?? "";
       continue;
     }
@@ -602,7 +606,7 @@ export function parseCabalDependencies(text: string): ParsedTextDependency[] {
       collecting = false;
       continue;
     }
-    const continuation = line.trim();
+    const continuation = trimmedLine;
     if (continuation) buffer += " " + continuation;
   }
   if (collecting) flush();
