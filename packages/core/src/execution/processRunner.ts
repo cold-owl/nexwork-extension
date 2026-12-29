@@ -72,6 +72,8 @@ const DEFAULT_EXECUTABLE_NAMES = [
   "apt-get",
   "dnf",
   "pacman",
+  "zypper",
+  "apk",
   "openssl",
   "psql",
   "mysql",
@@ -141,7 +143,9 @@ export function defaultTrustedExecutableRoots(): readonly string[] {
   const roots = [
     "/usr/local/bin",
     "/usr/bin",
+    "/usr/sbin",
     "/bin",
+    "/sbin",
     "/opt",
     "/opt/homebrew/bin",
     "/opt/local/bin",

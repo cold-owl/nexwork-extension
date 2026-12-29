@@ -5,7 +5,7 @@ import type { ProcessResult } from "./types.js";
 import { ENVIRONMENT_CATALOG } from "../environment-library/catalog.js";
 
 export type ProvisioningPlatform = "windows" | "linux" | "macos";
-export type ProvisioningManager = "winget" | "brew" | "apt-get" | "dnf" | "pacman";
+export type ProvisioningManager = "winget" | "brew" | "apt-get" | "dnf" | "pacman" | "zypper" | "apk";
 
 export interface EnvironmentRequirement {
   /** Stable catalogue ID, e.g. runtime.node. */
@@ -23,6 +23,8 @@ export interface ProvisioningPackageTarget {
   additionalPackageIds?: readonly string[];
   /** True when the package manager requires an already-elevated host process. */
   requiresElevation?: boolean;
+  /** Exact-version installation syntax supported by this specific mapping. */
+  versionStrategy?: "winget-exact";
 }
 
 export interface ProvisioningPackage {
@@ -32,11 +34,24 @@ export interface ProvisioningPackage {
   packages: Partial<Record<ProvisioningPlatform, ProvisioningPackageTarget>>;
   /** Additional distro/package-manager mappings. Selected only when the manager is detected. */
   alternativePackages?: Partial<Record<ProvisioningPlatform, readonly ProvisioningPackageTarget[]>>;
-  /** Package-manager adapters do not guess at version syntax or silently ignore pins. */
-  supportsVersionPin?: boolean;
 }
 
 /** Return all curated package mappings for an entry and platform. */
+/** Accept only complete semantic versions, never ranges, tags or partial versions. */
+export function normalizePinnedVersion(value: string): string | undefined {
+  const match = /^v?((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/u.exec(value.trim());
+  return match?.[1];
+}
+
+/** All declared constraints must resolve to the same exact semantic version. */
+export function resolveExactVersionConstraint(constraints: readonly string[]): string | undefined {
+  if (constraints.length === 0) return undefined;
+  const versions = constraints.map(normalizePinnedVersion);
+  if (versions.some((version) => version === undefined)) return undefined;
+  const unique = new Set(versions);
+  return unique.size === 1 ? versions[0] : undefined;
+}
+
 export function getProvisioningPackageTargets(
   definition: ProvisioningPackage,
   platform: ProvisioningPlatform
@@ -71,13 +86,15 @@ export function selectProvisioningPackageTarget(
 /** Curated package identifiers only. Values are never accepted from workspace files. */
 export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   { entryId: "runtime.node", displayName: "Node.js LTS", packages: {
-    windows: { manager: "winget", packageId: "OpenJS.NodeJS.LTS" },
+    windows: { manager: "winget", packageId: "OpenJS.NodeJS.LTS", versionStrategy: "winget-exact" },
     linux: { manager: "apt-get", packageId: "nodejs", requiresElevation: true },
     macos: { manager: "brew", packageId: "node" }
   }, alternativePackages: {
     linux: [
       { manager: "dnf", packageId: "nodejs", requiresElevation: true },
-      { manager: "pacman", packageId: "nodejs", requiresElevation: true }
+      { manager: "pacman", packageId: "nodejs", requiresElevation: true },
+      { manager: "zypper", packageId: "nodejs", requiresElevation: true },
+      { manager: "apk", packageId: "nodejs", additionalPackageIds: ["npm"], requiresElevation: true }
     ]
   } },
   { entryId: "runtime.python", displayName: "Python 3", packages: {
@@ -87,7 +104,9 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   }, alternativePackages: {
     linux: [
       { manager: "dnf", packageId: "python3", requiresElevation: true },
-      { manager: "pacman", packageId: "python", requiresElevation: true }
+      { manager: "pacman", packageId: "python", requiresElevation: true },
+      { manager: "zypper", packageId: "python3", requiresElevation: true },
+      { manager: "apk", packageId: "python3", requiresElevation: true }
     ]
   } },
   { entryId: "runtime.java", displayName: "Eclipse Temurin JDK", packages: {
@@ -130,7 +149,9 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   }, alternativePackages: {
     linux: [
       { manager: "dnf", packageId: "cmake", requiresElevation: true },
-      { manager: "pacman", packageId: "cmake", requiresElevation: true }
+      { manager: "pacman", packageId: "cmake", requiresElevation: true },
+      { manager: "zypper", packageId: "cmake", requiresElevation: true },
+      { manager: "apk", packageId: "cmake", requiresElevation: true }
     ]
   } },
   { entryId: "compiler.gcc", displayName: "GCC", packages: {
@@ -138,7 +159,9 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   }, alternativePackages: {
     linux: [
       { manager: "dnf", packageId: "gcc-c++", requiresElevation: true },
-      { manager: "pacman", packageId: "gcc", requiresElevation: true }
+      { manager: "pacman", packageId: "gcc", requiresElevation: true },
+      { manager: "zypper", packageId: "gcc", requiresElevation: true },
+      { manager: "apk", packageId: "build-base", requiresElevation: true }
     ]
   } },
   { entryId: "compiler.gxx", displayName: "G++", packages: {
@@ -146,7 +169,9 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   }, alternativePackages: {
     linux: [
       { manager: "dnf", packageId: "gcc-c++", requiresElevation: true },
-      { manager: "pacman", packageId: "gcc", requiresElevation: true }
+      { manager: "pacman", packageId: "gcc", requiresElevation: true },
+      { manager: "zypper", packageId: "gcc-c++", requiresElevation: true },
+      { manager: "apk", packageId: "build-base", requiresElevation: true }
     ]
   } },
   { entryId: "compiler.clang", displayName: "Clang", packages: {
@@ -155,7 +180,9 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   }, alternativePackages: {
     linux: [
       { manager: "dnf", packageId: "clang", requiresElevation: true },
-      { manager: "pacman", packageId: "clang", requiresElevation: true }
+      { manager: "pacman", packageId: "clang", requiresElevation: true },
+      { manager: "zypper", packageId: "clang", requiresElevation: true },
+      { manager: "apk", packageId: "clang", requiresElevation: true }
     ]
   } },
   { entryId: "build.ninja", displayName: "Ninja", packages: {
@@ -165,7 +192,9 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   }, alternativePackages: {
     linux: [
       { manager: "dnf", packageId: "ninja-build", requiresElevation: true },
-      { manager: "pacman", packageId: "ninja", requiresElevation: true }
+      { manager: "pacman", packageId: "ninja", requiresElevation: true },
+      { manager: "zypper", packageId: "ninja", requiresElevation: true },
+      { manager: "apk", packageId: "ninja", requiresElevation: true }
     ]
   } },
   { entryId: "build.make", displayName: "GNU Make", packages: {
@@ -173,7 +202,9 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   }, alternativePackages: {
     linux: [
       { manager: "dnf", packageId: "make", requiresElevation: true },
-      { manager: "pacman", packageId: "make", requiresElevation: true }
+      { manager: "pacman", packageId: "make", requiresElevation: true },
+      { manager: "zypper", packageId: "make", requiresElevation: true },
+      { manager: "apk", packageId: "make", requiresElevation: true }
     ]
   } },
   { entryId: "database.sqlite", displayName: "SQLite", packages: {
@@ -183,7 +214,9 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   }, alternativePackages: {
     linux: [
       { manager: "dnf", packageId: "sqlite", requiresElevation: true },
-      { manager: "pacman", packageId: "sqlite", requiresElevation: true }
+      { manager: "pacman", packageId: "sqlite", requiresElevation: true },
+      { manager: "zypper", packageId: "sqlite3", requiresElevation: true },
+      { manager: "apk", packageId: "sqlite", requiresElevation: true }
     ]
   } }
 ];
@@ -318,8 +351,14 @@ export class EnvironmentProvisioner {
         });
         return;
       }
-      if (requirement.version && !definition.supportsVersionPin) {
-        unresolved.push({ entryId, reason: `The ${target.manager} adapter cannot guarantee version ${requirement.version}; refusing an unpinned install.` });
+      const pinnedVersion = requirement.version ? normalizePinnedVersion(requirement.version) : undefined;
+      if (requirement.version && (!target.versionStrategy || !pinnedVersion)) {
+        unresolved.push({
+          entryId,
+          reason: target.versionStrategy
+            ? `The ${target.manager} adapter requires an exact semantic version; ${requirement.version} is a range, tag, partial version or unsupported version format.`
+            : `The ${target.manager} adapter cannot guarantee version ${requirement.version}; refusing an unpinned install.`
+        });
         return;
       }
       visiting.add(entryId);
@@ -338,7 +377,7 @@ export class EnvironmentProvisioner {
         id, entryId, displayName: definition.displayName, platform,
         manager: target.manager, packageId: target.packageId,
         ...(additionalPackageIds.length > 0 ? { additionalPackageIds } : {}),
-        ...(requirement.version ? { version: requirement.version } : {}),
+        ...(pinnedVersion ? { version: pinnedVersion } : {}),
         requiresElevation: target.requiresElevation ?? false,
         prerequisites, risk: target.requiresElevation ? "critical" : "high",
         networkAccess: "required", executesThirdPartyCode: true,
@@ -477,12 +516,13 @@ export function buildPackageCommand(
   const expectedAdditional = [...(target?.additionalPackageIds ?? [])];
   const suppliedAdditional = [...(action.additionalPackageIds ?? [])];
   const packageIds = [action.packageId, ...suppliedAdditional];
+  const pinnedVersion = action.version ? normalizePinnedVersion(action.version) : undefined;
   if (!target ||
       (target.requiresElevation ?? false) !== action.requiresElevation ||
       JSON.stringify(expectedAdditional) !== JSON.stringify(suppliedAdditional) ||
       !packageIds.every(isSafePackageId) ||
       new Set(packageIds).size !== packageIds.length ||
-      action.version) {
+      (action.version !== undefined && (!target.versionStrategy || !pinnedVersion))) {
     throw new Error("Provisioning action does not exactly match a curated package mapping.");
   }
   if (["winget", "brew"].includes(action.manager) && packageIds.length !== 1) {
@@ -491,7 +531,7 @@ export function buildPackageCommand(
   switch (action.manager) {
     case "winget":
       if (action.platform !== "windows") throw new Error("winget is Windows-only.");
-      return { executable: "winget", args: ["install", "--id", action.packageId, "--exact", "--silent", "--scope", "user", "--accept-package-agreements", "--accept-source-agreements"] };
+      return { executable: "winget", args: ["install", "--id", action.packageId, "--exact", ...(pinnedVersion ? ["--version", pinnedVersion] : []), "--silent", "--scope", "user", "--accept-package-agreements", "--accept-source-agreements"] };
     case "brew":
       if (action.platform !== "macos") throw new Error("Homebrew is macOS-only.");
       return { executable: "brew", args: ["install", action.packageId] };
@@ -504,6 +544,12 @@ export function buildPackageCommand(
     case "pacman":
       if (action.platform !== "linux" || !action.requiresElevation) throw new Error("pacman is available only as an elevated Linux adapter.");
       return { executable: "pacman", args: ["-S", "--noconfirm", "--needed", ...packageIds] };
+    case "zypper":
+      if (action.platform !== "linux" || !action.requiresElevation) throw new Error("zypper is available only as an elevated Linux adapter.");
+      return { executable: "zypper", args: ["--non-interactive", "install", "--no-recommends", ...packageIds] };
+    case "apk":
+      if (action.platform !== "linux" || !action.requiresElevation) throw new Error("apk is available only as an elevated Linux adapter.");
+      return { executable: "apk", args: ["add", "--no-progress", ...packageIds] };
   }
 }
 
@@ -523,14 +569,15 @@ export function validateProvisioningCatalog(catalog: readonly ProvisioningPackag
     for (const { platform, target } of mappings) {
       const packageIds = [target.packageId, ...(target.additionalPackageIds ?? [])];
       if (!target || !["windows", "linux", "macos"].includes(platform) ||
-          !["winget", "brew", "apt-get", "dnf", "pacman"].includes(target.manager) ||
+          !["winget", "brew", "apt-get", "dnf", "pacman", "zypper", "apk"].includes(target.manager) ||
           !packageIds.every(isSafePackageId) ||
           new Set(packageIds).size !== packageIds.length) {
         throw new Error(`Provisioning entry ${item.entryId} has an unsafe package mapping.`);
       }
       if (target.manager === "winget" && platform !== "windows" ||
           target.manager === "brew" && platform !== "macos" ||
-          ["apt-get", "dnf", "pacman"].includes(target.manager) && platform !== "linux") {
+          ["apt-get", "dnf", "pacman", "zypper", "apk"].includes(target.manager) && platform !== "linux" ||
+          target.versionStrategy !== undefined && (target.versionStrategy !== "winget-exact" || target.manager !== "winget" || platform !== "windows")) {
         throw new Error(`Provisioning entry ${item.entryId} maps a package manager to the wrong platform.`);
       }
     }

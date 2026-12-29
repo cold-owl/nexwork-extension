@@ -62,6 +62,8 @@ export const TOOLCHAIN_DEFINITIONS: Readonly<Record<string, ToolchainDefinition>
   "apt-get": { tool: "apt-get", executable: "apt-get", args: ["--version"] },
   dnf: { tool: "dnf", executable: "dnf", args: ["--version"] },
   pacman: { tool: "pacman", executable: "pacman", args: ["--version"] },
+  zypper: { tool: "zypper", executable: "zypper", args: ["--version"] },
+  apk: { tool: "apk", executable: "apk", args: ["--version"] },
   openssl: { tool: "openssl", executable: "openssl", args: ["version"] },
   psql: { tool: "psql", executable: "psql", args: ["--version"] },
   mysql: { tool: "mysql", executable: "mysql", args: ["--version"] },
