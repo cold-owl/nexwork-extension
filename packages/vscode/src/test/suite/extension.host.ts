@@ -2,6 +2,7 @@ import assert from "node:assert";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import type { DependencyAnalysisReport, ScanReport } from "@nexwork/core";
 import type { NexworkDashboardProvider } from "../../providers/dashboardProvider.js";
 import { NexworkWorkspaceTreeProvider } from "../../providers/workspaceTreeProvider.js";
 
@@ -60,10 +61,99 @@ export async function run(): Promise<void> {
       const treeRoots = treeProvider.getChildren();
       assert.equal(treeRoots.length, 1, "Workspace tree should expose its scan action before the first scan.");
       assert.equal(treeProvider.getChildren(treeRoots[0]!).length, 0, "Workspace scan action must be a leaf.");
+
+      const treeWorkspaceRoot = path.resolve("nexwork-tree-fixture");
+      const treeProjectRoot = path.join(treeWorkspaceRoot, "app");
+      const packageJsonPath = path.join(treeProjectRoot, "package.json");
+      const treeScanReport: ScanReport = {
+        workspaceRoot: treeWorkspaceRoot,
+        workspaceRoots: [treeWorkspaceRoot],
+        scannedAt: "2026-12-29T00:00:00.000Z",
+        projects: [{
+          root: treeProjectRoot,
+          languages: ["typescript"],
+          manifests: [{
+            kind: "package-json",
+            path: packageJsonPath,
+            name: "tree-fixture",
+            confidence: "high"
+          }],
+          frameworks: ["React"],
+          packageManagers: ["pnpm"]
+        }],
+        languages: ["typescript"],
+        warnings: [],
+        filesScanned: 1,
+        directoriesScanned: 2,
+        truncated: false,
+        workspaceStateFingerprint: "tree-fixture-scan"
+      };
+      const treeDependencies: DependencyAnalysisReport = {
+        analyzedAt: "2026-12-29T00:00:00.000Z",
+        sourceScanFingerprint: "tree-fixture-scan",
+        stateFingerprint: "tree-fixture-dependencies",
+        projects: [{
+          root: treeProjectRoot,
+          packageManager: "pnpm",
+          packageManagerSource: "lockfile",
+          packageManagerConfidence: "high",
+          dependencies: [{
+            name: "react",
+            declarations: [{
+              type: "production",
+              requestedRange: "^19.0.0",
+              sourceKind: "package-json",
+              sourceManifest: packageJsonPath
+            }],
+            types: ["production"],
+            requestedRanges: ["^19.0.0"],
+            sourceKinds: ["package-json"],
+            sourceManifests: [packageJsonPath],
+            packageManager: "pnpm",
+            installedStatus: "unknown",
+            lockfileStatus: "matched",
+            status: "declared",
+            duplicate: false,
+            conflict: false,
+            invalidRange: false,
+            workspace: false,
+            updateStatus: "unknown",
+            compatibility: {
+              runtime: { status: "unknown", details: [] },
+              framework: { status: "unknown", details: [] }
+            },
+            lockfileVersion: "19.0.0"
+          }],
+          frameworks: ["React"],
+          pythonEnvironmentStatus: "unknown",
+          workspaceMembers: [],
+          scripts: [],
+          warnings: []
+        }],
+        warnings: [],
+        summary: {
+          total: 1, production: 1, development: 0,
+          missing: 0, mismatches: 0, conflicts: 0, invalidRanges: 0, unknown: 0
+        }
+      };
+      treeProvider.update(treeScanReport, treeDependencies);
+      const populatedRoots = treeProvider.getChildren();
+      assert.equal(populatedRoots.length, 1);
+      const projectItem = treeProvider.getChildren(populatedRoots[0]!)[0];
+      assert.equal(projectItem?.label, "tree-fixture");
+      const projectChildren = treeProvider.getChildren(projectItem!);
+      assert.ok(projectChildren.some((item) => item.label === "Manifests"));
+      assert.ok(projectChildren.some((item) => item.label === "Package manager: pnpm"));
+      const dependencyGroup = projectChildren.find((item) => item.label === "Dependencies");
+      assert.ok(dependencyGroup, "Project dependency group is missing.");
+      const dependency = treeProvider.getChildren(dependencyGroup)[0];
+      assert.equal(dependency?.label, "react");
+      assert.match(String(dependency?.tooltip), /requested \\^19\\.0\\.0/u);
+      assert.match(String(dependency?.tooltip), /locked 19\\.0\\.0/u);
     } finally {
       treeProvider.dispose();
     }
-    log("workspace-tree-leaf-semantics: passed");
+    log("workspace-tree-project-and-dependency-navigation: passed");
 
     // 3. Dashboard opening, closing, and reopening
     await vscode.commands.executeCommand("nexwork.openDashboard");
