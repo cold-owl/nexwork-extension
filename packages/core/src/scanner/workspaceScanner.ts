@@ -1,4 +1,5 @@
 import { promises as fs } from "node:fs";
+import type { Dirent } from "node:fs";
 import { readDirectoryEntriesBounded } from "../readDirectoryEntriesBounded.js";
 import { createHash } from "node:crypto";
 import path from "node:path";

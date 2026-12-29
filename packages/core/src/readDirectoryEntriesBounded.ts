@@ -1,4 +1,5 @@
-import { opendir, type Dirent } from "node:fs";
+import type { Dirent } from "node:fs";
+import { opendir } from "node:fs/promises";
 import { throwIfAborted } from "./performance.js";
 
 /**
