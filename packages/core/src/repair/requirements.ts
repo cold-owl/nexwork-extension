@@ -22,7 +22,8 @@ const RUNTIME_MANIFEST_KINDS: Readonly<Record<string, readonly string[]>> = {
   "runtime.java": ["maven", "gradle"]
 };
 
-const COMPILER_ALTERNATIVES = ["compiler.gcc", "compiler.clang", "compiler.msvc"] as const;
+const C_COMPILER_ALTERNATIVES = ["compiler.gcc", "compiler.clang", "compiler.msvc"] as const;
+const CXX_COMPILER_ALTERNATIVES = ["compiler.gxx", "compiler.clang", "compiler.msvc"] as const;
 
 const BUILD_TOOL_MANIFESTS: Readonly<Record<string, string>> = {
   cmake: "build.cmake",
@@ -183,18 +184,27 @@ export async function extractEnvironmentRequirements(
         project.manifests.some((m) => m.kind === "cmake")) {
       const hasCMake = project.manifests.some((m) => m.kind === "cmake");
       const cmakeManifest = project.manifests.find((m) => m.kind === "cmake");
+      const isCppProject = allLanguages.has("cpp");
+      const compilerEntryId = isCppProject ? "compiler.gxx" : "compiler.gcc";
+      const compilerAlternatives = isCppProject
+        ? CXX_COMPILER_ALTERNATIVES
+        : C_COMPILER_ALTERNATIVES;
       add(
-        "compiler.gcc",
+        compilerEntryId,
         {
           source: cmakeManifest ? "manifest" : "environment-inventory",
           location: cmakeManifest?.path ?? project.root,
           projectRoot: project.root,
           ...(cmakeManifest ? { manifestKind: cmakeManifest.kind } : {}),
-          detail: hasCMake
-            ? "C/C++ CMake project requires a compatible C/C++ compiler (GCC, Clang, or MSVC)."
-            : "C/C++ source files require a compatible compiler (GCC, Clang, or MSVC)."
+          detail: isCppProject
+            ? hasCMake
+              ? "C++ CMake project requires a C++ compiler (G++, Clang++, or MSVC)."
+              : "C++ source files require a C++-capable compiler (G++, Clang++, or MSVC)."
+            : hasCMake
+              ? "C CMake project requires a C compiler (GCC, Clang, or MSVC)."
+              : "C source files require a compatible C compiler (GCC, Clang, or MSVC)."
         },
-        { alternatives: COMPILER_ALTERNATIVES }
+        { alternatives: compilerAlternatives }
       );
     }
 

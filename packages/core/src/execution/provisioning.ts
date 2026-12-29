@@ -137,6 +137,14 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
       { manager: "pacman", packageId: "gcc", requiresElevation: true }
     ]
   } },
+  { entryId: "compiler.gxx", displayName: "G++", packages: {
+    linux: { manager: "apt-get", packageId: "g++", requiresElevation: true }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "gcc-c++", requiresElevation: true },
+      { manager: "pacman", packageId: "gcc", requiresElevation: true }
+    ]
+  } },
   { entryId: "compiler.clang", displayName: "Clang", packages: {
     windows: { manager: "winget", packageId: "LLVM.LLVM" },
     linux: { manager: "apt-get", packageId: "clang", requiresElevation: true }

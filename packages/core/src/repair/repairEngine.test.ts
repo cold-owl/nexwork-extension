@@ -589,6 +589,40 @@ describe("dependency resolution", () => {
 });
 
 describe("requirement extraction", () => {
+  it("requires a C++ compiler rather than accepting a C-only GCC installation", async () => {
+    const root = await makeTempDir();
+    const scan = makeScanReport(root, {
+      projects: [{
+        root,
+        languages: ["cpp"],
+        manifests: [],
+        frameworks: [],
+        packageManagers: []
+      }]
+    });
+    const requirements = await extractEnvironmentRequirements(scan);
+    expect(requirements.find((item) => item.entryId === "compiler.gxx")?.alternatives)
+      .toEqual(["compiler.gxx", "compiler.clang", "compiler.msvc"]);
+    expect(requirements.some((item) => item.entryId === "compiler.gcc")).toBe(false);
+  });
+
+  it("requires a C compiler for C-only projects", async () => {
+    const root = await makeTempDir();
+    const scan = makeScanReport(root, {
+      projects: [{
+        root,
+        languages: ["c"],
+        manifests: [],
+        frameworks: [],
+        packageManagers: []
+      }]
+    });
+    const requirements = await extractEnvironmentRequirements(scan);
+    expect(requirements.find((item) => item.entryId === "compiler.gcc")?.alternatives)
+      .toEqual(["compiler.gcc", "compiler.clang", "compiler.msvc"]);
+    expect(requirements.some((item) => item.entryId === "compiler.gxx")).toBe(false);
+  });
+
   it("preserves every runtime constraint declared by separate workspace projects", async () => {
     const root = await makeTempDir();
     const projectA = path.join(root, "packages", "a");
@@ -665,7 +699,7 @@ describe("requirement extraction", () => {
     expect(byId.get("runtime.node")?.versionConstraint).toBe(">=20.0.0");
     expect(byId.get("build.cmake")).toBeDefined();
     expect(byId.get("build.ninja")).toBeDefined();
-    expect(byId.get("compiler.gcc")?.alternatives).toEqual(["compiler.gcc", "compiler.clang", "compiler.msvc"]);
+    expect(byId.get("compiler.gxx")?.alternatives).toEqual(["compiler.gxx", "compiler.clang", "compiler.msvc"]);
     expect(byId.get("package-manager.pnpm")?.dependsOn).toEqual(["runtime.node"]);
   });
 });

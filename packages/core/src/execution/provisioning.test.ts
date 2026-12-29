@@ -101,6 +101,15 @@ describe("EnvironmentProvisioner", () => {
     expect(() => buildPackageCommand({ ...action, packageId: "Other.Publisher.Tool" })).toThrow();
   });
 
+  it("resolves G++ through the distribution's compiler package", () => {
+    const graph = new EnvironmentProvisioner().resolve([
+      { entryId: "compiler.gxx" }
+    ], "linux", [], ["apt-get"]);
+    expect(graph.valid).toBe(true);
+    expect(graph.actions[0]?.manager).toBe("apt-get");
+    expect(graph.actions[0]?.packageId).toBe("g++");
+  });
+
   it("uses fixed distro-specific command arguments for DNF and Pacman", () => {
     const base: ProvisioningAction = {
       id: "linux-node",
