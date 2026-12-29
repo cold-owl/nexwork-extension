@@ -711,6 +711,107 @@ export function parseMavenPom(text: string): ParsedTextDependency[] {
   }
   return result;
 }
+
+export interface GradleVersionCatalog {
+  libraries: Record<string, ParsedTextDependency>;
+  bundles: Record<string, string[]>;
+}
+
+export function parseGradleVersionCatalog(text: string): GradleVersionCatalog {
+  const parsed = parseTomlRecord(text);
+  const versions = isRecord(parsed.versions) ? parsed.versions : {};
+  const librariesTable = isRecord(parsed.libraries) ? parsed.libraries : {};
+  const bundlesTable = isRecord(parsed.bundles) ? parsed.bundles : {};
+  const libraries: Record<string, ParsedTextDependency> = {};
+
+  for (const [alias, definition] of Object.entries(librariesTable)) {
+    let module: string | undefined;
+    let version = "*";
+    if (typeof definition === "string") {
+      const coordinates = definition.split(":");
+      if (coordinates.length >= 2) {
+        module = coordinates.slice(0, 2).join(":");
+        version = coordinates[2] ?? "*";
+      }
+    } else if (isRecord(definition)) {
+      module = readString(definition.module);
+      if (!module) {
+        const group = readString(definition.group);
+        const name = readString(definition.name);
+        if (group && name) module = group + ":" + name;
+      }
+      const versionValue = definition.version;
+      if (typeof versionValue === "string") {
+        version = versionValue;
+      } else if (isRecord(versionValue)) {
+        const ref = readString(versionValue.ref);
+        const strict = readString(versionValue.strictly);
+        const required = readString(versionValue.require);
+        const preferred = readString(versionValue.prefer);
+        version = strict ?? required ?? preferred ?? (ref ? readString(versions[ref]) : undefined) ?? "*";
+      }
+    }
+    if (!module) continue;
+    libraries[normalizeGradleCatalogAlias(alias)] = {
+      name: module,
+      requestedRange: version,
+      type: "production"
+    };
+  }
+
+  const bundles: Record<string, string[]> = {};
+  for (const [alias, values] of Object.entries(bundlesTable)) {
+    if (Array.isArray(values)) {
+      bundles[normalizeGradleCatalogAlias(alias)] = values.filter((item): item is string => typeof item === "string")
+        .map(normalizeGradleCatalogAlias);
+    }
+  }
+  return { libraries, bundles };
+}
+
+export function parseGradleCatalogReferences(
+  text: string,
+  catalog: GradleVersionCatalog
+): ParsedTextDependency[] {
+  const dependencies: ParsedTextDependency[] = [];
+  const used = new Set<string>();
+  const regex = /\b(implementation|api|compileOnly|runtimeOnly|testImplementation|testRuntimeOnly|annotationProcessor|kapt)\s*(?:\(\s*)?libs\.([A-Za-z0-9_.-]+)/giu;
+  const append = (alias: string, configuration: string): void => {
+    const key = normalizeGradleCatalogAlias(alias);
+    const entry = catalog.libraries[key];
+    if (entry && !used.has(key)) {
+      dependencies.push({
+        ...entry,
+        type: gradleDependencyType(configuration)
+      });
+      used.add(key);
+    }
+  };
+  for (const match of text.matchAll(regex)) {
+    const configuration = match[1]!;
+    const accessor = match[2]!;
+    if (accessor.startsWith("bundles.")) {
+      const bundle = catalog.bundles[normalizeGradleCatalogAlias(accessor.slice("bundles.".length))];
+      for (const alias of bundle ?? []) append(alias, configuration);
+      continue;
+    }
+    append(accessor, configuration);
+  }
+  return dependencies;
+}
+
+function normalizeGradleCatalogAlias(alias: string): string {
+  return alias.replace(/\./gu, "-").replace(/_/gu, "-").toLowerCase();
+}
+
+function gradleDependencyType(configuration: string): DependencyType {
+  return configuration.toLowerCase().startsWith("test")
+    ? "development"
+    : configuration === "compileOnly" || configuration === "annotationProcessor" || configuration === "kapt"
+      ? "build"
+      : "production";
+}
+
 export function parseGradleDependencies(text: string): ParsedTextDependency[] {
   const result: ParsedTextDependency[] = [];
   const regex = /\b(implementation|api|compileOnly|runtimeOnly|testImplementation|testRuntimeOnly|annotationProcessor|kapt)\s*(?:\(\s*)?["']([^"'\s]+)["']\s*\)?/giu;

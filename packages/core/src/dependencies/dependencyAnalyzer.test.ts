@@ -776,4 +776,58 @@ describe("DependencyAnalyzer", () => {
     )).toBe(true);
   });
 
+
+  it("resolves Gradle version-catalog aliases and bundles from libs.versions.toml", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "build.gradle.kts"), [
+      "dependencies {",
+      "  implementation(libs.guava)",
+      "  testImplementation(libs.junit.jupiter)",
+      "  implementation(libs.bundles.logging)",
+      "}"
+    ].join("\n"));
+    await writeFile(path.join(root, "gradle", "libs.versions.toml"), [
+      "[versions]",
+      'guava = "33.3.0-jre"',
+      'junit = "5.11.0"',
+      'slf4j = "2.0.16"',
+      "[libraries]",
+      'guava = { module = "com.google.guava:guava", version.ref = "guava" }',
+      'junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }',
+      'slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }',
+      "[bundles]",
+      'logging = ["slf4j-api"]'
+    ].join("\n"));
+    await writeFile(path.join(root, "gradle.lockfile"), [
+      "com.google.guava:guava:33.3.0-jre=runtimeClasspath",
+      "org.junit.jupiter:junit-jupiter:5.11.0=testRuntimeClasspath",
+      "org.slf4j:slf4j-api:2.0.16=runtimeClasspath"
+    ].join("\n"));
+
+    const report = await analyze(root);
+    expect(report.projects[0]?.packageManager).toBe("gradle");
+    expect(report.projects[0]?.dependencies).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        name: "com.google.guava:guava",
+        types: ["production"],
+        requestedRanges: ["33.3.0-jre"],
+        lockfileStatus: "matched",
+        lockfileVersion: "33.3.0-jre"
+      }),
+      expect.objectContaining({
+        name: "org.junit.jupiter:junit-jupiter",
+        types: ["development"],
+        requestedRanges: ["5.11.0"],
+        lockfileStatus: "matched"
+      }),
+      expect.objectContaining({
+        name: "org.slf4j:slf4j-api",
+        types: ["production"],
+        requestedRanges: ["2.0.16"],
+        lockfileStatus: "matched"
+      })
+    ]));
+  });
+
+
 });

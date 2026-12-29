@@ -58,6 +58,7 @@ export interface ProjectManifest {
     | "swift-package"
     | "nuget-lock"
     | "gradle-lock"
+    | "gradle-version-catalog"
     | "bazel"
     | "bazel-lock"
     | "bazel-version";

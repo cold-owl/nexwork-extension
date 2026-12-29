@@ -26,6 +26,9 @@ import {
   parseMixDependencies,
   parseCabalDependencies,
   parseGradleDependencies,
+  parseGradleCatalogReferences,
+  parseGradleVersionCatalog,
+  type GradleVersionCatalog,
   parseGradleLock,
   parseMavenPom,
   parseNugetLock,
@@ -366,6 +369,8 @@ export class DependencyAnalyzer {
     let packageManagerField: PackageManager | undefined;
     const manifestManagers: PackageManager[] = [];
     const lockManagers: PackageManager[] = [];
+    const gradleBuildScripts: Array<{ text: string; path: string }> = [];
+    let gradleVersionCatalog: GradleVersionCatalog | undefined;
 
     for (const manifest of project.manifests) {
       throwIfAborted(signal, "Dependency analysis cancelled.");
@@ -537,6 +542,10 @@ export class DependencyAnalyzer {
               type: dependency.type, sourceKind: "gradle", sourceManifest: manifest.path
             });
           }
+          gradleBuildScripts.push({ text, path: manifest.path });
+          manifestManagers.push("gradle");
+        } else if (manifest.kind === "gradle-version-catalog") {
+          gradleVersionCatalog = parseGradleVersionCatalog(text);
           manifestManagers.push("gradle");
         } else if (manifest.kind === "gradle-lock") {
           lockEntries.push(...parseGradleLock(text).map((entry) => ({ ...entry, manager: "gradle" as const })));
@@ -645,6 +654,20 @@ export class DependencyAnalyzer {
           message: error instanceof Error ? error.message : "Unable to read manifest",
           kind: "malformed"
         });
+      }
+    }
+
+    if (gradleVersionCatalog) {
+      for (const buildScript of gradleBuildScripts) {
+        for (const dependency of parseGradleCatalogReferences(buildScript.text, gradleVersionCatalog)) {
+          declarations.push({
+            name: dependency.name,
+            requestedRange: dependency.requestedRange,
+            type: dependency.type,
+            sourceKind: "gradle",
+            sourceManifest: buildScript.path
+          });
+        }
       }
     }
 
