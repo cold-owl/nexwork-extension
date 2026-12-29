@@ -437,6 +437,41 @@ describe("dependency resolution", () => {
     expect(range.requirements[0]?.reason).toContain("exact semantic-version pins");
   });
 
+
+  it("does not resolve JDK or .NET major-version mismatches to fixed WinGet package families", () => {
+    const makeWindowsInventory = (entryId: string, entryName: string, probeId: string) => ({
+      ...makeInventory("C:\\workspace", [
+        { entryId, entryName, probeId, status: "unavailable" }
+      ]),
+      observations: [{ name: "winget", source: "executable" as const, location: "C:\\Windows\\winget.exe" }]
+    });
+
+    const javaMismatch = resolveRepairDependencies({
+      platform: "windows",
+      requirements: [makeReq("runtime.java", "Java", { versionConstraint: "17.0.11" })],
+      inventory: makeWindowsInventory("runtime.java", "Java", "java")
+    });
+    expect(javaMismatch.requirements[0]?.status).toBe("unsupported");
+    expect(javaMismatch.requirements[0]?.reason).toContain("installs major 21");
+    expect(javaMismatch.requirements[0]?.resolvedProvider?.version).toBeUndefined();
+
+    const dotnetMismatch = resolveRepairDependencies({
+      platform: "windows",
+      requirements: [makeReq("runtime.dotnet", ".NET", { versionConstraint: "8.0.100" })],
+      inventory: makeWindowsInventory("runtime.dotnet", ".NET", "dotnet")
+    });
+    expect(dotnetMismatch.requirements[0]?.status).toBe("unsupported");
+    expect(dotnetMismatch.requirements[0]?.reason).toContain("installs major 10");
+
+    const javaMatch = resolveRepairDependencies({
+      platform: "windows",
+      requirements: [makeReq("runtime.java", "Java", { versionConstraint: "21.0.5" })],
+      inventory: makeWindowsInventory("runtime.java", "Java", "java")
+    });
+    expect(javaMatch.requirements[0]?.status).toBe("missing");
+    expect(javaMatch.requirements[0]?.resolvedProvider?.version).toBe("21.0.5");
+  });
+
   it("does not propose a Windows install when WinGet is absent from machine inventory", () => {
     const inventory = {
       ...makeInventory("C:\\workspace", [

@@ -7,6 +7,7 @@ import type {
 } from "../environment-library/types.js";
 import {
   PROVISIONING_CATALOG,
+  canPinExactVersion,
   resolveExactVersionConstraint,
   selectProvisioningPackageTarget,
   type ProvisioningPackage
@@ -209,6 +210,9 @@ export function resolveRepairDependencies(
       (!providerEntryId ? candidateProbeStates.find((state) => state.blockedProbe)?.blockedProbe : undefined);
     const providerConfirmedMissing = providerState?.allUnavailable ?? false;
     const resolvedExecutable = effectiveProbe?.resolvedExecutable ?? blockedProviderProbe?.resolvedExecutable;
+    const requestedProviderPinSupported = Boolean(
+      platformMapping && requestedExactVersion && canPinExactVersion(platformMapping, requestedExactVersion)
+    );
     const resolvedProvider: ResolvedProviderInfo | undefined = providerEntryId && providerDef && platformMapping
       ? {
           catalogEntryId: providerEntryId,
@@ -223,7 +227,7 @@ export function resolveRepairDependencies(
           requiresElevation: platformMapping.requiresElevation ?? false,
           risk: platformMapping.requiresElevation ? "critical" : "high",
           supportsVersionPin: platformMapping.versionStrategy !== undefined,
-          ...(platformMapping.versionStrategy && requestedExactVersion ? { version: requestedExactVersion } : {})
+          ...(requestedProviderPinSupported && requestedExactVersion ? { version: requestedExactVersion } : {})
         }
       : undefined;
 
@@ -314,9 +318,11 @@ export function resolveRepairDependencies(
         else unsupportedEntryIds.push(item.entryId);
       } else if (constraintMerge.merged && (!resolvedProvider.supportsVersionPin || !resolvedProvider.version)) {
         status = "unsupported";
-        reason = resolvedProvider.supportsVersionPin
-          ? `The ${resolvedProvider.manager} adapter only supports exact semantic-version pins; ${constraintMerge.merged} cannot be safely translated into an exact package version.`
-          : `The ${resolvedProvider.manager} adapter cannot guarantee version ${constraintMerge.merged}; refusing an unpinned install.`;
+        reason = resolvedProvider.supportsVersionPin && platformMapping?.versionMajor !== undefined && requestedExactVersion
+          ? `The curated ${resolvedProvider.manager} package mapping installs major ${platformMapping.versionMajor}; it cannot provide requested major ${requestedExactVersion.split(".")[0]}.`
+          : resolvedProvider.supportsVersionPin
+            ? `The ${resolvedProvider.manager} adapter only supports exact semantic-version pins; ${constraintMerge.merged} cannot be safely translated into an exact package version.`
+            : `The ${resolvedProvider.manager} adapter cannot guarantee version ${constraintMerge.merged}; refusing an unpinned install.`;
         unsupportedEntryIds.push(item.entryId);
         conflicts.push({
           entryId: item.entryId,
