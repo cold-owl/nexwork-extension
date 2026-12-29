@@ -25,7 +25,7 @@ export class NexworkWorkspaceTreeProvider implements vscode.TreeDataProvider<Nex
         path.basename(workspaceRoot) || workspaceRoot,
         vscode.TreeItemCollapsibleState.Expanded,
         {
-          icon: "root-folder",
+          icon: "folder-opened",
           description: `${projects.length} ${projects.length === 1 ? "project" : "projects"}`,
           tooltip: workspaceRoot,
           children: projects
@@ -71,6 +71,7 @@ export class NexworkWorkspaceTreeItem extends vscode.TreeItem {
       children?: NexworkWorkspaceTreeItem[];
       command?: vscode.Command;
       contextValue?: string;
+      resourceUri?: vscode.Uri;
     } = {}
   ) {
     super(label, collapsibleState);
@@ -78,6 +79,7 @@ export class NexworkWorkspaceTreeItem extends vscode.TreeItem {
     this.tooltip = options.tooltip;
     this.children = options.children;
     this.contextValue = options.contextValue;
+    this.resourceUri = options.resourceUri;
     if (options.icon) this.iconPath = new vscode.ThemeIcon(options.icon);
     if (options.command) this.command = options.command;
   }
@@ -111,12 +113,8 @@ function createProjectItem(project: ScanReport["projects"][number]): NexworkWork
       icon: "folder",
       description: project.languages.join(", ") || "Project",
       tooltip: project.root,
+      resourceUri: vscode.Uri.file(project.root),
       children: manifestItems,
-      command: {
-        command: "revealInExplorer",
-        title: "Reveal project folder",
-        arguments: [vscode.Uri.file(project.root)]
-      },
       contextValue: "nexworkProject"
     }
   );

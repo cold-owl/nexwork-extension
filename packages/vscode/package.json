@@ -52,6 +52,10 @@
       {
         "command": "nexwork.cancelScan",
         "title": "Nexwork: Cancel Workspace Scan"
+      },
+      {
+        "command": "nexwork.revealProject",
+        "title": "Nexwork: Reveal Project Folder"
       }
     ],
     "viewsContainers": {
@@ -118,6 +122,15 @@
           "markdownDescription": "Controls Nexwork's scan, PATH discovery, workspace concurrency and environment-probe budgets. Does not change provisioning safety or approval requirements."
         }
       }
+    },
+    "menus": {
+      "view/item/context": [
+        {
+          "command": "nexwork.revealProject",
+          "when": "view == nexwork.workspace && viewItem == nexworkProject",
+          "group": "navigation"
+        }
+      ]
     }
   },
   "scripts": {

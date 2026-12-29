@@ -35,6 +35,10 @@ export async function run(): Promise<void> {
       pkg.contributes?.views?.nexwork?.some((item) => item.id === "nexwork.dashboard"),
       "Nexwork dashboard view contribution is missing."
     );
+    assert.ok(
+      pkg.contributes?.views?.nexwork?.some((item) => item.id === "nexwork.workspace"),
+      "Nexwork Workspace tree contribution is missing."
+    );
     log("activity-bar-contributions: passed");
 
     // 3. Dashboard opening, closing, and reopening
