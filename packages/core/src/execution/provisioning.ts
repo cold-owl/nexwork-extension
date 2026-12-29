@@ -116,7 +116,9 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   }, alternativePackages: {
     linux: [
       { manager: "dnf", packageId: "java-21-openjdk-devel", requiresElevation: true },
-      { manager: "pacman", packageId: "jdk21-openjdk", requiresElevation: true }
+      { manager: "pacman", packageId: "jdk21-openjdk", requiresElevation: true },
+      { manager: "zypper", packageId: "java-21-openjdk-devel", requiresElevation: true },
+      { manager: "apk", packageId: "openjdk21-jdk", requiresElevation: true }
     ]
   } },
   { entryId: "runtime.rust", displayName: "Rust toolchain", packages: {
@@ -125,7 +127,8 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   }, alternativePackages: {
     linux: [
       { manager: "dnf", packageId: "rust", additionalPackageIds: ["cargo"], requiresElevation: true },
-      { manager: "pacman", packageId: "rust", requiresElevation: true }
+      { manager: "pacman", packageId: "rust", requiresElevation: true },
+      { manager: "apk", packageId: "rust", additionalPackageIds: ["cargo"], requiresElevation: true }
     ]
   } },
   { entryId: "runtime.go", displayName: "Go", packages: {
@@ -135,7 +138,8 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   }, alternativePackages: {
     linux: [
       { manager: "dnf", packageId: "golang", requiresElevation: true },
-      { manager: "pacman", packageId: "go", requiresElevation: true }
+      { manager: "pacman", packageId: "go", requiresElevation: true },
+      { manager: "apk", packageId: "go", requiresElevation: true }
     ]
   } },
   { entryId: "runtime.dotnet", displayName: ".NET SDK", packages: {

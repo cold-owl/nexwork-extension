@@ -110,6 +110,17 @@ describe("EnvironmentProvisioner", () => {
       executable: "apk",
       args: ["add", "--no-progress", "nodejs", "npm"]
     });
+
+    const alpineJava = provisioner.resolve([{ entryId: "runtime.java" }], "linux", [], ["apk"]);
+    expect(alpineJava.valid).toBe(true);
+    expect(alpineJava.actions[0]?.packageId).toBe("openjdk21-jdk");
+    const alpineRust = provisioner.resolve([{ entryId: "runtime.rust" }], "linux", [], ["apk"]);
+    expect(alpineRust.valid).toBe(true);
+    expect(alpineRust.actions[0]?.packageId).toBe("rust");
+    expect(alpineRust.actions[0]?.additionalPackageIds).toEqual(["cargo"]);
+    const alpineGo = provisioner.resolve([{ entryId: "runtime.go" }], "linux", [], ["apk"]);
+    expect(alpineGo.valid).toBe(true);
+    expect(alpineGo.actions[0]?.packageId).toBe("go");
   });
 
   it("does not discard duplicate version constraints", () => {

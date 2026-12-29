@@ -13,7 +13,7 @@ The core includes a deterministic, bundled catalogue covering more than 100 entr
 - PATH discovery is bounded and read-only. It records executable names and paths, not file contents. Environment-variable names are recorded, never values.
 - Each catalogue entry is explicitly marked `supported`, `partial` or `catalog-only`. A catalogue match does not imply automatic installation support.
 - Selected Linux package mappings are available through detected APT, DNF, Pacman, Zypper and Alpine apk. This is a curated list, not complete distribution-wide package coverage.
-- Alpine mappings include `nodejs` plus `npm`, `python3`, `build-base`, `cmake`, `clang`, `ninja`, `make` and `sqlite` where applicable.
+- Alpine mappings include Node.js (`nodejs` plus `npm`), Python (`python3`), Java (`openjdk21-jdk`), Rust (`rust` plus `cargo`), Go (`go`), and selected C/C++ build tools (`build-base`, `cmake`, `clang`, `ninja`, `make`, `sqlite`).
 
 ## Implemented scanner support
 
