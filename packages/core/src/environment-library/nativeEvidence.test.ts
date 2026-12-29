@@ -72,6 +72,31 @@ describe("native development artifact evidence", () => {
     expect(openssl?.verified).toBe(false);
   });
 
+  it("discovers CUDA artifacts from CUDA_HOME without scanning host system roots", async () => {
+    const root = await fixture();
+    const includeRoot = path.join(root, "include");
+    const libraryRoot = path.join(root, "lib");
+    const configRoot = path.join(libraryRoot, "cmake");
+    await mkdir(includeRoot, { recursive: true });
+    await mkdir(libraryRoot, { recursive: true });
+    await mkdir(configRoot, { recursive: true });
+    await writeFile(path.join(includeRoot, "cuda.h"), "/* CUDA fixture */");
+    await writeFile(path.join(libraryRoot, "libcudart.so"), "");
+    await writeFile(path.join(configRoot, "CUDAToolkitConfig.cmake"), "# CUDA fixture");
+
+    const evidence = await probeNativeDevelopmentEvidence({
+      platform: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux",
+      environment: { CUDA_HOME: root },
+      includeStandardRoots: false
+    });
+    const cuda = evidence.find((item) => item.entryId === "sdk.cuda");
+    expect(cuda?.status).toBe("headers-and-link-metadata");
+    expect(cuda?.headers).toContain(path.join(includeRoot, "cuda.h"));
+    expect(cuda?.libraries).toContain(path.join(libraryRoot, "libcudart.so"));
+    expect(cuda?.packageConfigs).toContain(path.join(configRoot, "CUDAToolkitConfig.cmake"));
+    expect(cuda?.verified).toBe(false);
+  });
+
   it("bounds the number of searched roots", async () => {
     const root = await fixture();
     const includeRoots = Array.from({ length: 80 }, (_, index) =>
