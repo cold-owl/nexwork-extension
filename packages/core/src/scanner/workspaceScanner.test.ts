@@ -249,6 +249,22 @@ describe("WorkspaceScanner", () => {
     )).toBe(true);
   });
 
+  it("bounds directory handles opened by nested-project checks", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, "build", "nested"), { recursive: true });
+    await writeFile(path.join(root, "build", "nested", "package.json"), JSON.stringify({ name: "nested" }));
+
+    const report = await new WorkspaceScanner({
+      maxNestedProjectProbeDirectories: 1
+    }).scan(root);
+
+    expect(report.projects).toHaveLength(0);
+    expect(report.truncated).toBe(true);
+    expect(report.warnings.some((warning) =>
+      warning.message.includes("Nested-project inspection was truncated")
+    )).toBe(true);
+  });
+
   it("preserves nested projects inside generated directories", async () => {
     const root = await fixture();
     await mkdir(path.join(root, "build", "nested", "src"), { recursive: true });
