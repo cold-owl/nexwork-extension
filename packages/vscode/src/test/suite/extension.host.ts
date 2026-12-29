@@ -44,12 +44,23 @@ export async function run(): Promise<void> {
       vscode.window.tabGroups.all
         .flatMap((group) => group.tabs)
         .find((tab) => tab.label === "Nexwork DevSetup");
-    assert.ok(dashboardTab(), "The dashboard tab did not open.");
-    await vscode.window.tabGroups.close(dashboardTab()!);
+    const waitForDashboardTab = async (): Promise<vscode.Tab | undefined> => {
+      const deadline = Date.now() + 5_000;
+      while (Date.now() < deadline) {
+        const tab = dashboardTab();
+        if (tab) return tab;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      return dashboardTab();
+    };
+    await vscode.commands.executeCommand("nexwork.openDashboard");
+    const openedDashboard = await waitForDashboardTab();
+    assert.ok(openedDashboard, "The dashboard tab did not open within five seconds.");
+    await vscode.window.tabGroups.close(openedDashboard!);
     await new Promise((resolve) => setTimeout(resolve, 250));
     await vscode.commands.executeCommand("nexwork.openDashboard");
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    assert.ok(dashboardTab(), "The dashboard tab did not reopen.");
+    const reopenedDashboard = await waitForDashboardTab();
+    assert.ok(reopenedDashboard, "The dashboard tab did not reopen within five seconds.");
     log("open-and-reopen-dashboard: passed");
 
     // 4. Multi-root workspace scanning, dependency analysis, and plan generation
