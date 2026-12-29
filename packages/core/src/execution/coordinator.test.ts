@@ -429,6 +429,51 @@ describe("ExecutionCoordinator", () => {
     expect(executed.operations[0]?.status).toBe("succeeded");
   });
 
+  it("cancels plan revalidation when the execution signal aborts", async () => {
+    const root = await fixture();
+    const setupPlan = plan(root, [], []);
+    const controller = new AbortController();
+    let releaseValidation!: () => void;
+    let markValidationStarted!: () => void;
+    const validationStarted = new Promise<void>((resolve) => {
+      markValidationStarted = resolve;
+    });
+    const validationGate = new Promise<void>((resolve) => {
+      releaseValidation = resolve;
+    });
+    const coordinator = new ExecutionCoordinator({
+      planStateValidator: async (_plan, signal) => {
+        markValidationStarted();
+        await validationGate;
+        if (signal?.aborted) {
+          const error = new Error("Execution cancelled.");
+          error.name = "AbortError";
+          throw error;
+        }
+        return true;
+      }
+    });
+
+    const execution = coordinator.executePlan({
+      plan: setupPlan,
+      workspaceId: createWorkspaceIdentity(root),
+      preflightOnly: true,
+      signal: controller.signal
+    });
+
+    try {
+      await validationStarted;
+      controller.abort();
+      releaseValidation();
+      const run = await execution;
+      expect(run.status).toBe("cancelled");
+      expect(run.cancelled).toBe(true);
+      expect(run.error).toBe("Execution cancelled.");
+    } finally {
+      releaseValidation();
+    }
+  });
+
   it("removes the external abort listener when plan revalidation throws", async () => {
     const root = await fixture();
     const setupPlan = plan(root, [action("node", {
