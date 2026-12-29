@@ -148,8 +148,8 @@ export async function run(): Promise<void> {
       assert.ok(dependencyGroup, "Project dependency group is missing.");
       const dependency = treeProvider.getChildren(dependencyGroup)[0];
       assert.equal(dependency?.label, "react");
-      assert.match(String(dependency?.tooltip), /requested \\^19\\.0\\.0/u);
-      assert.match(String(dependency?.tooltip), /locked 19\\.0\\.0/u);
+      assert.ok(String(dependency?.tooltip).includes("requested ^19.0.0"));
+      assert.ok(String(dependency?.tooltip).includes("locked 19.0.0"));
     } finally {
       treeProvider.dispose();
     }
