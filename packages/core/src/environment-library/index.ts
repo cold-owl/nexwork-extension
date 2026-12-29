@@ -1,4 +1,6 @@
 export { ENVIRONMENT_CATALOG, findCatalogEntry, matchesCatalogProjectFile, matchesProjectFileMarker } from "./catalog.js";
+export { probeNativeDevelopmentEvidence } from "./nativeEvidence.js";
+export type { NativeEvidenceProbeOptions } from "./nativeEvidence.js";
 export {
   EnvironmentLibrary,
   buildEnvironmentInventory,
@@ -25,6 +27,8 @@ export type {
   EnvironmentObservationSource,
   EnvironmentPlatform,
   EnvironmentProbeResult,
+  NativeDevelopmentEvidence,
+  NativeDevelopmentEvidenceStatus,
   ExistingOperationKind,
   PathExecutableInventory,
   ResolvedEnvironmentGuide,

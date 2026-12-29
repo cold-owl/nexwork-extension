@@ -5,6 +5,7 @@ import type { DependencyAnalysisReport } from "../dependencies/types.js";
 import type { ScanReport } from "../scanner/types.js";
 import { TOOLCHAIN_DEFINITIONS, ToolchainProbe } from "../execution/toolchainProbe.js";
 import { ENVIRONMENT_CATALOG, matchesProjectFileMarker } from "./catalog.js";
+import { probeNativeDevelopmentEvidence } from "./nativeEvidence.js";
 import type {
   AmbiguousEnvironmentMatch,
   EnvironmentCatalogEntry,
@@ -16,6 +17,7 @@ import type {
   EnvironmentObservation,
   EnvironmentPlatform,
   EnvironmentProbeResult,
+  NativeDevelopmentEvidence,
   PathExecutableInventory,
   ResolvedEnvironmentGuide,
   ResolvedGuideStep
@@ -495,7 +497,13 @@ export async function probeEnvironmentInventory(
   if (selectedProbes.length < selected.size) warnings.push(
     `The read-only probe limit (${limit}) was reached; ${selected.size - selectedProbes.length} distinct probes were not run.`
   );
-  return { ...inventory, probes: results.flat(), warnings };
+  const nativeEvidence: NativeDevelopmentEvidence[] = await probeNativeDevelopmentEvidence({ platform });
+  for (const item of nativeEvidence.filter((candidate) =>
+    candidate.status === "headers-only" || candidate.status === "link-metadata-only"
+  )) {
+    warnings.push(`${item.entryName}: ${item.summary}`);
+  }
+  return { ...inventory, probes: results.flat(), nativeEvidence, warnings };
 }
 
 export async function runReadOnlyGuideProbes(

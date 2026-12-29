@@ -166,6 +166,7 @@ export function resolveRepairDependencies(
   for (const item of [...merged.values()].sort((a, b) => a.entryId.localeCompare(b.entryId))) {
     const constraintMerge = mergeVersionConstraints(item.constraints);
     const probes = probesByEntry.get(item.entryId) ?? [];
+    const nativeEvidence = input.inventory?.nativeEvidence?.find((evidence) => evidence.entryId === item.entryId);
     const providerCandidates = item.preferredProviderEntryId
       ? [item.preferredProviderEntryId]
       : [item.entryId, ...item.alternatives.filter((entryId) => entryId !== item.entryId)];
@@ -257,7 +258,7 @@ export function resolveRepairDependencies(
     } else if (effectiveProbe && item.evidenceCaveat) {
       // Never claim a full SDK/native library is satisfied from a single executable on PATH.
       status = "manual";
-      reason = `${effectiveProbe.probeId} detected${installedVersion ? ` (${installedVersion})` : ""}, but: ${item.evidenceCaveat}`;
+      reason = `${effectiveProbe.probeId} detected${installedVersion ? ` (${installedVersion})` : ""}, but: ${item.evidenceCaveat}${nativeEvidence ? ` Native artifact scan: ${nativeEvidence.summary}` : ""}`;
       manualEntryIds.push(item.entryId);
     } else if (effectiveProbe) {
       if (item.constraints.length > 0 && !installedVersion) {
@@ -330,7 +331,7 @@ export function resolveRepairDependencies(
     } else if (probes.length === 0 && providerProbes.length === 0) {
       if (!resolvedProvider && item.category === "library") {
         status = "manual";
-        reason = `${item.displayName} requires manual installation or ecosystem package-manager verification.`;
+        reason = `${item.displayName} requires manual installation or ecosystem package-manager verification.${nativeEvidence ? ` Native artifact scan: ${nativeEvidence.summary}` : ""}`;
         manualEntryIds.push(item.entryId);
       } else {
         status = "unknown";
