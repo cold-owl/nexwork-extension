@@ -44,6 +44,21 @@ describe("EnvironmentLibrary", () => {
       .toBe(ENVIRONMENT_CATALOG.length);
   });
 
+  it("registers a read-only Deno runtime probe for inventory and provisioning verification", () => {
+    const library = new EnvironmentLibrary();
+    const deno = library.find("runtime.deno");
+    const guide = library.resolveGuide("runtime.deno", "windows");
+
+    expect(deno?.lifecycle).toBe("partial");
+    expect(deno?.probeIds).toEqual(["deno"]);
+    expect(guide?.steps).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        step: expect.objectContaining({ kind: "probe", probeId: "deno" }),
+        executableProbeAvailable: true
+      })
+    ]));
+  });
+
   it("matches executable aliases, project markers, languages and dependencies", () => {
     const library = new EnvironmentLibrary();
     const result = library.match([
