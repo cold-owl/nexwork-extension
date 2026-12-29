@@ -34,7 +34,7 @@ export function validateEnvironmentCatalog(value: unknown): EnvironmentCatalogVa
   const scopes = new Set(["project", "user", "machine", "manual"]);
   const platforms = new Set(["windows", "linux", "macos"]);
   const operations = new Set(["dependency-install", "python-virtual-environment", "cmake-configure", "build-validation", "workspace-bootstrap"]);
-  const lists = ["aliases", "executables", "projectFiles", "dependencyNames", "languageNames", "frameworkNames", "environmentVariables", "probeIds", "providerAlternatives"] as const;
+  const lists = ["aliases", "executables", "projectFiles", "dependencyNames", "languageNames", "frameworkNames", "environmentVariables", "probeIds"] as const;
   for (const [index, item] of value.entries()) {
     if (!isRecord(item)) { errors.push(`Entry ${index} must be an object.`); continue; }
     const id = item.id;
