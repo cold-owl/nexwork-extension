@@ -47,6 +47,15 @@ describe("EnvironmentProvisioner", () => {
     const unknownManager = provisioner.resolve([{ entryId: "runtime.node" }], "linux", [], ["zypper"]);
     expect(unknownManager.valid).toBe(false);
     expect(unknownManager.unresolved[0]?.reason).toContain("zypper");
+
+    const ambiguousManagers = provisioner.resolve(
+      [{ entryId: "runtime.node" }],
+      "linux",
+      [],
+      ["apt-get", "dnf"]
+    );
+    expect(ambiguousManagers.valid).toBe(false);
+    expect(ambiguousManagers.unresolved[0]?.reason).toContain("apt-get, dnf");
   });
 
   it("rejects version pins when an adapter cannot guarantee the requested version", () => {

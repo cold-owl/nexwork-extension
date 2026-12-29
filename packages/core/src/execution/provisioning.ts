@@ -57,7 +57,9 @@ export function selectProvisioningPackageTarget(
 ): ProvisioningPackageTarget | undefined {
   const targets = getProvisioningPackageTargets(definition, platform);
   if (availableManagers.length > 0) {
-    return targets.find((target) => availableManagers.includes(target.manager));
+    const matches = targets.filter((target) => availableManagers.includes(target.manager));
+    // Multiple detected package databases are ambiguous; never choose one by preference.
+    return matches.length === 1 ? matches[0] : undefined;
   }
   return targets.length === 1 ? targets[0] : undefined;
 }
