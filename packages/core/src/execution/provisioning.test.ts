@@ -92,6 +92,35 @@ describe("EnvironmentProvisioner", () => {
     expect(() => buildPackageCommand({ ...action, packageId: "Other.Publisher.Tool" })).toThrow();
   });
 
+  it("uses fixed distro-specific command arguments for DNF and Pacman", () => {
+    const base: ProvisioningAction = {
+      id: "linux-node",
+      entryId: "runtime.node",
+      displayName: "Node.js",
+      platform: "linux",
+      manager: "dnf",
+      packageId: "nodejs",
+      requiresElevation: true,
+      prerequisites: [],
+      risk: "critical",
+      networkAccess: "required",
+      executesThirdPartyCode: true,
+      securityDisclosure: "test"
+    };
+    expect(buildPackageCommand(base)).toEqual({
+      executable: "dnf",
+      args: ["install", "--assumeyes", "nodejs"]
+    });
+    expect(buildPackageCommand({
+      ...base,
+      manager: "pacman",
+      packageId: "nodejs"
+    })).toEqual({
+      executable: "pacman",
+      args: ["-S", "--noconfirm", "--needed", "nodejs"]
+    });
+  });
+
   it("detects dependency cycles and refuses execution graphs with cycles", () => {
     const graph = new EnvironmentProvisioner().resolve([
       { entryId: "runtime.node", dependsOn: ["runtime.python"] },

@@ -35,7 +35,7 @@ The initial curated adapter set is intentionally small:
 |---|---|---|
 | Windows | `winget` | User scope only |
 | macOS | `brew` | Homebrew-managed installation |
-| Linux | `apt-get` | Requires the extension host to already be running with administrator/root privileges |
+| Linux | `apt-get`, `dnf`, or `pacman` | The manager must be detected on PATH; the extension host must already be running with administrator/root privileges |
 
 The adapter constructs fixed argument arrays from a bundled package allowlist. It does not
 accept shell strings, package IDs, URLs, extra flags or commands from workspace manifests.
@@ -55,7 +55,9 @@ Execution results and verification statuses are persisted in `FileOperationJourn
 
 This is a controlled first adapter layer, not universal machine provisioning. It does not
 yet cover every runtime, SDK, native library, package-manager distribution, version manager,
-service or driver. In particular, Linux currently has an apt-based package mapping only;
-Fedora/DNF and Arch/pacman command adapters are defined but no package catalogue mappings
-are enabled for them. Windows machine-scope packages and Visual Studio workloads remain
-manual. Missing catalogue mappings are surfaced as unresolved rather than guessed.
+service or driver. Linux mappings currently cover common runtimes and build tools through
+APT, DNF and Pacman; the resolver selects a mapping only when that package manager executable
+is present in the bounded PATH inventory. It does not infer a distribution or silently
+substitute another manager. Other managers such as Zypper, APK and Nix remain unsupported.
+Windows machine-scope packages and Visual Studio workloads remain manual. Missing catalogue
+mappings are surfaced as unresolved rather than guessed.
