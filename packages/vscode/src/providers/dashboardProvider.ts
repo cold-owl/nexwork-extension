@@ -124,7 +124,10 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   }
 
   async openDashboard(): Promise<void> {
-    await vscode.commands.executeCommand("workbench.views.focus", NexworkDashboardProvider.viewType);
+    // Open the Nexwork activity-bar container, then select the Dashboard view
+    // even when the user was previously viewing Files.
+    await vscode.commands.executeCommand("workbench.view.extension.nexwork");
+    this.view?.show(false);
   }
 
   setFileTreeSource(source: FileTreeSource): void {
