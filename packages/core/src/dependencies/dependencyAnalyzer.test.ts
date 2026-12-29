@@ -450,4 +450,180 @@ describe("DependencyAnalyzer", () => {
     expect(project?.packageManager).toBe("unknown");
     expect(project?.dependencies.every((dependency) => !dependency.invalidRange)).toBe(true);
   });
+
+  it("analyzes Go modules and Cargo manifests with their lockfiles", async () => {
+    const goRoot = await fixture();
+    await writeFile(path.join(goRoot, "go.mod"), [
+      "module example.com/app",
+      "go 1.22",
+      "require (",
+      "  github.com/pkg/errors v0.9.1",
+      ")"
+    ].join("\n"));
+    await writeFile(path.join(goRoot, "go.sum"), "github.com/pkg/errors v0.9.1 h1:abc\n");
+    const go = await analyze(goRoot);
+    expect(go.projects[0]?.packageManager).toBe("go");
+    expect(go.projects[0]?.dependencies[0]).toMatchObject({
+      name: "github.com/pkg/errors",
+      packageManager: "go",
+      requestedRanges: ["v0.9.1"],
+      lockfileStatus: "matched",
+      lockfileVersion: "v0.9.1",
+      status: "declared"
+    });
+
+    const cargoRoot = await fixture();
+    await writeFile(path.join(cargoRoot, "Cargo.toml"), [
+      "[package]",
+      'name = "sample"',
+      'version = "0.1.0"',
+      "[dependencies]",
+      'serde = "1.0"',
+      "[dev-dependencies]",
+      'tempfile = "3.10"'
+    ].join("\n"));
+    await writeFile(path.join(cargoRoot, "Cargo.lock"), [
+      "[[package]]",
+      'name = "serde"',
+      'version = "1.0.197"',
+      "[[package]]",
+      'name = "tempfile"',
+      'version = "3.10.1"'
+    ].join("\n"));
+    const cargo = await analyze(cargoRoot);
+    expect(cargo.projects[0]?.packageManager).toBe("cargo");
+    expect(cargo.projects[0]?.dependencies).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "serde", type: "production", lockfileStatus: "matched", lockfileVersion: "1.0.197" }),
+      expect.objectContaining({ name: "tempfile", type: "development", lockfileStatus: "matched", lockfileVersion: "3.10.1" })
+    ]));
+  });
+
+  it("analyzes Composer and Bundler manifests with lockfile correlation", async () => {
+    const composerRoot = await fixture();
+    await writeJson(path.join(composerRoot, "composer.json"), {
+      require: { "monolog/monolog": "^3.0" },
+      "require-dev": { phpunit: "^10.0" }
+    });
+    await writeJson(path.join(composerRoot, "composer.lock"), {
+      packages: [{ name: "monolog/monolog", version: "3.0.0" }],
+      "packages-dev": [{ name: "phpunit", version: "10.5.0" }]
+    });
+    const composer = await analyze(composerRoot);
+    expect(composer.projects[0]?.packageManager).toBe("composer");
+    expect(composer.projects[0]?.dependencies).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "monolog/monolog", packageManager: "composer", lockfileStatus: "matched", lockfileVersion: "3.0.0" }),
+      expect.objectContaining({ name: "phpunit", types: ["development"], lockfileStatus: "matched" })
+    ]));
+
+    const rubyRoot = await fixture();
+    await writeFile(path.join(rubyRoot, "Gemfile"), [
+      'source "https://rubygems.org"',
+      'gem "rails", "~> 7.0"',
+      'group :development, :test do',
+      '  gem "rspec", "~> 3.12"',
+      "end"
+    ].join("\n"));
+    await writeFile(path.join(rubyRoot, "Gemfile.lock"), [
+      "GEM",
+      "  remote: https://rubygems.org/",
+      "  specs:",
+      "    rails (7.1.0)",
+      "    rspec (3.12.0)",
+      "PLATFORMS",
+      "  ruby"
+    ].join("\n"));
+    const ruby = await analyze(rubyRoot);
+    expect(ruby.projects[0]?.packageManager).toBe("bundler");
+    expect(ruby.projects[0]?.dependencies).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "rails", packageManager: "bundler", lockfileStatus: "matched", lockfileVersion: "7.1.0" }),
+      expect.objectContaining({ name: "rspec", types: ["development"], lockfileStatus: "matched", lockfileVersion: "3.12.0" })
+    ]));
+  });
+
+  it("analyzes Deno and Dart Pub dependencies", async () => {
+    const denoRoot = await fixture();
+    await writeJson(path.join(denoRoot, "deno.json"), {
+      imports: { chalk: "npm:chalk@^5.0.0" }
+    });
+    await writeJson(path.join(denoRoot, "deno.lock"), {
+      version: "4",
+      specifiers: { "npm:chalk@^5.0.0": "npm:chalk@5.3.0" }
+    });
+    const deno = await analyze(denoRoot);
+    expect(deno.projects[0]?.packageManager).toBe("deno");
+    expect(deno.projects[0]?.dependencies[0]).toMatchObject({
+      name: "chalk", packageManager: "deno", lockfileStatus: "matched",
+      lockfileVersion: "5.3.0", status: "declared"
+    });
+
+    const dartRoot = await fixture();
+    await writeFile(path.join(dartRoot, "pubspec.yaml"), [
+      "name: example",
+      "dependencies:",
+      "  http: ^1.2.0",
+      "dev_dependencies:",
+      "  test: ^1.25.0"
+    ].join("\n"));
+    await writeFile(path.join(dartRoot, "pubspec.lock"), [
+      "packages:",
+      "  http:",
+      "    dependency: direct main",
+      '    version: "1.2.1"',
+      "  test:",
+      "    dependency: direct dev",
+      '    version: "1.25.2"'
+    ].join("\n"));
+    const dart = await analyze(dartRoot);
+    expect(dart.projects[0]?.packageManager).toBe("pub");
+    expect(dart.projects[0]?.dependencies).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "http", lockfileStatus: "matched", lockfileVersion: "1.2.1" }),
+      expect.objectContaining({ name: "test", types: ["development"], lockfileStatus: "matched", lockfileVersion: "1.25.2" })
+    ]));
+  });
+
+  it("analyzes NuGet, Maven, Gradle and Swift package dependencies", async () => {
+    const nugetRoot = await fixture();
+    await writeFile(path.join(nugetRoot, "App.csproj"), '<Project><ItemGroup><PackageReference Include="Newtonsoft.Json" Version="13.0.1" /></ItemGroup></Project>');
+    await writeJson(path.join(nugetRoot, "packages.lock.json"), {
+      dependencies: {
+        "net8.0": {
+          "Newtonsoft.Json": { type: "Direct", requested: "[13.0.1, )", resolved: "13.0.1" }
+        }
+      }
+    });
+    const nuget = await analyze(nugetRoot);
+    expect(nuget.projects[0]?.packageManager).toBe("nuget");
+    expect(nuget.projects[0]?.dependencies[0]).toMatchObject({
+      name: "Newtonsoft.Json", packageManager: "nuget", lockfileStatus: "matched", lockfileVersion: "13.0.1"
+    });
+
+    const mavenRoot = await fixture();
+    await writeFile(path.join(mavenRoot, "pom.xml"), '<project><dependencies><dependency><groupId>org.example</groupId><artifactId>client</artifactId><version>1.2.3</version></dependency></dependencies></project>');
+    const maven = await analyze(mavenRoot);
+    expect(maven.projects[0]?.packageManager).toBe("maven");
+    expect(maven.projects[0]?.dependencies[0]).toMatchObject({
+      name: "org.example:client", packageManager: "maven", requestedRanges: ["1.2.3"]
+    });
+
+    const gradleRoot = await fixture();
+    await writeFile(path.join(gradleRoot, "build.gradle"), 'dependencies { implementation("org.example:client:2.0.0") }');
+    await writeFile(path.join(gradleRoot, "gradle.lockfile"), "org.example:client:2.0.0=runtimeClasspath\n");
+    const gradle = await analyze(gradleRoot);
+    expect(gradle.projects[0]?.packageManager).toBe("gradle");
+    expect(gradle.projects[0]?.dependencies[0]).toMatchObject({
+      name: "org.example:client", packageManager: "gradle", lockfileStatus: "matched", lockfileVersion: "2.0.0"
+    });
+
+    const swiftRoot = await fixture();
+    await writeFile(path.join(swiftRoot, "Package.swift"), 'let package = Package(dependencies: [.package(url: "https://github.com/apple/swift-collections.git", from: "1.1.0")])');
+    await writeJson(path.join(swiftRoot, "Package.resolved"), {
+      pins: [{ identity: "swift-collections", state: { version: "1.1.2" } }]
+    });
+    const swift = await analyze(swiftRoot);
+    expect(swift.projects[0]?.packageManager).toBe("swiftpm");
+    expect(swift.projects[0]?.dependencies[0]).toMatchObject({
+      name: "swift-collections", packageManager: "swiftpm", lockfileStatus: "matched", lockfileVersion: "1.1.2"
+    }));
+  });
+
 });
