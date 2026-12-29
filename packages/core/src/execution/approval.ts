@@ -42,6 +42,18 @@ export class ApprovalManager {
     return approval;
   }
 
+  createApprovals(requests: readonly ApprovalRequest[]): ApprovalRecord[] {
+    const created: ApprovalRecord[] = [];
+    try {
+      for (const request of requests) created.push(this.createApproval(request));
+      return created;
+    } catch (error) {
+      // A failed batch must not leave a partially approved execution plan.
+      for (const record of created) this.approvals.delete(record.approvalId);
+      throw error;
+    }
+  }
+
   validateApproval(
     approval: ApprovalRecord,
     request: ApprovalRequest

@@ -37,6 +37,11 @@ export interface ExecutionCoordinatorOptions {
   operationRegistry?: OperationRegistry;
   recoverySnapshotManager?: RecoverySnapshotManager;
   planStateValidator?: (plan: SetupPlan, signal?: AbortSignal) => Promise<boolean>;
+  provisionActionStateValidator?: (
+    plan: SetupPlan,
+    action: SetupPlanAction,
+    signal?: AbortSignal
+  ) => Promise<boolean>;
   /** Optional host-elevation check (defaults to POSIX getuid() === 0, false on Windows). */
   isHostElevated?: () => boolean;
   now?: () => Date;
@@ -53,6 +58,9 @@ export class ExecutionCoordinator {
   private readonly recoverySnapshotManager: RecoverySnapshotManager;
   private readonly planStateValidator:
     | ((plan: SetupPlan, signal?: AbortSignal) => Promise<boolean>)
+    | undefined;
+  private readonly provisionActionStateValidator:
+    | ((plan: SetupPlan, action: SetupPlanAction, signal?: AbortSignal) => Promise<boolean>)
     | undefined;
   private readonly completedActionKeys = new Set<string>();
   private activeAbortController: AbortController | undefined;
@@ -72,6 +80,7 @@ export class ExecutionCoordinator {
     this.recoverySnapshotManager = options.recoverySnapshotManager ??
       new RecoverySnapshotManager(path.join(tmpdir(), "nexwork-recovery"));
     this.planStateValidator = options.planStateValidator;
+    this.provisionActionStateValidator = options.provisionActionStateValidator;
   }
 
   private async recordOperationResult(
@@ -481,9 +490,16 @@ export class ExecutionCoordinator {
       return result;
     }
 
-    // Revalidate workspace/inventory state immediately before executing environment-provision (TOCTOU guard).
+    // Revalidate only this installer and its provider immediately before execution.
+    // The complete workspace and dependency graph were already checked once at run entry.
     if (action.operation.kind === "environment-provision") {
-      if (this.planStateValidator && !(await this.planStateValidator(request.plan))) {
+      const provisionStateIsCurrent = this.provisionActionStateValidator
+        ? await this.provisionActionStateValidator(request.plan, action, signal)
+        : this.planStateValidator
+          ? await this.planStateValidator(request.plan, signal)
+          : true;
+      throwIfAborted(signal, "Execution cancelled.");
+      if (!provisionStateIsCurrent) {
         const result = createBlockedResult(
           action.id,
           request.plan.id,

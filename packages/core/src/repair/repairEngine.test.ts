@@ -1547,8 +1547,12 @@ describe("unified planning, security, and execution", () => {
     expect(spoofRun.status).toBe("blocked");
     expect(spoofRun.operations[0]?.error).toContain("already-elevated process");
 
-    // 2. TOCTOU: validator passes on run entry, then fails immediately before executing provision action.
+    // 2. TOCTOU: validate the full plan once, then recheck only the selected installer action.
     let checks = 0;
+    let provisionChecks = 0;
+    const provisionAction = linuxPlan.actions.find((candidate) =>
+      candidate.operation.kind === "environment-provision"
+    )!;
     const toctouCoord = new ExecutionCoordinator({
       processRunner: neverRunner,
       toolchainProbe: new ToolchainProbe({ processRunner: neverRunner }),
@@ -1559,7 +1563,11 @@ describe("unified planning, security, and execution", () => {
       isHostElevated: () => true,
       planStateValidator: async () => {
         checks += 1;
-        return checks === 1;
+        return true;
+      },
+      provisionActionStateValidator: async (_plan, action) => {
+        provisionChecks += 1;
+        return action.id !== provisionAction.id;
       },
       now: fixedNow
     });
@@ -1571,7 +1579,8 @@ describe("unified planning, security, and execution", () => {
       elevatedHostConfirmed: true
     });
     expect(toctouRun.status).toBe("blocked");
-    expect(checks).toBe(2);
+    expect(checks).toBe(1);
+    expect(provisionChecks).toBe(1);
 
     // 3. Same-millisecond rapid runs get distinct operationIds and complete journal metadata.
     const records = await journal.list();

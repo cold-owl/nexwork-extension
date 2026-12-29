@@ -121,6 +121,55 @@ describe("ApprovalManager", () => {
     expect(manager.validateApproval(approval, request)).toBe(false);
   });
 
+  it("creates a separate exact approval for every request in a batch", () => {
+    const manager = new ApprovalManager();
+    const base = {
+      workspaceId: "workspace",
+      planId: "plan",
+      planFingerprint: "fingerprint",
+      operation: {
+        kind: "dependency-install" as const,
+        packageManager: "npm" as const,
+        args: ["install"],
+        cwd: "C:\\workspace"
+      },
+      risk: "medium" as const,
+      scope: "network" as const
+    };
+    const approvals = manager.createApprovals([
+      { ...base, actionId: "install-app" },
+      { ...base, actionId: "install-tools" }
+    ]);
+
+    expect(approvals).toHaveLength(2);
+    expect(new Set(approvals.map((item) => item.approvalId)).size).toBe(2);
+    expect(approvals.map((item) => item.actionId).sort()).toEqual(["install-app", "install-tools"]);
+    for (const record of approvals) {
+      expect(manager.validateApproval(record, { ...base, actionId: record.actionId })).toBe(true);
+    }
+  });
+
+  it("rolls back a partially-created batch when one approval request is invalid", () => {
+    const manager = new ApprovalManager();
+    const base = {
+      workspaceId: "workspace",
+      planId: "plan",
+      planFingerprint: "fingerprint",
+      operation: {
+        kind: "file-change" as const,
+        operation: "create" as const,
+        path: "C:\\workspace\\file"
+      },
+      risk: "medium" as const,
+      scope: "project" as const
+    };
+    expect(() => manager.createApprovals([
+      { ...base, actionId: "valid" },
+      { ...base, actionId: "invalid", expiresInMs: 0 }
+    ])).toThrow(/expiry/i);
+    expect(manager.getApprovals("plan")).toHaveLength(0);
+  });
+
   it("invalidates approvals after manager restart", () => {
     const request = {
       workspaceId: "workspace",
