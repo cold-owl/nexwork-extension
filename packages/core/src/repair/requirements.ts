@@ -141,13 +141,20 @@ export async function extractEnvironmentRequirements(
     for (const manifest of project.manifests) {
       const buildEntryId = BUILD_TOOL_MANIFESTS[manifest.kind];
       if (buildEntryId) {
+        const buildVersion = manifest.kind === "bazel-version"
+          ? (await readContainedFile(project.root, manifest.path, boundedReadFile))
+            ?.split(/\r?\n/u)[0]?.trim() || undefined
+          : undefined;
         add(buildEntryId, {
-          source: "manifest",
+          source: manifest.kind === "bazel-version" ? "version-file" : "manifest",
           location: manifest.path,
           projectRoot: project.root,
           manifestKind: manifest.kind,
-          detail: `Detected ${path.basename(manifest.path)}.`
-        });
+          ...(buildVersion ? { versionConstraint: buildVersion } : {}),
+          detail: buildVersion
+            ? `Bazel ${buildVersion} is pinned in ${path.basename(manifest.path)}.`
+            : `Detected ${path.basename(manifest.path)}.`
+        }, buildVersion ? { versionConstraint: buildVersion } : {});
       }
       if (manifest.kind === "cmake-presets") {
         const content = await readContainedFile(project.root, manifest.path, boundedReadFile);

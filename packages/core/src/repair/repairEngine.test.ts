@@ -794,6 +794,41 @@ describe("requirement extraction", () => {
   });
 
 
+
+  it("extracts the exact Bazel version from .bazelversion into the repair graph", async () => {
+    const root = await makeTempDir();
+    const bazelVersionPath = path.join(root, ".bazelversion");
+    const modulePath = path.join(root, "MODULE.bazel");
+    const contents = new Map<string, string>([
+      [bazelVersionPath, "7.4.1\n"],
+      [modulePath, 'module(name = "sample")\n']
+    ]);
+    const scan = makeScanReport(root, {
+      projects: [{
+        root,
+        languages: [],
+        manifests: [
+          { kind: "bazel-version", path: bazelVersionPath },
+          { kind: "bazel", path: modulePath }
+        ],
+        frameworks: [],
+        packageManagers: ["bazel"]
+      }]
+    });
+    const extracted = await extractEnvironmentRequirements(scan, undefined, {
+      readFile: async (filePath) => contents.get(filePath)
+    });
+    const bazel = extracted.find((item) => item.entryId === "build.bazel");
+    expect(bazel?.versionConstraint).toBe("7.4.1");
+    expect(bazel?.provenance).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        manifestKind: "bazel-version",
+        source: "version-file",
+        versionConstraint: "7.4.1"
+      })
+    ]));
+  });
+
   it("extracts PHP runtime pins and Composer platform constraints", async () => {
     const root = await makeTempDir();
     const phpVersion = path.join(root, ".php-version");
