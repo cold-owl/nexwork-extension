@@ -671,13 +671,43 @@ export function parseNugetLock(text: string): LockfileEntry[] {
 
 export function parseMavenPom(text: string): ParsedTextDependency[] {
   const result: ParsedTextDependency[] = [];
-  for (const match of text.matchAll(/<dependency\b[^>]*>([\s\S]*?)<\/dependency>/giu)) {
+  const properties = new Map<string, string>();
+  const propertiesBlock = /<properties\\b[^>]*>([\\s\\S]*?)<\\/properties>/iu.exec(text)?.[1] ?? "";
+  for (const match of propertiesBlock.matchAll(/<([A-Za-z0-9_.-]+)>\\s*([^<]+)\\s*<\\/\\1>/gu)) {
+    properties.set(match[1]!, match[2]!.trim());
+  }
+
+  const resolveProperties = (value: string): string => {
+    let resolved = value;
+    for (let pass = 0; pass < 8; pass += 1) {
+      const nextValue = resolved.replace(/\\$\\{([^}]+)\\}/gu, (token, name: string) =>
+        properties.get(name) ?? token
+      );
+      if (nextValue === resolved) break;
+      resolved = nextValue;
+    }
+    return resolved;
+  };
+
+  for (const match of text.matchAll(/<dependency\\b[^>]*>([\\s\\S]*?)<\\/dependency>/giu)) {
     const block = match[1] ?? "";
-    const readTag = (tag: string) => new RegExp("<" + tag + ">\\s*([^<]+)\\s*<\\/" + tag + ">", "iu").exec(block)?.[1]?.trim();
+    const readTag = (tag: string) =>
+      new RegExp("<" + tag + ">\\\\s*([^<]+)\\\\s*<\\\\/" + tag + ">", "iu")
+        .exec(block)?.[1]?.trim();
     const group = readTag("groupId");
     const artifact = readTag("artifactId");
-    const version = readTag("version") ?? "*";
-    if (group && artifact) result.push({ name: group + ":" + artifact, requestedRange: version, type: "production" });
+    const scope = (readTag("scope") ?? "compile").toLowerCase();
+    const optional = (readTag("optional") ?? "").toLowerCase() === "true";
+    if (!group || !artifact || scope === "import") continue;
+    const version = resolveProperties(readTag("version") ?? "*");
+    const type: DependencyType = optional || scope === "provided" || scope === "system"
+      ? "optional"
+      : scope === "test" || scope === "test-compile" || scope === "testcompile"
+        ? "development"
+        : scope === "runtime"
+          ? "runtime"
+          : "production";
+    result.push({ name: group + ":" + artifact, requestedRange: version, type });
   }
   return result;
 }

@@ -598,12 +598,33 @@ describe("DependencyAnalyzer", () => {
     });
 
     const mavenRoot = await fixture();
-    await writeFile(path.join(mavenRoot, "pom.xml"), '<project><dependencies><dependency><groupId>org.example</groupId><artifactId>client</artifactId><version>1.2.3</version></dependency></dependencies></project>');
+    await writeFile(path.join(mavenRoot, "pom.xml"), [
+      "<project>",
+      "  <properties><junit.version>5.11.0</junit.version></properties>",
+      "  <dependencies>",
+      "    <dependency><groupId>org.example</groupId><artifactId>client</artifactId><version>1.2.3</version></dependency>",
+      "    <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>${junit.version}</version><scope>test</scope></dependency>",
+      "    <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId><version>2.0.16</version><scope>runtime</scope></dependency>",
+      "    <dependency><groupId>jakarta.servlet</groupId><artifactId>jakarta.servlet-api</artifactId><version>6.1.0</version><scope>provided</scope></dependency>",
+      "  </dependencies>",
+      "</project>"
+    ].join("\\n"));
     const maven = await analyze(mavenRoot);
     expect(maven.projects[0]?.packageManager).toBe("maven");
-    expect(maven.projects[0]?.dependencies[0]).toMatchObject({
-      name: "org.example:client", packageManager: "maven", requestedRanges: ["1.2.3"]
-    });
+    expect(maven.projects[0]?.dependencies).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        name: "org.example:client", packageManager: "maven", requestedRanges: ["1.2.3"], types: ["production"]
+      }),
+      expect.objectContaining({
+        name: "org.junit.jupiter:junit-jupiter", requestedRanges: ["5.11.0"], types: ["development"]
+      }),
+      expect.objectContaining({
+        name: "org.slf4j:slf4j-api", requestedRanges: ["2.0.16"], types: ["runtime"]
+      }),
+      expect.objectContaining({
+        name: "jakarta.servlet:jakarta.servlet-api", requestedRanges: ["6.1.0"], types: ["optional"]
+      })
+    ]));
 
     const gradleRoot = await fixture();
     await writeFile(path.join(gradleRoot, "build.gradle"), 'dependencies { implementation("org.example:client:2.0.0") }');
