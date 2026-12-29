@@ -1,0 +1,86 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { probeNativeDevelopmentEvidence } from "./nativeEvidence.js";
+
+const temporaryDirectories: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(temporaryDirectories.splice(0).map((directory) =>
+    rm(directory, { recursive: true, force: true })
+  ));
+});
+
+async function fixture(): Promise<string> {
+  const directory = await mkdtemp(path.join(tmpdir(), "nexwork-native-evidence-"));
+  temporaryDirectories.push(directory);
+  return directory;
+}
+
+describe("native development artifact evidence", () => {
+  it("reports headers and link metadata without claiming a successful compile or link", async () => {
+    const root = await fixture();
+    const includeRoot = path.join(root, "include");
+    const libraryRoot = path.join(root, "lib");
+    const configRoot = path.join(root, "pkgconfig");
+    await mkdir(path.join(includeRoot, "openssl"), { recursive: true });
+    await mkdir(libraryRoot, { recursive: true });
+    await mkdir(configRoot, { recursive: true });
+    await writeFile(path.join(includeRoot, "openssl", "ssl.h"), "/* fixture header */");
+    await writeFile(path.join(libraryRoot, "libssl.so"), "");
+    await writeFile(path.join(configRoot, "openssl.pc"), "Name: OpenSSL\n");
+
+    const evidence = await probeNativeDevelopmentEvidence({
+      platform: "linux",
+      includeRoots: [includeRoot],
+      libraryRoots: [libraryRoot],
+      packageConfigRoots: [configRoot]
+    });
+    const openssl = evidence.find((item) => item.entryId === "library.openssl");
+
+    expect(openssl?.status).toBe("headers-and-link-metadata");
+    expect(openssl?.headers).toHaveLength(1);
+    expect(openssl?.libraries).toHaveLength(1);
+    expect(openssl?.packageConfigs).toHaveLength(1);
+    expect(openssl?.verified).toBe(false);
+    expect(openssl?.summary).toContain("compile/link check is still required");
+  });
+
+  it("reports partial evidence when only headers are found", async () => {
+    const root = await fixture();
+    const includeRoot = path.join(root, "include");
+    await mkdir(path.join(includeRoot, "eigen3", "Eigen"), { recursive: true });
+    await writeFile(path.join(includeRoot, "eigen3", "Eigen", "Core"), "/* Eigen fixture */");
+
+    const evidence = await probeNativeDevelopmentEvidence({
+      platform: "linux",
+      includeRoots: [includeRoot],
+      libraryRoots: [],
+      packageConfigRoots: []
+    });
+    const eigen = evidence.find((item) => item.entryId === "library.eigen");
+    const openssl = evidence.find((item) => item.entryId === "library.openssl");
+
+    expect(eigen?.status).toBe("headers-only");
+    expect(eigen?.summary).toContain("no matching library or package metadata");
+    expect(openssl?.status).toBe("not-found");
+    expect(openssl?.verified).toBe(false);
+  });
+
+  it("bounds the number of searched roots", async () => {
+    const root = await fixture();
+    const includeRoots = Array.from({ length: 80 }, (_, index) =>
+      path.join(root, "include", String(index))
+    );
+    const evidence = await probeNativeDevelopmentEvidence({
+      platform: "linux",
+      includeRoots,
+      libraryRoots: [],
+      packageConfigRoots: [],
+      maxRoots: 3
+    });
+    expect(evidence.length).toBeGreaterThan(0);
+    expect(evidence.every((item) => item.verified === false)).toBe(true);
+  });
+});
