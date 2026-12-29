@@ -26,7 +26,9 @@ import {
   createPlanStateFingerprint,
   createWorkspaceIdentity,
   type DependencyAnalysisReport,
+  type EnvironmentGuideStep,
   type EnvironmentInventoryReport,
+  type EnvironmentPlatform,
   type ExecutionProgress,
   type ExecutionRun,
   type OperationJournalRecord,
@@ -683,10 +685,13 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       for (const entryId of relevantEntryIds) {
         const catalogEntry = findCatalogEntry(entryId);
         for (const probeId of catalogEntry?.probeIds ?? []) {
-          const probeSupported = catalogEntry?.guides[currentPlatform].steps.some(
-            (step) => step.kind === "probe" && step.probeId === probeId &&
-              (!step.platforms || step.platforms.includes(currentPlatform))
-          ) ?? false;
+          const probeStep = catalogEntry?.guides[currentPlatform].steps.find(
+            (step): step is Extract<EnvironmentGuideStep, { kind: "probe" }> =>
+              step.kind === "probe" && step.probeId === probeId
+          );
+          const probeSupported = Boolean(
+            probeStep && (!probeStep.platforms || probeStep.platforms.includes(currentPlatform as EnvironmentPlatform))
+          );
           if (!probeSupported) continue;
           probeIdsToRun.add(probeId);
           const list = entryByProbe.get(probeId) ?? [];
