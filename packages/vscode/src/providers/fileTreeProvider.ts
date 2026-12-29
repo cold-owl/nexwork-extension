@@ -19,6 +19,7 @@ export interface FileTreeRoot {
 export interface FileTreeSource {
   getRoots(): readonly FileTreeRoot[];
   readDirectory(uri: vscode.Uri): Promise<readonly [string, vscode.FileType][]>;
+  searchFiles(query: string, maxResults: number, token: vscode.CancellationToken): Promise<readonly vscode.Uri[]>;
 }
 
 export class VsCodeFileTreeSource implements FileTreeSource {
@@ -31,6 +32,19 @@ export class VsCodeFileTreeSource implements FileTreeSource {
 
   async readDirectory(uri: vscode.Uri): Promise<readonly [string, vscode.FileType][]> {
     return vscode.workspace.fs.readDirectory(uri);
+  }
+
+  async searchFiles(
+    query: string,
+    maxResults: number,
+    token: vscode.CancellationToken
+  ): Promise<readonly vscode.Uri[]> {
+    return vscode.workspace.findFiles(
+      "**/*" + query + "*",
+      "**/{node_modules,.git,.venv,venv,dist,build,target,out,.next,.turbo}/**",
+      maxResults,
+      token
+    );
   }
 }
 

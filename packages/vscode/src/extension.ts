@@ -2,7 +2,11 @@ import * as vscode from "vscode";
 import { WorkspaceScanner } from "@nexwork/core";
 import { NexworkDashboardProvider } from "./providers/dashboardProvider.js";
 import { NexworkWorkspaceTreeProvider, type NexworkWorkspaceTreeItem } from "./providers/workspaceTreeProvider.js";
-import { NexworkFileTreeProvider, type NexworkFileTreeItem } from "./providers/fileTreeProvider.js";
+import {
+  NexworkFileTreeProvider,
+  VsCodeFileTreeSource,
+  type NexworkFileTreeItem
+} from "./providers/fileTreeProvider.js";
 
 let activeProvider: NexworkDashboardProvider | undefined;
 
@@ -10,7 +14,9 @@ export function activate(context: vscode.ExtensionContext): NexworkDashboardProv
   const scanner = new WorkspaceScanner();
   const provider = new NexworkDashboardProvider(context, scanner);
   const workspaceTree = new NexworkWorkspaceTreeProvider();
-  const fileTree = new NexworkFileTreeProvider();
+  const fileSource = new VsCodeFileTreeSource();
+  const fileTree = new NexworkFileTreeProvider(fileSource);
+  provider.setFileTreeSource(fileSource);
   provider.setWorkspaceTreeProvider(workspaceTree);
   const statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 80);
   provider.setStatusBarItem(statusBarItem);

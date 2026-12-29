@@ -46,6 +46,7 @@ import {
 } from "../messaging/webviewProtocol.js";
 import { mergeTrustedExecutableRoots } from "../security/trustedExecutableRoots.js";
 import type { NexworkWorkspaceTreeProvider } from "./workspaceTreeProvider.js";
+import { VsCodeFileTreeSource, type FileTreeSource } from "./fileTreeProvider.js";
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
@@ -68,6 +69,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   private scanController: AbortController | undefined;
   private workspaceTreeProvider: NexworkWorkspaceTreeProvider | undefined;
   private statusBarItem: vscode.StatusBarItem | undefined;
+  private fileTreeSource: FileTreeSource = new VsCodeFileTreeSource();
   private lastScanState:
     | { report: ScanReport; dependencies: DependencyAnalysisReport; plan: SetupPlan; environmentInventory: EnvironmentInventoryReport }
     | undefined;
@@ -141,6 +143,10 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   setWorkspaceTreeProvider(provider: NexworkWorkspaceTreeProvider): void {
     this.workspaceTreeProvider = provider;
     if (this.lastScanState) provider.update(this.lastScanState.report, this.lastScanState.dependencies);
+  }
+
+  setFileTreeSource(source: FileTreeSource): void {
+    this.fileTreeSource = source;
   }
 
   setStatusBarItem(item: vscode.StatusBarItem): void {
@@ -279,12 +285,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
         title: "Nexwork: searching workspace files",
         cancellable: true
       },
-      async (_progress, token) => vscode.workspace.findFiles(
-        `**/*${query}*`,
-        "**/{node_modules,.git,.venv,venv,dist,build,target,out,.next,.turbo}/**",
-        300,
-        token
-      )
+      async (_progress, token) => this.fileTreeSource.searchFiles(query, 300, token)
     );
     if (!files || files.length === 0) {
       await vscode.window.showInformationMessage(`No workspace files matched "${query}".`);

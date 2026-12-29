@@ -247,7 +247,8 @@ export async function run(): Promise<void> {
           "entry-" + String(index + 1) + ".txt",
           vscode.FileType.File
         ] as [string, vscode.FileType]);
-      }
+      },
+      searchFiles: async () => []
     };
     const pagedFileTree = new NexworkFileTreeProvider(pageSource, 2);
     try {
