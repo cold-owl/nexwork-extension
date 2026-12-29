@@ -30,7 +30,10 @@ export async function run(): Promise<void> {
         commands?: Array<{ command: string }>;
         viewsContainers?: { activitybar?: Array<{ id: string }> };
         views?: Record<string, Array<{ id: string }>>;
-        menus?: { "view/title"?: Array<{ command: string; when?: string }> };
+        menus?: {
+          "view/title"?: Array<{ command: string; when?: string }>;
+          "view/item/context"?: Array<{ command: string; when?: string }>;
+        };
       };
     };
     assert.ok(
