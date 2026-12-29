@@ -22,6 +22,7 @@ import type {
   SetupPlan,
   SetupPlanAction
 } from "../planner/types.js";
+import { throwIfAborted } from "../performance.js";
 import { randomBytes } from "node:crypto";
 import { buildPackageCommand, PROVISIONING_CATALOG } from "./provisioning.js";
 import { assertRepairStateTransition } from "../repair/stateMachine.js";
@@ -35,7 +36,7 @@ export interface ExecutionCoordinatorOptions {
   journal?: OperationJournal;
   operationRegistry?: OperationRegistry;
   recoverySnapshotManager?: RecoverySnapshotManager;
-  planStateValidator?: (plan: SetupPlan) => Promise<boolean>;
+  planStateValidator?: (plan: SetupPlan, signal?: AbortSignal) => Promise<boolean>;
   /** Optional host-elevation check (defaults to POSIX getuid() === 0, false on Windows). */
   isHostElevated?: () => boolean;
   now?: () => Date;
@@ -51,7 +52,7 @@ export class ExecutionCoordinator {
   private readonly operationRegistry: OperationRegistry;
   private readonly recoverySnapshotManager: RecoverySnapshotManager;
   private readonly planStateValidator:
-    | ((plan: SetupPlan) => Promise<boolean>)
+    | ((plan: SetupPlan, signal?: AbortSignal) => Promise<boolean>)
     | undefined;
   private readonly completedActionKeys = new Set<string>();
   private activeAbortController: AbortController | undefined;
@@ -171,14 +172,18 @@ export class ExecutionCoordinator {
       this.executionInProgress = false;
       return run;
     }
-    if (this.planStateValidator &&
-        !(await this.planStateValidator(request.plan))) {
-      run.status = "blocked";
-      run.error = "The workspace changed after the plan was generated.";
-      run.finishedAt = (this.options.now?.() ?? new Date()).toISOString();
-      this.activeAbortController = undefined;
-      this.executionInProgress = false;
-      return run;
+    throwIfAborted(controller.signal, "Execution cancelled.");
+    if (this.planStateValidator) {
+      const planIsCurrent = await this.planStateValidator(request.plan, controller.signal);
+      throwIfAborted(controller.signal, "Execution cancelled.");
+      if (!planIsCurrent) {
+        run.status = "blocked";
+        run.error = "The workspace changed after the plan was generated.";
+        run.finishedAt = (this.options.now?.() ?? new Date()).toISOString();
+        this.activeAbortController = undefined;
+        this.executionInProgress = false;
+        return run;
+      }
     }
 
     const failedActionIds = new Set<string>();
@@ -313,7 +318,10 @@ export class ExecutionCoordinator {
     }
     return run;
     } catch (error) {
-      run.status = "blocked";
+      const cancelled = request.signal?.aborted === true ||
+        (error instanceof Error && error.name === "AbortError");
+      run.cancelled = cancelled;
+      run.status = cancelled ? "cancelled" : "blocked";
       run.error = error instanceof Error
         ? error.message
         : "Execution failed.";
