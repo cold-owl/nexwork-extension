@@ -779,6 +779,7 @@ describe("DependencyAnalyzer", () => {
 
   it("resolves Gradle version-catalog aliases and bundles from libs.versions.toml", async () => {
     const root = await fixture();
+    await mkdir(path.join(root, "gradle"), { recursive: true });
     await writeFile(path.join(root, "build.gradle.kts"), [
       "dependencies {",
       "  implementation(libs.guava)",
