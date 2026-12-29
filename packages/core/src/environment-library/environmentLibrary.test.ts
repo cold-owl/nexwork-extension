@@ -179,6 +179,24 @@ describe("EnvironmentLibrary", () => {
   });
 
 
+  it("does not emit native artifact warnings for libraries unrelated to the workspace", async () => {
+    const root = await fixture();
+    const scan = await new WorkspaceScanner().scan(root);
+    const inventory = buildEnvironmentInventory(scan);
+    const enriched = await probeEnvironmentInventory(
+      inventory,
+      new EnvironmentLibrary(),
+      new ToolchainProbe(),
+      "linux"
+    );
+
+    const knownNativeNames = ["OpenSSL", "Boost", "Eigen", "Qt", "SDL", "CUDA Toolkit", "Windows SDK"];
+    expect(enriched.nativeEvidence).toHaveLength(6);
+    expect(enriched.warnings.some((warning) =>
+      knownNativeNames.some((name) => warning.startsWith(name + ":"))
+    )).toBe(false);
+  });
+
   it("resolves platform guides and probes only registered tools from matched entries", async () => {
     const root = await fixture();
     await writeFile(path.join(root, "Cargo.toml"), '[package]\\nname = "sample"\\nversion = "0.1.0"\\n');

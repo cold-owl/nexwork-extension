@@ -498,8 +498,12 @@ export async function probeEnvironmentInventory(
     `The read-only probe limit (${limit}) was reached; ${selected.size - selectedProbes.length} distinct probes were not run.`
   );
   const nativeEvidence: NativeDevelopmentEvidence[] = await probeNativeDevelopmentEvidence({ platform });
+  const workspaceNativeEntryIds = new Set(inventory.matches
+    .filter((match) => match.category === "library" || match.category === "sdk")
+    .map((match) => match.entryId));
   for (const item of nativeEvidence.filter((candidate) =>
-    candidate.status === "headers-only" || candidate.status === "link-metadata-only"
+    workspaceNativeEntryIds.has(candidate.entryId) &&
+    (candidate.status === "headers-only" || candidate.status === "link-metadata-only")
   )) {
     warnings.push(`${item.entryName}: ${item.summary}`);
   }
