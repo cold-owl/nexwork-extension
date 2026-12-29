@@ -1514,10 +1514,12 @@ function describeOperation(operation: SetupPlanAction["operation"]): string {
       return "Writes only the exact approved project-local file content after hash verification.";
     case "manual-review":
       return "No executable operation is performed.";
-    case "environment-provision":
+    case "environment-provision": {
+      const packageIds = [operation.packageId, ...(operation.additionalPackageIds ?? [])].join(", ");
       return operation.requiresElevation
-        ? `Installs ${operation.packageId} via ${operation.manager} using an already-elevated host process. Accesses a package repository and may run maintainer scripts. Not OS-sandboxed.`
-        : `Installs ${operation.packageId} via ${operation.manager} in user scope. Accesses a package repository and may execute installer-provided code. Not OS-sandboxed.`;
+        ? `Installs ${packageIds} via ${operation.manager} using an already-elevated host process. Accesses a package repository and may run maintainer scripts. Not OS-sandboxed.`
+        : `Installs ${packageIds} via ${operation.manager} in user scope. Accesses a package repository and may execute installer-provided code. Not OS-sandboxed.`;
+    }
   }
 }
 

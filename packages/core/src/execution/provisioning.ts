@@ -448,7 +448,7 @@ export class EnvironmentProvisioner {
           status: verification.verified ? "succeeded" : "failed",
           packageId: action.packageId, manager: action.manager, process,
           details: verification.verified
-            ? `Installed ${action.packageId}; post-install verification passed: ${verification.details}`
+            ? `Installed ${[action.packageId, ...(action.additionalPackageIds ?? [])].join(", ")}; post-install verification passed: ${verification.details}`
             : `Package manager completed, but post-install verification did not pass: ${verification.details}`
         });
       }

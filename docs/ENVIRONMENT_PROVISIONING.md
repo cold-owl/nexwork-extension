@@ -57,7 +57,8 @@ Execution results and verification statuses are persisted in `FileOperationJourn
 This is a controlled first adapter layer, not universal machine provisioning. It does not
 yet cover every runtime, SDK, native library, package-manager distribution, version manager,
 service or driver. Linux mappings currently cover common runtimes and build tools through
-APT, DNF and Pacman; the resolver selects a mapping only when exactly one matching package
+APT, DNF and Pacman. Some verified toolchains require multiple curated package IDs
+(for example Fedora Rust installs both `rust` and `cargo`); the resolver selects a mapping only when exactly one matching package
 manager executable is present in the bounded PATH inventory. The public
 `EnvironmentProvisioner.resolve()` API also requires detected manager names whenever multiple
 mappings exist. It does not infer a distribution, choose between multiple detected package

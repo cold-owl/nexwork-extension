@@ -312,7 +312,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
         `Install ${action.operation.displayName}?`,
         {
           modal: true,
-          detail: `${selectedEntryIds.has(action.operation.entryId) ? "Selected requirement" : "Required prerequisite"}\n${action.explanation}\nRisk: ${action.risk}\nPackage: ${action.operation.packageId} (${action.operation.manager})\n${action.securityDisclosure}`
+          detail: `${selectedEntryIds.has(action.operation.entryId) ? "Selected requirement" : "Required prerequisite"}\n${action.explanation}\nRisk: ${action.risk}\nPackages: ${[action.operation.packageId, ...(action.operation.additionalPackageIds ?? [])].join(", ")} (${action.operation.manager})\n${action.securityDisclosure}`
         },
         "Approve installation"
       );
