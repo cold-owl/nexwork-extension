@@ -78,8 +78,18 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
     if (!uri) return;
     const key = uri.toString();
     const currentLimit = this.visibleLimits.get(key) ?? this.pageSize;
+    this.visibleLimits.delete(key);
     this.visibleLimits.set(key, currentLimit + this.pageSize);
+    this.trimVisibleLimits();
     this.emitter.fire(undefined);
+  }
+
+  private trimVisibleLimits(): void {
+    while (this.visibleLimits.size > MAX_CACHED_DIRECTORIES) {
+      const oldest = this.visibleLimits.keys().next().value;
+      if (oldest === undefined) break;
+      this.visibleLimits.delete(oldest);
+    }
   }
 
   private cacheDirectory(key: string, entries: CachedFileTreeEntry[]): void {
