@@ -108,19 +108,19 @@ describe("ToolchainProbe", () => {
       "deno 2.1.4 (stable, release, x86_64-pc-windows-msvc)",
       "v8 13.0.245.12",
       "typescript 5.6.2"
-    ].join("\\n"))).toBe("2.1.4");
+    ].join("\n"))).toBe("2.1.4");
     expect(parseVersionOutput("dart", 'Dart SDK version: 3.6.1 (stable) (Wed Dec 11 2024) on "windows_x64"'))
       .toBe("3.6.1");
     expect(parseVersionOutput("swift", [
       "swift-driver version: 1.115.1 Apple Swift version 6.0.2 (swiftlang-6.0.2.1.2 clang-1700.0.13.3)",
       "Target: x86_64-unknown-linux-gnu"
-    ].join("\\n"))).toBe("6.0.2");
+    ].join("\n"))).toBe("6.0.2");
     expect(parseVersionOutput("flutter", [
       "Flutter 3.27.1 • channel stable • https://github.com/flutter/flutter.git",
       "Framework • revision abcdefg",
       "Engine • revision abcdefg",
       "Tools • Dart 3.6.0 • DevTools 2.40.2"
-    ].join("\\n"))).toBe("3.27.1");
+    ].join("\n"))).toBe("3.27.1");
     expect(parseVersionOutput("go", "go version go1.23.4 windows/amd64")).toBe("1.23.4");
     expect(parseVersionOutput("java", 'openjdk version "21.0.5" 2024-10-15'))
       .toBe("21.0.5");
