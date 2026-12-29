@@ -154,7 +154,7 @@ describe("EnvironmentProvisioner approval gates", () => {
     const graph = new EnvironmentProvisioner().resolve([{ entryId: "runtime.node" }], "linux");
     expect(graph.valid).toBe(false);
     expect(graph.actions).toHaveLength(0);
-    expect(graph.unresolved[0]?.reason).toContain("detected package managers");
+    expect(graph.unresolved[0]?.reason).toContain("detected package manager");
   });
 
   it("does not invoke an installer when explicit approval is declined", async () => {
