@@ -55,15 +55,16 @@ export function getProvisioningPackageTargets(
 export function selectProvisioningPackageTarget(
   definition: ProvisioningPackage,
   platform: ProvisioningPlatform,
-  availableManagers: readonly string[] = []
+  availableManagers?: readonly string[]
 ): ProvisioningPackageTarget | undefined {
   const targets = getProvisioningPackageTargets(definition, platform);
-  if (availableManagers.length > 0) {
+  if (availableManagers !== undefined) {
     const detected = new Set(availableManagers.map((manager) => manager.toLowerCase()));
     const matches = targets.filter((target) => detected.has(target.manager.toLowerCase()));
-    // Multiple detected package databases are ambiguous; never choose one by preference.
+    // An explicitly empty inventory means no package manager was detected.
     return matches.length === 1 ? matches[0] : undefined;
   }
+  // Backwards compatibility is limited to callers that have no machine inventory.
   return targets.length === 1 ? targets[0] : undefined;
 }
 
@@ -260,7 +261,7 @@ export class EnvironmentProvisioner {
     requirements: readonly EnvironmentRequirement[],
     platform: ProvisioningPlatform,
     installedEntryIds: readonly string[] = [],
-    availableManagers: readonly string[] = []
+    availableManagers?: readonly string[]
   ): ProvisioningGraph {
     const definitions = new Map(this.catalog.map((item) => [item.entryId, item]));
     const requested = new Map<string, EnvironmentRequirement>();
@@ -311,8 +312,8 @@ export class EnvironmentProvisioner {
       if (!target) {
         unresolved.push({
           entryId,
-          reason: availableManagers.length > 0
-            ? `No curated ${platform} package mapping matches the detected package managers (${availableManagers.join(", ")}).`
+          reason: (availableManagers?.length ?? 0) > 0
+            ? `No curated ${platform} package mapping matches the detected package managers (${availableManagers!.join(", ")}).`
             : `No detected package manager has a safe ${platform} package mapping.`
         });
         return;

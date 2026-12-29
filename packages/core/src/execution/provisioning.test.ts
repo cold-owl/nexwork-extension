@@ -33,6 +33,18 @@ describe("EnvironmentProvisioner", () => {
     ]);
   });
 
+  it("does not guess a unique mapping when an explicitly empty manager inventory is supplied", () => {
+    const graph = new EnvironmentProvisioner().resolve(
+      [{ entryId: "runtime.node" }],
+      "windows",
+      [],
+      []
+    );
+    expect(graph.valid).toBe(false);
+    expect(graph.actions).toHaveLength(0);
+    expect(graph.unresolved[0]?.reason).toContain("No detected package manager");
+  });
+
   it("selects a Linux mapping only when its package manager is detected", () => {
     const provisioner = new EnvironmentProvisioner();
     const dnf = provisioner.resolve([{ entryId: "runtime.node" }], "linux", [], ["DNF"]);

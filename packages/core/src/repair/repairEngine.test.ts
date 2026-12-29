@@ -89,7 +89,9 @@ function makeInventory(
   return {
     generatedAt: "2026-01-01T00:00:00.000Z",
     workspaceRoot,
-    observations: [],
+    observations: /^[A-Za-z]:\\/u.test(workspaceRoot)
+      ? [{ name: "winget", source: "executable", location: "C:\\Program Files\\WindowsApps\\winget.exe" }]
+      : [],
     probes,
     matches,
     unmatched: [],
@@ -411,6 +413,23 @@ describe("dependency resolution", () => {
       }
     });
     expect(pacman.requirements[0]?.resolvedProvider?.manager).toBe("pacman");
+  });
+
+  it("does not propose a Windows install when WinGet is absent from machine inventory", () => {
+    const inventory = {
+      ...makeInventory("C:\\workspace", [
+        { entryId: "runtime.node", entryName: "Node.js", probeId: "node", status: "unavailable" }
+      ]),
+      observations: []
+    };
+    const result = resolveRepairDependencies({
+      platform: "windows",
+      requirements: [makeReq("runtime.node", "Node.js")],
+      inventory
+    });
+    expect(result.requirements[0]?.status).toBe("unsupported");
+    expect(result.requirements[0]?.resolvedProvider).toBeUndefined();
+    expect(result.requirements[0]?.reason).toContain("package manager");
   });
 
   it("does not guess a Linux package manager when multiple distro mappings exist but none is detected", () => {
