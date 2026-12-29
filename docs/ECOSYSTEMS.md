@@ -35,7 +35,7 @@ The core includes a deterministic, bundled catalogue covering more than 100 entr
 - .php-version and Composer PHP platform constraints feed runtime requirement extraction; automated PHP provisioning remains provider-dependent
 - Composer local installed-state reads standard `vendor/composer/installed.json` for declared packages only; missing package entries are unknown rather than assumed missing
 - Deno .deno-version, Dart .dart-version/pubspec SDK constraints and Swift .swift-version/Package.swift tools-version feed the repair requirement graph
-- Go's go.mod `go` directive is interpreted as a minimum supported toolchain version, not an exact pin
+- Go's go.mod and go.work `go` directives are interpreted as minimum supported toolchain versions, not exact pins
 
 ## Implemented setup operations
 
