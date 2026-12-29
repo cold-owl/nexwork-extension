@@ -1,6 +1,6 @@
 import { parse as parseToml } from "smol-toml";
 import { parse as parseJsonc, type ParseError } from "jsonc-parser";
-import type { LockfileEntry } from "./types.js";
+import type { DependencyType, LockfileEntry } from "./types.js";
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -254,6 +254,340 @@ export function parseCMakeFindPackages(text: string): Array<{ name: string; requ
     dependencies.push({ name: match[1] ?? "", requestedRange: match[2] ?? "*" });
   }
   return dependencies;
+}
+
+export interface ParsedTextDependency {
+  name: string;
+  requestedRange: string;
+  type: DependencyType;
+}
+
+export function parseGoMod(text: string): { goVersion?: string; dependencies: ParsedTextDependency[] } {
+  const dependencies: ParsedTextDependency[] = [];
+  let inRequireBlock = false;
+  let goVersion: string | undefined;
+  for (const rawLine of text.split(/\r?\n/u)) {
+    const line = rawLine.replace(/\/\/.*$/u, "").trim();
+    if (!line) continue;
+    const goMatch = /^go\s+([0-9]+(?:\.[0-9]+){0,2})$/u.exec(line);
+    if (goMatch) {
+      goVersion = goMatch[1];
+      continue;
+    }
+    if (/^require\s*\($/u.test(line)) {
+      inRequireBlock = true;
+      continue;
+    }
+    if (inRequireBlock && line === ")") {
+      inRequireBlock = false;
+      continue;
+    }
+    const single = /^require\s+([^\s]+)\s+(v[^\s]+)$/u.exec(line);
+    const block = inRequireBlock ? /^([^\s]+)\s+(v[^\s]+)$/u.exec(line) : undefined;
+    const match = single ?? block;
+    if (match) {
+      dependencies.push({ name: match[1]!, requestedRange: match[2]!, type: "production" });
+    }
+  }
+  return { ...(goVersion ? { goVersion } : {}), dependencies };
+}
+
+export function parseGoSum(text: string): LockfileEntry[] {
+  const entries = new Map<string, LockfileEntry>();
+  for (const line of text.split(/\r?\n/u)) {
+    const parts = line.trim().split(/\s+/u);
+    if (parts.length < 2) continue;
+    const name = parts[0]!;
+    const version = parts[1]!.replace(/\/go\.mod$/u, "");
+    if (!version.startsWith("v")) continue;
+    entries.set(name + "\0" + version, { name, version });
+  }
+  return [...entries.values()];
+}
+
+export function parseComposerManifest(text: string): ParsedTextDependency[] {
+  const parsed = parseJson(text);
+  const result: ParsedTextDependency[] = [];
+  const append = (value: unknown, type: DependencyType): void => {
+    if (!isRecord(value)) return;
+    for (const [name, rangeValue] of Object.entries(value)) {
+      const requestedRange = typeof rangeValue === "string" ? rangeValue : "*";
+      result.push({ name, requestedRange: requestedRange || "*", type });
+    }
+  };
+  append(parsed.require, "production");
+  append(parsed["require-dev"], "development");
+  return result;
+}
+
+export function parseComposerLock(text: string): LockfileEntry[] {
+  const parsed = parseJson(text);
+  const entries: LockfileEntry[] = [];
+  for (const field of ["packages", "packages-dev"]) {
+    const packages = Array.isArray(parsed[field]) ? parsed[field] as unknown[] : [];
+    for (const item of packages) {
+      if (!isRecord(item)) continue;
+      const name = readString(item.name);
+      const version = readString(item.version);
+      if (name && version) entries.push({ name, version: version.replace(/^v(?=\d)/u, "") });
+    }
+  }
+  return entries;
+}
+
+export function parseGemfile(text: string): ParsedTextDependency[] {
+  const result: ParsedTextDependency[] = [];
+  let groupType: DependencyType = "production";
+  const lines = text.split(/\r?\n/u);
+  for (const line of lines) {
+    const group = /^\s*group\s+([^\n]+?)\s+do\b/u.exec(line);
+    if (group) {
+      groupType = /development|test/u.test(group[1] ?? "") ? "development" : "production";
+      continue;
+    }
+    if (/^\s*end\s*(?:#.*)?$/u.test(line)) {
+      groupType = "production";
+      continue;
+    }
+    const match = /^\s*gem\s+["']([^"']+)["'](?:\s*,\s*["']([^"']+)["'])?/u.exec(line);
+    if (match) {
+      result.push({ name: match[1]!, requestedRange: match[2] ?? "*", type: groupType });
+    }
+  }
+  return result;
+}
+
+export function parseGemfileLock(text: string): LockfileEntry[] {
+  const entries: LockfileEntry[] = [];
+  let inSpecs = false;
+  for (const line of text.split(/\r?\n/u)) {
+    if (/^\s{2}specs:\s*$/u.test(line)) {
+      inSpecs = true;
+      continue;
+    }
+    if (inSpecs && /^\S/u.test(line)) {
+      inSpecs = false;
+    }
+    if (!inSpecs) continue;
+    const match = /^\s{4}([A-Za-z0-9_.-]+)\s+\(([^)]+)\)$/u.exec(line);
+    if (match) entries.push({ name: match[1]!, version: match[2]! });
+  }
+  return entries;
+}
+
+export function parseDenoManifest(text: string): ParsedTextDependency[] {
+  const parsed = parseJsoncRecord(text);
+  const result: ParsedTextDependency[] = [];
+  const collect = (value: unknown): void => {
+    if (!isRecord(value)) return;
+    for (const [name, specifier] of Object.entries(value)) {
+      if (typeof specifier !== "string") continue;
+      const parsedSpecifier = parseRegistrySpecifier(specifier);
+      if (parsedSpecifier) {
+        result.push({ name: parsedSpecifier.name || name, requestedRange: parsedSpecifier.range, type: "production" });
+      }
+    }
+  };
+  collect(parsed.imports);
+  collect(parsed.dependencies);
+  if (isRecord(parsed.scopes)) {
+    for (const scope of Object.values(parsed.scopes)) collect(scope);
+  }
+  return result;
+}
+
+export function parseDenoLock(text: string): LockfileEntry[] {
+  const parsed = parseJsoncRecord(text);
+  const entries: LockfileEntry[] = [];
+  if (isRecord(parsed.specifiers)) {
+    for (const [specifier, resolved] of Object.entries(parsed.specifiers)) {
+      if (typeof resolved !== "string") continue;
+      const requested = parseRegistrySpecifier(specifier);
+      const actual = parseRegistrySpecifier(resolved);
+      if (requested && actual) entries.push({
+        name: requested.name || actual.name,
+        version: actual.range,
+        requestedRange: requested.range
+      });
+    }
+  }
+  return entries;
+}
+
+function parseRegistrySpecifier(value: string): { name: string; range: string } | undefined {
+  const cleaned = value.replace(/^(?:npm|jsr):/u, "");
+  const match = /^(@[^/]+\/[^@/]+|[^@/]+)@(.+)$/u.exec(cleaned);
+  if (!match) return undefined;
+  return { name: match[1]!, range: match[2]! };
+}
+
+export function parsePubspecYaml(text: string): ParsedTextDependency[] {
+  const result: ParsedTextDependency[] = [];
+  let section: DependencyType | undefined;
+  for (const line of text.split(/\r?\n/u)) {
+    const header = /^(dependencies|dev_dependencies):\s*$/u.exec(line);
+    if (header) {
+      section = header[1] === "dev_dependencies" ? "development" : "production";
+      continue;
+    }
+    if (/^[^\s#][^:]*:/u.test(line) && !header) {
+      section = undefined;
+    }
+    if (!section) continue;
+    const match = /^\s{2}([A-Za-z0-9_.-]+):\s*(.*?)\s*$/u.exec(line);
+    if (!match) continue;
+    const name = match[1]!;
+    const value = (match[2] ?? "").replace(/^["']|["']$/gu, "");
+    if (value.startsWith("sdk:") || value.startsWith("path:") || value.startsWith("git:")) continue;
+    result.push({ name, requestedRange: value || "*", type: section });
+  }
+  return result;
+}
+
+export function parsePubspecLock(text: string): LockfileEntry[] {
+  const entries: LockfileEntry[] = [];
+  let inPackages = false;
+  let currentName: string | undefined;
+  for (const line of text.split(/\r?\n/u)) {
+    if (/^packages:\s*$/u.test(line)) {
+      inPackages = true;
+      continue;
+    }
+    if (inPackages && line && !line.startsWith(" ")) break;
+    if (!inPackages) continue;
+    const nameMatch = /^  ([A-Za-z0-9_.-]+):\s*$/u.exec(line);
+    if (nameMatch) {
+      currentName = nameMatch[1];
+      continue;
+    }
+    const versionMatch = /^    version:\s*["']?([^"'\s]+)["']?/u.exec(line);
+    if (currentName && versionMatch) {
+      entries.push({ name: currentName, version: versionMatch[1]! });
+      currentName = undefined;
+    }
+  }
+  return entries;
+}
+
+export function parseCargoManifest(text: string): ParsedTextDependency[] {
+  const parsed = parseTomlRecord(text);
+  const result: ParsedTextDependency[] = [];
+  const addTable = (table: unknown, type: DependencyType): void => {
+    if (!isRecord(table)) return;
+    for (const [name, value] of Object.entries(table)) {
+      let requestedRange = "*";
+      if (typeof value === "string") requestedRange = value;
+      else if (isRecord(value) && typeof value.version === "string") requestedRange = value.version;
+      result.push({ name, requestedRange, type });
+    }
+  };
+  addTable(parsed.dependencies, "production");
+  addTable(parsed["dev-dependencies"], "development");
+  addTable(parsed["build-dependencies"], "build");
+  if (isRecord(parsed.target)) {
+    for (const target of Object.values(parsed.target)) {
+      if (!isRecord(target)) continue;
+      addTable(target.dependencies, "production");
+      addTable(target["dev-dependencies"], "development");
+      addTable(target["build-dependencies"], "build");
+    }
+  }
+  return result;
+}
+
+export function parseNugetProject(text: string): ParsedTextDependency[] {
+  const result: ParsedTextDependency[] = [];
+  const blocks = text.matchAll(/<PackageReference\b([^>]*?)(?:\/>|>([\s\S]*?)<\/PackageReference>)/giu);
+  for (const match of blocks) {
+    const attributes = match[1] ?? "";
+    const body = match[2] ?? "";
+    const name = /\b(?:Include|Update)\s*=\s*["']([^"']+)["']/iu.exec(attributes)?.[1];
+    const version = /\bVersion\s*=\s*["']([^"']+)["']/iu.exec(attributes)?.[1] ??
+      /<Version>\s*([^<]+)\s*<\/Version>/iu.exec(body)?.[1]?.trim();
+    if (name) result.push({ name, requestedRange: version ?? "*", type: "production" });
+  }
+  return result;
+}
+
+export function parseNugetLock(text: string): LockfileEntry[] {
+  const parsed = parseJson(text);
+  const entries: LockfileEntry[] = [];
+  if (!isRecord(parsed.dependencies)) return entries;
+  for (const framework of Object.values(parsed.dependencies)) {
+    if (!isRecord(framework)) continue;
+    for (const [name, value] of Object.entries(framework)) {
+      if (!isRecord(value)) continue;
+      const version = readString(value.resolved);
+      if (version) entries.push({ name, version });
+    }
+  }
+  return entries;
+}
+
+export function parseMavenPom(text: string): ParsedTextDependency[] {
+  const result: ParsedTextDependency[] = [];
+  for (const match of text.matchAll(/<dependency\b[^>]*>([\s\S]*?)<\/dependency>/giu)) {
+    const block = match[1] ?? "";
+    const readTag = (tag: string) => new RegExp("<" + tag + ">\\s*([^<]+)\\s*<\\/" + tag + ">", "iu").exec(block)?.[1]?.trim();
+    const group = readTag("groupId");
+    const artifact = readTag("artifactId");
+    const version = readTag("version") ?? "*";
+    if (group && artifact) result.push({ name: group + ":" + artifact, requestedRange: version, type: "production" });
+  }
+  return result;
+}
+
+export function parseGradleDependencies(text: string): ParsedTextDependency[] {
+  const result: ParsedTextDependency[] = [];
+  const regex = /\b(implementation|api|compileOnly|runtimeOnly|testImplementation|testRuntimeOnly|annotationProcessor|kapt)\s*(?:\(\s*)?["']([^"'\s]+)["']\s*\)?/giu;
+  for (const match of text.matchAll(regex)) {
+    const configuration = match[1]!;
+    const coordinates = match[2]!.split(":");
+    if (coordinates.length < 3) continue;
+    const name = coordinates.slice(0, 2).join(":");
+    const version = coordinates.slice(2).join(":") || "*";
+    result.push({
+      name,
+      requestedRange: version,
+      type: configuration.toLowerCase().startsWith("test") ? "development" :
+        configuration === "compileOnly" || configuration === "annotationProcessor" || configuration === "kapt" ? "build" : "production"
+    });
+  }
+  return result;
+}
+
+export function parseGradleLock(text: string): LockfileEntry[] {
+  const entries: LockfileEntry[] = [];
+  for (const line of text.split(/\r?\n/u)) {
+    const match = /^\s*([^:#\s]+):([^:#\s]+):([^=\s]+)=/u.exec(line);
+    if (match) entries.push({ name: match[1] + ":" + match[2], version: match[3]! });
+  }
+  return entries;
+}
+
+export function parseSwiftPackageManifest(text: string): ParsedTextDependency[] {
+  const result: ParsedTextDependency[] = [];
+  const regex = /\.package\s*\(\s*url\s*:\s*["']([^"']+)["'][\s\S]*?(?:from|exact)\s*:\s*["']([^"']+)["'][\s\S]*?\)/giu;
+  for (const match of text.matchAll(regex)) {
+    const url = match[1]!;
+    const name = url.split(/[\/]/u).pop()!.replace(/\.git$/iu, "");
+    result.push({ name, requestedRange: match[2]!, type: "production" });
+  }
+  return result;
+}
+
+export function parseSwiftResolved(text: string): LockfileEntry[] {
+  const parsed = parseJson(text);
+  const pins = Array.isArray(parsed.pins) ? parsed.pins : [];
+  const entries: LockfileEntry[] = [];
+  for (const pin of pins) {
+    if (!isRecord(pin)) continue;
+    const state = isRecord(pin.state) ? pin.state : {};
+    const name = readString(pin.identity) ?? readString(pin.package);
+    const version = readString(state.version);
+    if (name && version) entries.push({ name, version });
+  }
+  return entries;
 }
 
 function packageNameFromNodeModulesPath(packagePath: string): string | undefined {

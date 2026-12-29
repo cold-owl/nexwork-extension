@@ -9,6 +9,16 @@ export type PackageManager =
   | "poetry"
   | "conan"
   | "cmake"
+  | "cargo"
+  | "go"
+  | "composer"
+  | "bundler"
+  | "deno"
+  | "pub"
+  | "maven"
+  | "gradle"
+  | "nuget"
+  | "swiftpm"
   | "multiple"
   | "unknown";
 
