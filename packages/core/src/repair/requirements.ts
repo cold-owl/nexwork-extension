@@ -286,13 +286,20 @@ export async function detectRuntimeVersionConstraint(
   if (!manifestKinds) return undefined;
   const readFile = options.readFile ?? defaultSafeReadFile;
   const signal = options.signal;
-  throwIfAborted(signal, "Environment requirement extraction cancelled.");
+  const cancellationMessage = "Environment requirement extraction cancelled.";
+  throwIfAborted(signal, cancellationMessage);
+  const cancellableReadFile = async (filePath: string): Promise<string | undefined> => {
+    throwIfAborted(signal, cancellationMessage);
+    const content = await readFile(filePath);
+    throwIfAborted(signal, cancellationMessage);
+    return content;
+  };
   for (const project of scanReport.projects) {
-    throwIfAborted(signal, "Environment requirement extraction cancelled.");
+    throwIfAborted(signal, cancellationMessage);
     for (const manifest of project.manifests) {
-      throwIfAborted(signal, "Environment requirement extraction cancelled.");
+      throwIfAborted(signal, cancellationMessage);
       if (!manifestKinds.includes(manifest.kind)) continue;
-      const version = await extractVersionFromManifest(project.root, manifest.path, manifest.kind, entryId, readFile);
+      const version = await extractVersionFromManifest(project.root, manifest.path, manifest.kind, entryId, cancellableReadFile);
       if (version) return version;
     }
   }
