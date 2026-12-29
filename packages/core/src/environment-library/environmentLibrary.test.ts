@@ -87,6 +87,23 @@ describe("EnvironmentLibrary", () => {
     expect(aptOnWindows?.steps.some((item) => item.step.kind === "probe" && item.step.probeId === "apt" && item.executableProbeAvailable)).toBe(false);
   });
 
+  it("rejects provider alternatives that reference unknown or non-compiler entries", () => {
+    const gcc = ENVIRONMENT_CATALOG.find((entry) => entry.id === "compiler.gcc")!;
+    const invalidUnknown = {
+      ...gcc,
+      providerAlternatives: ["compiler.gcc", "compiler.not-real"]
+    };
+    const invalidRuntime = {
+      ...gcc,
+      providerAlternatives: ["compiler.gcc", "runtime.node"]
+    };
+
+    expect(validateEnvironmentCatalog([gcc, invalidUnknown]).valid).toBe(false);
+    expect(validateEnvironmentCatalog([gcc, invalidRuntime, ENVIRONMENT_CATALOG.find((entry) =>
+      entry.id === "runtime.node"
+    )!]).errors.some((error) => error.includes("non-compiler provider"))).toBe(true);
+  });
+
   it("rejects duplicate catalogue identifiers", () => {
     const entry = ENVIRONMENT_CATALOG[0];
     expect(entry).toBeDefined();
