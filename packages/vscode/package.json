@@ -90,14 +90,14 @@
           "name": "Workspace"
         },
         {
-          "type": "webview",
-          "id": "nexwork.dashboard",
-          "name": "Dashboard"
-        },
-        {
           "type": "tree",
           "id": "nexwork.files",
           "name": "Files"
+        },
+        {
+          "type": "webview",
+          "id": "nexwork.dashboard",
+          "name": "Dashboard"
         }
       ]
     },
