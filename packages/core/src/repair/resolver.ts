@@ -308,6 +308,10 @@ export function resolveRepairDependencies(
     });
   }
 
+  // A requirement can only be provisioned when each declared prerequisite is
+  // already satisfied or has its own trusted provisioning provider.
+  blockUnresolvableDependents(resolved, conflicts);
+
   const dependencyGraph = buildRepairGraph([...resolved.keys()], edges);
   for (const cycle of dependencyGraph.cycles) {
     conflicts.push({
@@ -316,7 +320,16 @@ export function resolveRepairDependencies(
       message: `Circular requirement dependency detected: ${cycle.join(" -> ")}.`,
       relatedEntryIds: cycle
     });
+    for (const entryId of cycle) {
+      const requirement = resolved.get(entryId);
+      if (requirement) {
+        requirement.status = "unresolved";
+        requirement.reason = `Cannot provision ${requirement.displayName} because its dependency chain contains a cycle: ${cycle.join(" -> ")}.`;
+      }
+    }
   }
+  // Mark dependents of cyclic requirements unresolved as well.
+  blockUnresolvableDependents(resolved, conflicts);
 
   const requirements = [...resolved.values()].sort((a, b) => a.entryId.localeCompare(b.entryId));
   const architecture = input.architecture ?? process.arch;
@@ -345,6 +358,48 @@ export function resolveRepairDependencies(
     pathFingerprint,
     actionInventoryFingerprints
   };
+}
+
+function blockUnresolvableDependents(
+  requirements: Map<string, ResolvedEnvironmentRequirement>,
+  conflicts: RepairConflict[]
+): void {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const requirement of requirements.values()) {
+      if (requirement.status !== "missing" && requirement.status !== "satisfied") {
+        continue;
+      }
+      const blockingDependency = requirement.dependsOn
+        .map((entryId) => ({ entryId, dependency: requirements.get(entryId) }))
+        .find(({ dependency }) =>
+          !dependency ||
+          (dependency.status !== "satisfied" &&
+            !(dependency.status === "missing" && dependency.resolvedProvider))
+        );
+      if (!blockingDependency) continue;
+
+      const { entryId, dependency } = blockingDependency;
+      requirement.status = "unresolved";
+      requirement.reason = dependency
+        ? `Cannot provision ${requirement.displayName} because prerequisite ${dependency.displayName} (${entryId}) is ${dependency.status}: ${dependency.reason}`
+        : `Cannot provision ${requirement.displayName} because required prerequisite ${entryId} is not declared in the requirement set.`;
+      if (!conflicts.some((conflict) =>
+        conflict.entryId === requirement.entryId &&
+        conflict.kind === "missing-dependency" &&
+        conflict.relatedEntryIds?.includes(entryId)
+      )) {
+        conflicts.push({
+          entryId: requirement.entryId,
+          kind: "missing-dependency",
+          message: requirement.reason,
+          relatedEntryIds: [entryId]
+        });
+      }
+      changed = true;
+    }
+  }
 }
 
 function buildRepairGraph(
@@ -406,13 +461,16 @@ function buildRepairGraph(
     }
   }
 
+  const hasUndeclaredDependencies = edges.some((edge) =>
+    nodeSet.has(edge.from) && !nodeSet.has(edge.to)
+  );
   return {
     nodes: sortedNodes,
     edges: [...edges].sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to)),
     executionOrder,
     parallelGroups,
     cycles: uniqueCycles,
-    valid: uniqueCycles.length === 0 && remaining.size === 0
+    valid: uniqueCycles.length === 0 && !hasUndeclaredDependencies && remaining.size === 0
   };
 }
 

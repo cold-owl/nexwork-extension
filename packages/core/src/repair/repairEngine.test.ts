@@ -352,6 +352,37 @@ describe("dependency resolution", () => {
     expect(result.conflicts.some((c) => c.kind === "missing-dependency")).toBe(true);
   });
 
+  it("blocks requirements whose declared prerequisite has no safe provider", () => {
+    const requirements = [
+      makeReq("runtime.node", "Node.js", { dependsOn: ["runtime.rust"] }),
+      makeReq("runtime.rust", "Rust")
+    ];
+    const inventory = makeInventory("/workspace", [
+      { entryId: "runtime.node", entryName: "Node.js", probeId: "node", status: "unavailable" },
+      { entryId: "runtime.rust", entryName: "Rust", probeId: "rustc", status: "unavailable" }
+    ]);
+    const result = resolveRepairDependencies({ platform: "linux", requirements, inventory });
+
+    expect(result.requirements.find((item) => item.entryId === "runtime.rust")?.status)
+      .toBe("unsupported");
+    expect(result.requirements.find((item) => item.entryId === "runtime.node")?.status)
+      .toBe("unresolved");
+    expect(result.requirements.find((item) => item.entryId === "runtime.node")?.reason)
+      .toContain("runtime.rust");
+  });
+
+  it("blocks requirements whose prerequisite is absent from the requirement set", () => {
+    const result = resolveRepairDependencies({
+      platform: "windows",
+      requirements: [makeReq("runtime.node", "Node.js", { dependsOn: ["runtime.python"] })],
+      inventory: makeInventory("C:\\workspace", [
+        { entryId: "runtime.node", entryName: "Node.js", probeId: "node", status: "unavailable" }
+      ])
+    });
+    expect(result.requirements[0]?.status).toBe("unresolved");
+    expect(result.dependencyGraph.valid).toBe(false);
+  });
+
   it("handles alternative providers and preserves blocked-by-policy honestly", () => {
     const satisfiedByAlt = resolveRepairDependencies({
       platform: "windows",

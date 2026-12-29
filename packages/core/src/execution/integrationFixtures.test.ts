@@ -1,4 +1,4 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -184,11 +184,13 @@ add_executable(fixture main.cpp)
       ].join("\n"));
       await writeFile(path.join(root, "main.c"), "int main(void) { return 0; }\n");
 
+      // Homebrew exposes tools through symlinks in bin directories. ProcessRunner
+      // authorizes the resolved executable, so trust the canonical tool directories.
       const allowedRoots = [...new Set([
-        path.dirname(cmakePath!),
-        path.dirname(ninjaPath!),
-        path.dirname(gccPath!)
-      ])];
+        cmakePath!,
+        ninjaPath!,
+        gccPath!
+      ].map((executable) => path.dirname(realpathSync(executable))))];
       const runner = new ProcessRunner({
         allowedExecutableNames: ["cmake", "ninja", "gcc"],
         allowedExecutableRoots: allowedRoots,
@@ -203,7 +205,7 @@ add_executable(fixture main.cpp)
         buildDirectory: build,
         args: ["-S", root, "-B", build, "-G", "Ninja"]
       });
-      expect(configure.status).toBe("passed");
+      expect(configure.status, configure.details).toBe("passed");
 
       const buildReport = await engine.validate({
         kind: "cmake-build",
@@ -282,11 +284,13 @@ add_executable(fixture main.cpp)
       ].join("\n"));
       await writeFile(path.join(root, "broken.c"), "int main(void) { SYNTAX ERROR }\n");
 
+      // Homebrew exposes tools through symlinks in bin directories. ProcessRunner
+      // authorizes the resolved executable, so trust the canonical tool directories.
       const allowedRoots = [...new Set([
-        path.dirname(cmakePath!),
-        path.dirname(ninjaPath!),
-        path.dirname(gccPath!)
-      ])];
+        cmakePath!,
+        ninjaPath!,
+        gccPath!
+      ].map((executable) => path.dirname(realpathSync(executable))))];
       const runner = new ProcessRunner({
         allowedExecutableNames: ["cmake", "ninja", "gcc"],
         allowedExecutableRoots: allowedRoots,
@@ -301,7 +305,7 @@ add_executable(fixture main.cpp)
         buildDirectory: build,
         args: ["-S", root, "-B", build, "-G", "Ninja"]
       });
-      expect(configure.status).toBe("passed");
+      expect(configure.status, configure.details).toBe("passed");
 
       const buildReport = await engine.validate({
         kind: "cmake-build",
