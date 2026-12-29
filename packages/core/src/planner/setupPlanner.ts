@@ -278,11 +278,11 @@ export function createSetupPlan(
         if (reqFp) {
           actionInventoryFingerprints[actionId] = reqFp;
         }
+        const prov = req.resolvedProvider;
         const entry = findCatalogEntry(prov.catalogEntryId);
         const prerequisites = req.dependsOn
           .map((depId) => provisionActionIds.get(depId))
           .filter((id): id is string => Boolean(id));
-        const prov = req.resolvedProvider;
         const operation: SetupPlanAction["operation"] = {
           kind: "environment-provision",
           entryId: req.entryId,

@@ -682,6 +682,8 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       for (const entryId of relevantEntryIds) {
         const catalogEntry = findCatalogEntry(entryId);
         for (const probeId of catalogEntry?.probeIds ?? []) {
+          const supportedPlatforms = catalogEntry?.probePlatforms?.[probeId];
+          if (supportedPlatforms && !supportedPlatforms.includes(currentPlatform)) continue;
           probeIdsToRun.add(probeId);
           const list = entryByProbe.get(probeId) ?? [];
           if (!list.some((item) => item.entryId === entryId)) {
