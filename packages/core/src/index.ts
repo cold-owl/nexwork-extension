@@ -57,6 +57,7 @@ export {
   EnvironmentProvisioner,
   PROVISIONING_CATALOG,
   getProvisioningPackageTargets,
+  selectProvisioningPackageTarget,
   buildPackageCommand,
   validateProvisioningCatalog,
   FileOperationJournal,
