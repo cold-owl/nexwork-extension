@@ -1,4 +1,15 @@
+import { totalmem } from "node:os";
+
 export type PerformanceProfile = "low-resource" | "balanced" | "deep-discovery";
+export type PerformanceProfileSetting = PerformanceProfile | "auto";
+
+export function resolvePerformanceProfile(
+  profile: PerformanceProfileSetting = "auto",
+  availableMemoryBytes = totalmem()
+): PerformanceProfile {
+  if (profile !== "auto") return profile;
+  return availableMemoryBytes < 8 * 1024 * 1024 * 1024 ? "low-resource" : "balanced";
+}
 
 export interface PerformanceBudget {
   maxScanFiles: number;

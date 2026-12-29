@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { getPerformanceBudget, mapWithConcurrency, throwIfAborted } from "./performance.js";
+import { getPerformanceBudget, mapWithConcurrency, resolvePerformanceProfile, throwIfAborted } from "./performance.js";
 
 describe("performance budgets", () => {
   it("provides progressively larger limits for each profile", () => {
+    expect(resolvePerformanceProfile("auto", 4 * 1024 ** 3)).toBe("low-resource");
+    expect(resolvePerformanceProfile("auto", 16 * 1024 ** 3)).toBe("balanced");
+    expect(resolvePerformanceProfile("deep-discovery", 4 * 1024 ** 3)).toBe("deep-discovery");
+
     const low = getPerformanceBudget("low-resource");
     const balanced = getPerformanceBudget("balanced");
     const deep = getPerformanceBudget("deep-discovery");

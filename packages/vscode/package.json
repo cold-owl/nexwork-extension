@@ -93,16 +93,18 @@
         "nexwork.performanceProfile": {
           "type": "string",
           "enum": [
+            "auto",
             "low-resource",
             "balanced",
             "deep-discovery"
           ],
           "enumDescriptions": [
+            "Automatically selects Low Resource on machines with less than 8 GiB RAM and Balanced otherwise.",
             "Lower scan limits and probe concurrency for machines with limited resources.",
             "Balanced workspace coverage with bounded background work.",
             "Higher scan and discovery limits for large, complex workspaces."
           ],
-          "default": "balanced",
+          "default": "auto",
           "scope": "window",
           "markdownDescription": "Controls Nexwork's scan, PATH discovery, workspace concurrency and environment-probe budgets. Does not change provisioning safety or approval requirements."
         }

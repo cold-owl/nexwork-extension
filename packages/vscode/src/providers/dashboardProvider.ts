@@ -26,7 +26,8 @@ import {
   WorkspaceScanner,
   getPerformanceBudget,
   mapWithConcurrency,
-  type PerformanceProfile,
+  resolvePerformanceProfile,
+  type PerformanceProfileSetting,
   createPlanStateFingerprint,
   createWorkspaceIdentity,
   type DependencyAnalysisReport,
@@ -148,8 +149,9 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       return;
     }
 
-    const profile = vscode.workspace.getConfiguration("nexwork")
-      .get<PerformanceProfile>("performanceProfile", "balanced");
+    const configuredProfile = vscode.workspace.getConfiguration("nexwork")
+      .get<PerformanceProfileSetting>("performanceProfile", "auto");
+    const profile = resolvePerformanceProfile(configuredProfile);
     const budget = getPerformanceBudget(profile);
     await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: "Nexwork: scanning workspace", cancellable: true },
