@@ -1250,6 +1250,13 @@ function versionSatisfies(version: string, range: string, manager: PackageManage
   if (manager === "conan") {
     return conanVersionSatisfies(version, range);
   }
+  if (manager === "cargo") {
+    const normalized = normalizeCargoRange(range);
+    const candidate = semver.coerce(version);
+    return normalized === "*" || Boolean(
+      normalized && candidate && semver.satisfies(candidate, normalized, { includePrerelease: true })
+    );
+  }
   if (manager === "go") {
     return version.replace(/^v/u, "") === range.replace(/^v/u, "");
   }
@@ -1263,7 +1270,11 @@ function versionSatisfies(version: string, range: string, manager: PackageManage
     return intervalVersionSatisfies(version, range) ??
       semver.satisfies(semver.coerce(version) ?? version, range, { includePrerelease: true });
   }
-  if (["cargo", "composer", "deno", "pub", "swiftpm", "vcpkg"].includes(manager)) {
+  if (manager === "cargo") {
+    const normalized = normalizeCargoRange(range);
+    return normalized === "*" || Boolean(normalized && semver.validRange(normalized));
+  }
+  if (["composer", "deno", "pub", "swiftpm", "vcpkg"].includes(manager)) {
     const candidate = semver.coerce(version);
     return Boolean(candidate && semver.validRange(range) &&
       semver.satisfies(candidate, range, { includePrerelease: true }));
@@ -1313,6 +1324,16 @@ function isValidRange(range: string, manager: PackageManager, sourceKind?: strin
 }
 
 
+
+
+function normalizeCargoRange(range: string): string | undefined {
+  const trimmed = range.trim();
+  if (trimmed === "*") return "*";
+  const normalizedSeparators = trimmed.replace(/,\s*/gu, " ");
+  const hasComparator = /^(?:\^|~|>=|<=|>|<|=)/u.test(normalizedSeparators);
+  const normalized = hasComparator ? normalizedSeparators : "^" + normalizedSeparators;
+  return semver.validRange(normalized) ? normalized : undefined;
+}
 
 function normalizeCabalRange(range: string): string | undefined {
   let normalized = range.replace(/&&/gu, " ").replace(/==/gu, "=").trim();

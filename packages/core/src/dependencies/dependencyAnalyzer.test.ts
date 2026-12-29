@@ -479,6 +479,7 @@ describe("DependencyAnalyzer", () => {
       'version = "0.1.0"',
       "[dependencies]",
       'serde = "1.0"',
+      'wide = "1.0"',
       "[dev-dependencies]",
       'tempfile = "3.10"'
     ].join("\n"));
@@ -488,13 +489,17 @@ describe("DependencyAnalyzer", () => {
       'version = "1.0.197"',
       "[[package]]",
       'name = "tempfile"',
-      'version = "3.10.1"'
+      'version = "3.10.1"',
+      "[[package]]",
+      'name = "wide"',
+      'version = "1.10.0"'
     ].join("\n"));
     const cargo = await analyze(cargoRoot);
     expect(cargo.projects[0]?.packageManager).toBe("cargo");
     expect(cargo.projects[0]?.dependencies).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: "serde", types: ["production"], lockfileStatus: "matched", lockfileVersion: "1.0.197" }),
-      expect.objectContaining({ name: "tempfile", types: ["development"], lockfileStatus: "matched", lockfileVersion: "3.10.1" })
+      expect.objectContaining({ name: "tempfile", types: ["development"], lockfileStatus: "matched", lockfileVersion: "3.10.1" }),
+      expect.objectContaining({ name: "wide", types: ["production"], lockfileStatus: "matched", lockfileVersion: "1.10.0" })
     ]));
   });
 
