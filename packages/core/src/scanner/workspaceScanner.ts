@@ -624,11 +624,13 @@ async function inspectManifest(
       "package.resolved": "swift",
       "build.sbt": "sbt",
       "mix.exs": "mix",
+      "stack.yaml": "stack",
       "vcpkg.json": "vcpkg",
       "vcpkg-lock.json": "vcpkg"
     };
     const manager = managerByManifest[lowerName];
     if (manager) project.packageManagers.push(manager);
+    else if (lowerName.endsWith(".cabal")) project.packageManagers.push("stack");
     return;
   }
 

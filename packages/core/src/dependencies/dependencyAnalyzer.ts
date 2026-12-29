@@ -20,6 +20,9 @@ import {
   parseGemfileLock,
   parseGoMod,
   parseGoSum,
+  parseSbtDependencies,
+  parseMixDependencies,
+  parseCabalDependencies,
   parseGradleDependencies,
   parseGradleLock,
   parseMavenPom,
@@ -558,6 +561,32 @@ export class DependencyAnalyzer {
             lockManagers.push("vcpkg");
             lockfileManagers.push("vcpkg");
           }
+        } else if (manifest.kind === "sbt") {
+          for (const dependency of parseSbtDependencies(text)) {
+            declarations.push({
+              name: dependency.name, requestedRange: dependency.requestedRange,
+              type: dependency.type, sourceKind: "sbt", sourceManifest: manifest.path
+            });
+          }
+          manifestManagers.push("sbt");
+        } else if (manifest.kind === "mix") {
+          for (const dependency of parseMixDependencies(text)) {
+            declarations.push({
+              name: dependency.name, requestedRange: dependency.requestedRange,
+              type: dependency.type, sourceKind: "mix", sourceManifest: manifest.path
+            });
+          }
+          manifestManagers.push("mix");
+        } else if (manifest.kind === "stack") {
+          if (path.basename(manifest.path).toLowerCase().endsWith(".cabal")) {
+            for (const dependency of parseCabalDependencies(text)) {
+              declarations.push({
+                name: dependency.name, requestedRange: dependency.requestedRange,
+                type: dependency.type, sourceKind: "stack", sourceManifest: manifest.path
+              });
+            }
+          }
+          manifestManagers.push("stack");
         } else if (manifest.kind === "python-version") {
           runtimeRequirement = text.trim();
         } else if (manifest.kind === "npm-lock") {
@@ -1040,7 +1069,8 @@ function dependencyManagerFor(
   const ecosystemManager: Readonly<Record<string, PackageManager>> = {
     cargo: "cargo", go: "go", composer: "composer", bundler: "bundler",
     deno: "deno", pub: "pub", nuget: "nuget", maven: "maven",
-    gradle: "gradle", swiftpm: "swiftpm", vcpkg: "vcpkg"
+    gradle: "gradle", swiftpm: "swiftpm", vcpkg: "vcpkg",
+    sbt: "sbt", mix: "mix", stack: "stack"
   };
   for (const sourceKind of sourceKinds) {
     const manager = ecosystemManager[sourceKind];
@@ -1197,8 +1227,11 @@ function versionSatisfies(version: string, range: string, manager: PackageManage
   if (manager === "go") {
     return version.replace(/^v/u, "") === range.replace(/^v/u, "");
   }
-  if (manager === "bundler") {
+  if (manager === "bundler" || manager === "mix") {
     return bundlerVersionSatisfies(version, range);
+  }
+  if (manager === "stack") {
+    return cabalVersionSatisfies(version, range);
   }
   if (manager === "nuget" || manager === "maven" || manager === "gradle") {
     return intervalVersionSatisfies(version, range) ??
@@ -1232,10 +1265,14 @@ function isValidRange(range: string, manager: PackageManager, sourceKind?: strin
   if (manager === "conan") {
     return /^(?:>=|<=|>|<|=)?[0-9][0-9A-Za-z.*+_-]*$/u.test(range);
   }
-  if (manager === "bundler") {
+  if (manager === "bundler" || manager === "mix") {
     return /^~>\s*[0-9][0-9A-Za-z.*+_-]*$/u.test(range) ||
       semver.validRange(range) !== null ||
       /^[0-9][0-9A-Za-z.*+_-]*$/u.test(range);
+  }
+  if (manager === "stack") {
+    const normalized = normalizeCabalRange(range);
+    return normalized !== undefined && semver.validRange(normalized) !== null;
   }
   if (manager === "go") {
     return /^v?[0-9]+\.[0-9]+\.[0-9A-Za-z.+_-]+$/u.test(range);
@@ -1249,6 +1286,27 @@ function isValidRange(range: string, manager: PackageManager, sourceKind?: strin
   return /^[0-9][0-9A-Za-z.*+_-]*$/u.test(range);
 }
 
+
+
+function normalizeCabalRange(range: string): string | undefined {
+  let normalized = range.replace(/&&/gu, " ").replace(/==/gu, "=").trim();
+  const caret = /\^>=\s*([0-9]+(?:\.[0-9]+){1,2})/u.exec(normalized);
+  if (caret) {
+    const parts = caret[1]!.split(".").map(Number);
+    const upper = parts.length >= 3
+      ? `${parts[0]}.${parts[1]! + 1}.0`
+      : `${parts[0]! + 1}.0.0`;
+    normalized = normalized.replace(caret[0], `>=${caret[1]} <${upper}`);
+  }
+  return normalized && semver.validRange(normalized) ? normalized : undefined;
+}
+
+function cabalVersionSatisfies(version: string, range: string): boolean {
+  if (range === "*") return true;
+  const normalized = normalizeCabalRange(range);
+  const candidate = semver.coerce(version);
+  return Boolean(normalized && candidate && semver.satisfies(candidate, normalized, { includePrerelease: true }));
+}
 
 function bundlerVersionSatisfies(version: string, range: string): boolean {
   const pessimistic = /^~>\s*([0-9]+(?:\.[0-9]+){0,2})$/u.exec(range);

@@ -537,6 +537,78 @@ export function parseVcpkgLock(text: string): LockfileEntry[] {
   return entries;
 }
 
+
+export function parseSbtDependencies(text: string): ParsedTextDependency[] {
+  const result: ParsedTextDependency[] = [];
+  const regex = /["']([^"']+)["']\s*(%%|%)\s*["']([^"']+)["']\s*%\s*["']([^"']+)["'](?:\s*%\s*(Test|Provided))?/gu;
+  for (const match of text.matchAll(regex)) {
+    result.push({
+      name: `${match[1]}:${match[3]}`,
+      requestedRange: match[4]!,
+      type: match[5] === "Test" ? "development" : match[5] === "Provided" ? "optional" : "production"
+    });
+  }
+  return result;
+}
+
+export function parseMixDependencies(text: string): ParsedTextDependency[] {
+  const result: ParsedTextDependency[] = [];
+  const regex = /\{\s*:([A-Za-z0-9_.-]+)\s*,\s*["']([^"']+)["']([^}]*)\}/gu;
+  for (const match of text.matchAll(regex)) {
+    const options = match[3] ?? "";
+    result.push({
+      name: match[1]!,
+      requestedRange: match[2]!,
+      type: /only\s*:\s*\[[^\]]*(?:dev|test)/iu.test(options) ? "development" : "production"
+    });
+  }
+  return result;
+}
+
+export function parseCabalDependencies(text: string): ParsedTextDependency[] {
+  const result: ParsedTextDependency[] = [];
+  let dependencyType: DependencyType = "production";
+  let collecting = false;
+  let buffer = "";
+  const flush = (): void => {
+    for (const declaration of buffer.split(",")) {
+      const trimmed = declaration.trim();
+      const match = /^([A-Za-z0-9][A-Za-z0-9-]*)(?:\s+(.*))?$/u.exec(trimmed);
+      if (match) {
+        result.push({
+          name: match[1]!,
+          requestedRange: (match[2] ?? "").trim() || "*",
+          type: dependencyType
+        });
+      }
+    }
+    buffer = "";
+  };
+  for (const line of text.split(/\r?\n/u)) {
+    const section = /^(test-suite|benchmark)\b/iu.exec(line.trim());
+    if (section) dependencyType = "development";
+    else if (/^(library|executable|foreign-library)\b/iu.test(line.trim())) dependencyType = "production";
+
+    const field = /^\s*build-depends\s*:\s*(.*)$/iu.exec(line);
+    if (field) {
+      if (collecting) flush();
+      collecting = true;
+      buffer = field[1] ?? "";
+      continue;
+    }
+    if (!collecting) continue;
+    if (/^\s+[A-Za-z][A-Za-z0-9-]*\s*:/u.test(line) || /^\S/u.test(line)) {
+      flush();
+      collecting = false;
+      continue;
+    }
+    const continuation = line.trim();
+    if (continuation) buffer += " " + continuation;
+  }
+  if (collecting) flush();
+  return result;
+}
+
 export function parseNugetProject(text: string): ParsedTextDependency[] {
   const result: ParsedTextDependency[] = [];
   const blocks = text.matchAll(/<PackageReference\b([^>]*?)(?:\/>|>([\s\S]*?)<\/PackageReference>)/giu);

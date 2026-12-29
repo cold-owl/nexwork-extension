@@ -652,4 +652,57 @@ describe("DependencyAnalyzer", () => {
     ]));
   });
 
+
+  it("analyzes SBT, Mix and Haskell Cabal declarations", async () => {
+    const sbtRoot = await fixture();
+    await writeFile(path.join(sbtRoot, "build.sbt"), [
+      'libraryDependencies ++= Seq("org.scalameta" %% "munit" % "0.7.29" % Test, "com.typesafe" % "config" % "1.4.2")'
+    ].join("\n"));
+    const sbt = await analyze(sbtRoot);
+    expect(sbt.projects[0]?.packageManager).toBe("sbt");
+    expect(sbt.projects[0]?.dependencies).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "org.scalameta:munit", types: ["development"], requestedRanges: ["0.7.29"] }),
+      expect.objectContaining({ name: "com.typesafe:config", types: ["production"], requestedRanges: ["1.4.2"] })
+    ]));
+
+    const mixRoot = await fixture();
+    await writeFile(path.join(mixRoot, "mix.exs"), [
+      "defmodule Sample.MixProject do",
+      "  defp deps do",
+      "    [",
+      '      {:phoenix, "~> 1.7"},',
+      '      {:plug_cowboy, "~> 2.5", only: [:dev, :test]}',
+      "    ]",
+      "  end",
+      "end"
+    ].join("\n"));
+    const mix = await analyze(mixRoot);
+    expect(mix.projects[0]?.packageManager).toBe("mix");
+    expect(mix.projects[0]?.dependencies).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "phoenix", types: ["production"], requestedRanges: ["~> 1.7"] }),
+      expect.objectContaining({ name: "plug_cowboy", types: ["development"], requestedRanges: ["~> 2.5"] })
+    ]));
+
+    const haskellRoot = await fixture();
+    await writeFile(path.join(haskellRoot, "sample.cabal"), [
+      "cabal-version: 2.4",
+      "name: sample",
+      "library",
+      "  build-depends:",
+      "    base >=4.7 && <5,",
+      "    text >=1.2",
+      "test-suite sample-test",
+      "  type: exitcode-stdio-1.0",
+      "  build-depends:",
+      "    base >=4.7 && <5,",
+      "    hspec >=2.7"
+    ].join("\n"));
+    const haskell = await analyze(haskellRoot);
+    expect(haskell.projects[0]?.packageManager).toBe("stack");
+    expect(haskell.projects[0]?.dependencies).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "base", types: ["production"] }),
+      expect.objectContaining({ name: "hspec", types: ["development"] })
+    ]));
+  });
+
 });
