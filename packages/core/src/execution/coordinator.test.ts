@@ -2,7 +2,7 @@ import { realpathSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApprovalManager } from "./approval.js";
 import { ExecutionCoordinator, createWorkspaceIdentity } from "./coordinator.js";
 import { FileOperationJournal } from "./journal.js";
@@ -427,5 +427,40 @@ describe("ExecutionCoordinator", () => {
     });
     expect(executed.status).toBe("succeeded");
     expect(executed.operations[0]?.status).toBe("succeeded");
+
+  it("removes the external abort listener when plan revalidation throws", async () => {
+    const root = await fixture();
+    const setupPlan = plan(root, [action("node", {
+      kind: "read-only-check",
+      executable: "node",
+      args: ["--version"],
+      cwd: root
+    })], [["node"]]);
+    const addEventListener = vi.fn();
+    const removeEventListener = vi.fn();
+    const signal = {
+      aborted: false,
+      addEventListener,
+      removeEventListener
+    } as unknown as AbortSignal;
+    const coordinator = new ExecutionCoordinator({
+      planStateValidator: async () => {
+        throw new Error("revalidation failed");
+      }
+    });
+
+    const run = await coordinator.executePlan({
+      plan: setupPlan,
+      workspaceId: createWorkspaceIdentity(root),
+      preflightOnly: true,
+      signal
+    });
+
+    expect(run.status).toBe("blocked");
+    expect(run.error).toBe("revalidation failed");
+    expect(addEventListener).toHaveBeenCalledTimes(1);
+    expect(removeEventListener).toHaveBeenCalledTimes(1);
+    expect(removeEventListener.mock.calls[0]?.[1]).toBe(addEventListener.mock.calls[0]?.[1]);
+  });
   });
 });
