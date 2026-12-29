@@ -135,7 +135,14 @@ describe("ToolchainProbe", () => {
     expect(parseVersionOutput("swift", output)).toBe("6.0.2");
   });
 
-    it("reports executables outside trusted roots as blocked-by-policy with the resolved path", async () => {
+    it("does not treat unrelated component versions as runtime versions", () => {
+    expect(parseVersionOutput("swift", "swift-driver version: 1.115.1")).toBeUndefined();
+    expect(parseVersionOutput("deno", "v8 13.0.245.12\ntypescript 5.6.2")).toBeUndefined();
+    expect(parseVersionOutput("flutter", "Dart 3.6.0 · DevTools 2.40.2")).toBeUndefined();
+    expect(parseVersionOutput("go", "gcc version 13.2.0")).toBeUndefined();
+  });
+
+  it("reports executables outside trusted roots as blocked-by-policy with the resolved path", async () => {
     const root = await fixture();
     const fakeTool = path.join(root, process.platform === "win32" ? "node.exe" : "node");
     await writeFile(fakeTool, "fake");

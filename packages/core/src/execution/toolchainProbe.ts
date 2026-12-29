@@ -224,6 +224,13 @@ export function parseVersionOutput(tool: string, output: string): string | undef
   if (match?.[1]) {
     return match[1];
   }
+  // These CLIs emit multiple component/tooling versions. Never report the
+  // first arbitrary number as the runtime version when its named marker is absent.
+  const strictVersionTools = new Set([
+    "java", "javac", "go", "php", "ruby", "dart", "flutter", "deno", "swift"
+  ]);
+  if (strictVersionTools.has(tool)) return undefined;
+
   const fallback = /([0-9]+(?:\.[0-9]+)+(?:-[0-9A-Za-z.-]+)?)/u.exec(output);
   return fallback?.[1];
 }
