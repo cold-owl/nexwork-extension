@@ -72,7 +72,7 @@ const PROFILES: readonly NativeEvidenceProfile[] = [
     entryId: "sdk.windows",
     entryName: "Windows SDK",
     platforms: ["windows"],
-    headers: ["Windows.h", "um/Windows.h", "ucrt/stdio.h"],
+    headers: ["Windows.h", "stdio.h", "sal.h"],
     libraries: ["kernel32.lib", "onecore.lib"],
     packageConfigs: ["WindowsTargetPlatformVersion.txt"]
   }
@@ -146,7 +146,16 @@ function createSearchRoots(options: NativeEvidenceProbeOptions): {
   const prefixes = [
     ...splitPathList(env.CMAKE_PREFIX_PATH, platform),
     ...splitPathList(env.VCPKG_ROOT, platform),
-    ...splitPathList(env.CUDA_PATH, platform)
+    ...splitPathList(env.CUDA_PATH, platform),
+    ...splitPathList(env.CUDA_HOME, platform),
+    ...splitPathList(env.CUDA_ROOT, platform),
+    ...splitPathList(env.CUDAToolkit_ROOT, platform),
+    ...splitPathList(env.OPENSSL_ROOT_DIR, platform),
+    ...splitPathList(env.BOOST_ROOT, platform),
+    ...splitPathList(env.EIGEN3_ROOT, platform),
+    ...splitPathList(env.Qt6_DIR, platform),
+    ...splitPathList(env.Qt5_DIR, platform),
+    ...splitPathList(env.SDL2_DIR, platform)
   ];
   for (const prefix of prefixes) {
     includeRoots.push(pathImpl.join(prefix, "include"));
@@ -195,12 +204,20 @@ function createSearchRoots(options: NativeEvidenceProbeOptions): {
       if (sdkRoot && isAbsolutePath(sdkRoot, platform)) {
         const sdkInclude = pathImpl.join(sdkRoot, "Include", ...(sdkVersion ? [sdkVersion] : []));
         const sdkLib = pathImpl.join(sdkRoot, "Lib", ...(sdkVersion ? [sdkVersion] : []));
+        const sdkArch = arch === "arm64" ? "arm64" : arch === "ia32" ? "x86" : "x64";
         includeRoots.push(
           pathImpl.join(sdkInclude, "um"),
           pathImpl.join(sdkInclude, "shared"),
-          pathImpl.join(sdkInclude, "ucrt")
+          pathImpl.join(sdkInclude, "ucrt"),
+          pathImpl.join(sdkInclude, "winrt"),
+          pathImpl.join(sdkInclude, "cppwinrt")
         );
-        libraryRoots.push(pathImpl.join(sdkLib, "um", "x64"), pathImpl.join(sdkLib, "ucrt", "x64"));
+        libraryRoots.push(
+          pathImpl.join(sdkLib, "um", sdkArch),
+          pathImpl.join(sdkLib, "ucrt", sdkArch),
+          pathImpl.join(sdkLib, "onecore", sdkArch)
+        );
+        configRoots.push(pathImpl.join(sdkRoot, "Include"));
       }
     }
   
