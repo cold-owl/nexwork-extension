@@ -2,9 +2,7 @@ import assert from "node:assert";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import type { DependencyAnalysisReport, ScanReport } from "@nexwork/core";
 import type { NexworkDashboardProvider } from "../../providers/dashboardProvider.js";
-import { NexworkWorkspaceTreeProvider } from "../../providers/workspaceTreeProvider.js";
 import { NexworkFileTreeProvider, VsCodeFileTreeSource } from "../../providers/fileTreeProvider.js"; 
 import type { FileTreeSource } from "../../providers/fileTreeProvider.js";
 
@@ -30,9 +28,11 @@ export async function run(): Promise<void> {
         commands?: Array<{ command: string }>;
         viewsContainers?: { activitybar?: Array<{ id: string }> };
         views?: Record<string, Array<{ id: string }>>;
+        viewsWelcome?: Array<{ view: string; contents: string }>;
         menus?: {
           "view/title"?: Array<{ command: string; when?: string }>;
           "view/item/context"?: Array<{ command: string; when?: string }>;
+          commandPalette?: Array<{ command: string; when?: string }>;
         };
       };
     };
@@ -44,10 +44,8 @@ export async function run(): Promise<void> {
       pkg.contributes?.views?.nexwork?.some((item) => item.id === "nexwork.dashboard"),
       "Nexwork dashboard view contribution is missing."
     );
-    assert.ok(
-      pkg.contributes?.views?.nexwork?.some((item) => item.id === "nexwork.workspace"),
-      "Nexwork Workspace tree contribution is missing."
-    );
+    const nexworkViewIds = pkg.contributes?.views?.nexwork?.map((item) => item.id) ?? [];
+    assert.deepEqual(nexworkViewIds, ["nexwork.dashboard", "nexwork.files"], "Nexwork should expose only the primary Dashboard and optional Files view.");
     assert.ok(
       pkg.contributes?.views?.nexwork?.some((item) => item.id === "nexwork.files"),
       "Nexwork Files tree contribution is missing."
@@ -60,12 +58,18 @@ export async function run(): Promise<void> {
       pkg.contributes?.commands?.some((item) => item.command === "nexwork.searchWorkspaceFiles"),
       "Nexwork workspace file search command is missing."
     );
-    const workspaceTitleCommands = pkg.contributes?.menus?.["view/title"]
-      ?.filter((item) => item.when === "view == nexwork.workspace")
-      .map((item) => item.command) ?? [];
-    assert.ok(workspaceTitleCommands.includes("nexwork.scanWorkspace"), "Workspace toolbar scan action is missing.");
-    assert.ok(workspaceTitleCommands.includes("nexwork.searchWorkspaceFiles"), "Workspace toolbar search action is missing.");
-    assert.ok(workspaceTitleCommands.includes("nexwork.openDashboard"), "Workspace toolbar dashboard action is missing.");
+    const contributedCommandIds = pkg.contributes?.commands?.map((item) => item.command) ?? [];
+    assert.ok(contributedCommandIds.includes("nexwork.openDashboard"), "Open Dashboard should be the primary Nexwork command.");
+    assert.ok(!contributedCommandIds.includes("nexwork.revealProject"), "The removed Workspace tree must not leave a reveal-project command.");
+    assert.ok(!contributedCommandIds.includes("nexwork.inspectHistory"), "History should not occupy the command palette.");
+    assert.ok(!contributedCommandIds.includes("nexwork.provisionEnvironment"), "Standalone provisioning should not occupy the command palette.");
+    const hiddenPaletteCommands = new Set((pkg.contributes?.menus?.commandPalette ?? []).filter((item) => item.when === "false").map((item) => item.command));
+    for (const command of contributedCommandIds.filter((id) => id !== "nexwork.openDashboard")) {
+      assert.ok(hiddenPaletteCommands.has(command), `${command} should stay contextual rather than appear globally in the command palette.`);
+    }
+    const dashboardWelcome = pkg.contributes?.viewsWelcome?.find((item) => item.view === "nexwork.dashboard");
+    assert.ok(dashboardWelcome?.contents.includes("command:nexwork.scanWorkspace"), "Dashboard welcome should offer the initial scan.");
+    assert.ok(!dashboardWelcome?.contents.includes("Open Full Dashboard"), "The duplicate full-dashboard action should be removed.");
     const fileTitleCommands = pkg.contributes?.menus?.["view/title"]
       ?.filter((item) => item.when === "view == nexwork.files")
       .map((item) => item.command) ?? [];
@@ -81,124 +85,6 @@ export async function run(): Promise<void> {
       "Files tree reveal action should be available on both files and folders."
     );
     log("activity-bar-contributions: passed");
-
-    // 2a. Native Workspace tree root and leaf semantics.
-    const treeProvider = new NexworkWorkspaceTreeProvider();
-    try {
-      const treeRoots = treeProvider.getChildren();
-      assert.equal(treeRoots.length, 1, "Workspace tree should expose its scan action before the first scan.");
-      assert.equal(treeProvider.getChildren(treeRoots[0]!).length, 0, "Workspace scan action must be a leaf.");
-
-      const treeWorkspaceRoot = path.resolve("nexwork-tree-fixture");
-      const treeProjectRoot = path.join(treeWorkspaceRoot, "app");
-      const packageJsonPath = path.join(treeProjectRoot, "package.json");
-      const treeScanReport: ScanReport = {
-        workspaceRoot: treeWorkspaceRoot,
-        workspaceRoots: [treeWorkspaceRoot],
-        scannedAt: "2026-12-29T00:00:00.000Z",
-        projects: [{
-          root: treeProjectRoot,
-          languages: ["typescript"],
-          manifests: [{
-            kind: "package-json",
-            path: packageJsonPath,
-            name: "tree-fixture",
-            confidence: "high"
-          }],
-          frameworks: ["React"],
-          packageManagers: ["pnpm"]
-        }, {
-          root: path.join(treeWorkspaceRoot, "source-only"),
-          languages: ["python"],
-          manifests: [],
-          frameworks: [],
-          packageManagers: []
-        }],
-        languages: ["python", "typescript"],
-        warnings: [],
-        filesScanned: 1,
-        directoriesScanned: 2,
-        truncated: false,
-        workspaceStateFingerprint: "tree-fixture-scan"
-      };
-      const treeDependencies: DependencyAnalysisReport = {
-        analyzedAt: "2026-12-29T00:00:00.000Z",
-        sourceScanFingerprint: "tree-fixture-scan",
-        stateFingerprint: "tree-fixture-dependencies",
-        projects: [{
-          root: treeProjectRoot,
-          packageManager: "pnpm",
-          packageManagerSource: "lockfile",
-          packageManagerConfidence: "high",
-          dependencies: [{
-            name: "react",
-            declarations: [{
-              type: "production",
-              requestedRange: "^19.0.0",
-              sourceKind: "package-json",
-              sourceManifest: packageJsonPath
-            }],
-            types: ["production"],
-            requestedRanges: ["^19.0.0"],
-            sourceKinds: ["package-json"],
-            sourceManifests: [packageJsonPath],
-            packageManager: "pnpm",
-            installedStatus: "unknown",
-            lockfileStatus: "matched",
-            status: "declared",
-            duplicate: false,
-            conflict: false,
-            invalidRange: false,
-            workspace: false,
-            updateStatus: "unknown",
-            compatibility: {
-              runtime: { status: "unknown", details: [] },
-              framework: { status: "unknown", details: [] }
-            },
-            lockfileVersion: "19.0.0"
-          }],
-          frameworks: ["React"],
-          pythonEnvironmentStatus: "unknown",
-          workspaceMembers: [],
-          scripts: [],
-          warnings: []
-        }],
-        warnings: [],
-        summary: {
-          total: 1, production: 1, development: 0,
-          missing: 0, mismatches: 0, conflicts: 0, invalidRanges: 0, unknown: 0
-        }
-      };
-      const baseDependency = treeDependencies.projects[0]!.dependencies[0]!;
-      treeDependencies.projects[0]!.dependencies = Array.from({ length: 201 }, (_, index) => ({
-        ...baseDependency,
-        name: `react-${index}`
-      }));
-      treeProvider.update(treeScanReport, treeDependencies);
-      const populatedRoots = treeProvider.getChildren();
-      assert.equal(populatedRoots.length, 1);
-      const workspaceProjects = treeProvider.getChildren(populatedRoots[0]!);
-      assert.equal(workspaceProjects.length, 2);
-      const projectItem = workspaceProjects[0];
-      assert.equal(projectItem?.label, "tree-fixture");
-      assert.equal(workspaceProjects[1]?.collapsibleState, vscode.TreeItemCollapsibleState.None);
-      const projectChildren = treeProvider.getChildren(projectItem!);
-      assert.ok(projectChildren.some((item) => item.label === "Manifests"));
-      assert.ok(projectChildren.some((item) => item.label === "Package manager: pnpm"));
-      const dependencyGroup = projectChildren.find((item) => item.label === "Dependencies");
-      assert.ok(dependencyGroup, "Project dependency group is missing.");
-      const dependencyItems = treeProvider.getChildren(dependencyGroup);
-      const dependency = dependencyItems[0];
-      assert.equal(dependency?.label, "react-0");
-      assert.ok(String(dependency?.tooltip).includes("requested ^19.0.0"));
-      assert.ok(String(dependency?.tooltip).includes("locked 19.0.0"));
-      const moreDependencies = dependencyItems[dependencyItems.length - 1];
-      assert.equal(moreDependencies?.label, "+ 1 more dependencies");
-      assert.equal(moreDependencies?.command?.command, "nexwork.openDashboard");
-    } finally {
-      treeProvider.dispose();
-    }
-    log("workspace-tree-project-and-dependency-navigation: passed");
 
     // 2b. Native Files tree browses only the expanded directory.
     const fileWorkspace = vscode.workspace.workspaceFolders?.[0];
@@ -375,31 +261,16 @@ export async function run(): Promise<void> {
       staleTree.dispose();
     }
 
-    // 3. Dashboard opening, closing, and reopening
+    // 3. Open Dashboard focuses the canonical sidebar view without creating editor tabs.
+    const dashboardEditorTabs = (): vscode.Tab[] => vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs)
+      .filter((tab) => tab.label === "Nexwork DevSetup");
     await vscode.commands.executeCommand("nexwork.openDashboard");
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    const dashboardTab = (): vscode.Tab | undefined =>
-      vscode.window.tabGroups.all
-        .flatMap((group) => group.tabs)
-        .find((tab) => tab.label === "Nexwork DevSetup");
-    const waitForDashboardTab = async (): Promise<vscode.Tab | undefined> => {
-      const deadline = Date.now() + 5_000;
-      while (Date.now() < deadline) {
-        const tab = dashboardTab();
-        if (tab) return tab;
-        await new Promise((resolve) => setTimeout(resolve, 100));
-      }
-      return dashboardTab();
-    };
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(dashboardEditorTabs().length, 0, "Open Dashboard must focus the sidebar view, not create a competing editor tab.");
     await vscode.commands.executeCommand("nexwork.openDashboard");
-    const openedDashboard = await waitForDashboardTab();
-    assert.ok(openedDashboard, "The dashboard tab did not open within five seconds.");
-    await vscode.window.tabGroups.close(openedDashboard!);
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    await vscode.commands.executeCommand("nexwork.openDashboard");
-    const reopenedDashboard = await waitForDashboardTab();
-    assert.ok(reopenedDashboard, "The dashboard tab did not reopen within five seconds.");
-    log("open-and-reopen-dashboard: passed");
+    assert.equal(dashboardEditorTabs().length, 0, "Repeated dashboard opens must not create duplicate editor tabs.");
+    log("canonical-dashboard-view-focus: passed");
 
     // 4. Multi-root workspace scanning, dependency analysis, and plan generation
     const folders = vscode.workspace.workspaceFolders ?? [];

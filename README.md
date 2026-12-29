@@ -30,7 +30,7 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - Pure, deterministic setup planner with dependency-aware DAG ordering and unified Environment Repair Engine v2 (`packages/core/src/repair`)
 - Provenance-preserving requirement extraction, deterministic dependency resolution, version-constraint merging/conflict detection, cycle detection, alternative provider matching, and repair-plan metadata integrated directly into `SetupPlan`
 - Unified execution pipeline: `environment-provision` operations execute through `ExecutionPolicy`, `ApprovalManager`, `ExecutionCoordinator` (serialized per DAG layer to avoid package-manager lock contention), `OperationRegistry`, and `FileOperationJournal`, with separate command-completion and post-install read-only probe verification statuses (`succeeded` vs `verification_failed`)
-- Native Workspace tree for detected projects, manifests, package managers and dependencies, plus a separate lazy Files tree for direct folder/file browsing
+- A single Dashboard for detected projects, dependencies and setup, plus an optional lazy Files view for direct folder/file browsing
 - Dashboard section navigation and project/dependency filtering without building a second file index
 - Setup Center with real plan generation, Environment Requirements & Repair Graph view, action lifecycle state badges, action details, stale warnings, and optional exclusion controls
 - Plan stale detection tied to scanner, dependency, and environment-inventory state fingerprints

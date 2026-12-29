@@ -45,7 +45,6 @@ import {
   isWebviewMessage
 } from "../messaging/webviewProtocol.js";
 import { mergeTrustedExecutableRoots } from "../security/trustedExecutableRoots.js";
-import type { NexworkWorkspaceTreeProvider } from "./workspaceTreeProvider.js";
 import { VsCodeFileTreeSource, type FileTreeSource } from "./fileTreeProvider.js";
 
 function isAbortError(error: unknown): boolean {
@@ -63,11 +62,9 @@ function throwIfScanCancelled(signal?: AbortSignal): void {
 export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   static readonly viewType = "nexwork.dashboard";
   private view?: vscode.WebviewView;
-  private panel: vscode.WebviewPanel | undefined;
   private messageQueue: Promise<void> = Promise.resolve();
   private responseWebview: vscode.Webview | undefined;
   private scanController: AbortController | undefined;
-  private workspaceTreeProvider: NexworkWorkspaceTreeProvider | undefined;
   private statusBarItem: vscode.StatusBarItem | undefined;
   private fileTreeSource: FileTreeSource = new VsCodeFileTreeSource();
   private lastScanState:
@@ -126,34 +123,8 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     });
   }
 
-  openDashboard(): void {
-    if (this.panel) {
-      this.panel.reveal();
-      return;
-    }
-    const panel = vscode.window.createWebviewPanel(
-      "nexworkDashboard",
-      "Nexwork DevSetup",
-      vscode.ViewColumn.One,
-      {
-        enableScripts: true,
-        localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, "dist")]
-      }
-    );
-    this.panel = panel;
-    this.configureWebview(panel.webview);
-    const messageSubscription = panel.webview.onDidReceiveMessage(
-      (message: unknown) => this.enqueueWebviewMessage(message, panel.webview)
-    );
-    panel.onDidDispose(() => {
-      messageSubscription.dispose();
-      if (this.panel === panel) this.panel = undefined;
-    });
-  }
-
-  setWorkspaceTreeProvider(provider: NexworkWorkspaceTreeProvider): void {
-    this.workspaceTreeProvider = provider;
-    if (this.lastScanState) provider.update(this.lastScanState.report, this.lastScanState.dependencies);
+  async openDashboard(): Promise<void> {
+    await vscode.commands.executeCommand("workbench.views.focus", NexworkDashboardProvider.viewType);
   }
 
   setFileTreeSource(source: FileTreeSource): void {
@@ -246,7 +217,6 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
             architecture: process.arch
           });
           this.lastScanState = { report, dependencies, plan, environmentInventory };
-          this.workspaceTreeProvider?.update(report, dependencies);
           this.showScanSummary(report, dependencies);
           await this.postReport(report, dependencies, plan, environmentInventory);
           if (!dashboardWasOpen) {
@@ -972,7 +942,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   }
 
   private getWebview(): vscode.Webview | undefined {
-    return this.responseWebview ?? this.panel?.webview ?? this.view?.webview;
+    return this.responseWebview ?? this.view?.webview;
   }
 
   private getHtml(webview: vscode.Webview): string {
