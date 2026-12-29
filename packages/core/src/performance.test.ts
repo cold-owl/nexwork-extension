@@ -15,6 +15,8 @@ describe("performance budgets", () => {
     expect(balanced.maxScanFiles).toBeLessThan(deep.maxScanFiles);
     expect(low.maxDirectoryEntries).toBeLessThan(balanced.maxDirectoryEntries);
     expect(balanced.maxDirectoryEntries).toBeLessThan(deep.maxDirectoryEntries);
+    expect(low.maxScanDirectories).toBeLessThan(balanced.maxScanDirectories);
+    expect(balanced.maxScanDirectories).toBeLessThan(deep.maxScanDirectories);
     expect(low.probeConcurrency).toBe(2);
     expect(balanced.probeConcurrency).toBe(4);
     expect(deep.probeConcurrency).toBeGreaterThan(balanced.probeConcurrency);
