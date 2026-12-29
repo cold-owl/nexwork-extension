@@ -4,9 +4,9 @@ Nexwork is designed to remain idle until the user opens its view or invokes a co
 
 ## Profiles
 
-The setting `nexwork.performanceProfile` controls bounded work. It does not weaken execution policy, trust checks or approval requirements.
+The setting `nexwork.performanceProfile` controls bounded work. Its default is `auto`: machines with less than 8 GiB physical RAM use Low Resource, and other machines use Balanced. Deep Discovery remains an explicit opt-in. It does not weaken execution policy, trust checks or approval requirements.
 
-| Budget | Low Resource | Balanced (default) | Deep Discovery |
+| Budget | Low Resource | Balanced | Deep Discovery |
 |---|---:|---:|---:|
 | Maximum scanned files per root | 12,000 | 30,000 | 50,000 |
 | Maximum directory depth | 16 | 20 | 25 |

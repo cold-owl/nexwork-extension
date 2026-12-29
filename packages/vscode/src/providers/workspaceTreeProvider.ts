@@ -85,7 +85,7 @@ export class NexworkWorkspaceTreeItem extends vscode.TreeItem {
 
 function createProjectItem(project: ScanReport["projects"][number]): NexworkWorkspaceTreeItem {
   const packageManifest = project.manifests.find((manifest) => manifest.name);
-  const projectName = packageManifest?.name ?? path.basename(project.root) || project.root;
+  const projectName = packageManifest?.name ?? (path.basename(project.root) || project.root);
   const manifestItems = project.manifests
     .slice()
     .sort((left, right) => left.path.localeCompare(right.path))

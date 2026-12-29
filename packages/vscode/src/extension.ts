@@ -14,6 +14,7 @@ export function activate(context: vscode.ExtensionContext): NexworkDashboardProv
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(NexworkDashboardProvider.viewType, provider),
+    workspaceTree,
     vscode.window.createTreeView(NexworkWorkspaceTreeProvider.viewType, {
       treeDataProvider: workspaceTree,
       showCollapseAll: true
