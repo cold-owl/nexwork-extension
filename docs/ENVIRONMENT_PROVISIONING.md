@@ -57,7 +57,9 @@ This is a controlled first adapter layer, not universal machine provisioning. It
 yet cover every runtime, SDK, native library, package-manager distribution, version manager,
 service or driver. Linux mappings currently cover common runtimes and build tools through
 APT, DNF and Pacman; the resolver selects a mapping only when exactly one matching package
-manager executable is present in the bounded PATH inventory. It does not infer a distribution,
-choose between multiple detected package databases, or silently substitute another manager. Other managers such as Zypper, APK and Nix remain unsupported.
+manager executable is present in the bounded PATH inventory. The public
+`EnvironmentProvisioner.resolve()` API also requires detected manager names whenever multiple
+mappings exist. It does not infer a distribution, choose between multiple detected package
+databases, or silently substitute another manager. Other managers such as Zypper, APK and Nix remain unsupported.
 Windows machine-scope packages and Visual Studio workloads remain manual. Missing catalogue
 mappings are surfaced as unresolved rather than guessed.
