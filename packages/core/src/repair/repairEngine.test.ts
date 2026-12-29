@@ -475,6 +475,32 @@ describe("dependency resolution", () => {
     expect(javaMatch.requirements[0]?.resolvedProvider?.version).toBe("21.0.5");
   });
 
+
+  it("does not resolve Python 3.12 pins to the curated Python 3.14 package family", () => {
+    const inventory = {
+      ...makeInventory("C:\\workspace", [
+        { entryId: "runtime.python", entryName: "Python", probeId: "python", status: "unavailable" }
+      ]),
+      observations: [{ name: "winget", source: "executable" as const, location: "C:\\Windows\\winget.exe" }]
+    };
+    const mismatch = resolveRepairDependencies({
+      platform: "windows",
+      requirements: [makeReq("runtime.python", "Python", { versionConstraint: "3.12.8" })],
+      inventory
+    });
+    expect(mismatch.requirements[0]?.status).toBe("unsupported");
+    expect(mismatch.requirements[0]?.reason).toContain("installs Python 3.14");
+    expect(mismatch.requirements[0]?.resolvedProvider?.version).toBeUndefined();
+
+    const exact = resolveRepairDependencies({
+      platform: "windows",
+      requirements: [makeReq("runtime.python", "Python", { versionConstraint: "3.14.2" })],
+      inventory
+    });
+    expect(exact.requirements[0]?.status).toBe("missing");
+    expect(exact.requirements[0]?.resolvedProvider?.version).toBe("3.14.2");
+  });
+
   it("does not propose a Windows install when WinGet is absent from machine inventory", () => {
     const inventory = {
       ...makeInventory("C:\\workspace", [

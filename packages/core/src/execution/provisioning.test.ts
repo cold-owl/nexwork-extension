@@ -121,6 +121,26 @@ describe("EnvironmentProvisioner", () => {
     expect(dotnetMatch.valid).toBe(true);
   });
 
+
+  it("supports exact Python patch pins only for the curated Python 3.14 WinGet family", () => {
+    const provisioner = new EnvironmentProvisioner();
+    const supported = provisioner.resolve([
+      { entryId: "runtime.python", version: "3.14.2" }
+    ], "windows");
+    expect(supported.valid).toBe(true);
+    expect(supported.actions[0]?.packageId).toBe("Python.Python.3.14");
+    expect(buildPackageCommand(supported.actions[0]!).args).toContain("--version");
+    expect(buildPackageCommand(supported.actions[0]!).args).toContain("3.14.2");
+
+    for (const version of ["3.13.7", "3.12.8", "3.14"]) {
+      const unsupported = provisioner.resolve([
+        { entryId: "runtime.python", version }
+      ], "windows");
+      expect(unsupported.valid, version).toBe(false);
+      expect(unsupported.unresolved[0]?.reason).toContain("Python 3.14");
+    }
+  });
+
   it("supports exact WinGet pins for additional curated toolchains", () => {
     const provisioner = new EnvironmentProvisioner();
     const cases = [

@@ -318,9 +318,12 @@ export function resolveRepairDependencies(
         else unsupportedEntryIds.push(item.entryId);
       } else if (constraintMerge.merged && (!resolvedProvider.supportsVersionPin || !resolvedProvider.version)) {
         status = "unsupported";
-        reason = resolvedProvider.supportsVersionPin && platformMapping?.versionMajor !== undefined && requestedExactVersion
-          ? `The curated ${resolvedProvider.manager} package mapping installs major ${platformMapping.versionMajor}; it cannot provide requested major ${requestedExactVersion.split(".")[0]}.`
-          : resolvedProvider.supportsVersionPin
+        reason = resolvedProvider.supportsVersionPin && platformMapping?.versionMajorMinor !== undefined && requestedExactVersion &&
+          requestedExactVersion.split(".").slice(0, 2).join(".") !== platformMapping.versionMajorMinor
+          ? `The curated ${resolvedProvider.manager} package mapping installs Python ${platformMapping.versionMajorMinor}; it cannot provide requested version family ${requestedExactVersion.split(".").slice(0, 2).join(".")}.`
+          : resolvedProvider.supportsVersionPin && platformMapping?.versionMajor !== undefined && requestedExactVersion
+            ? `The curated ${resolvedProvider.manager} package mapping installs major ${platformMapping.versionMajor}; it cannot provide requested major ${requestedExactVersion.split(".")[0]}.`
+            : resolvedProvider.supportsVersionPin
             ? `The ${resolvedProvider.manager} adapter only supports exact semantic-version pins; ${constraintMerge.merged} cannot be safely translated into an exact package version.`
             : `The ${resolvedProvider.manager} adapter cannot guarantee version ${constraintMerge.merged}; refusing an unpinned install.`;
         unsupportedEntryIds.push(item.entryId);

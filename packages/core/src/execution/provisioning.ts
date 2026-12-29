@@ -27,6 +27,8 @@ export interface ProvisioningPackageTarget {
   versionStrategy?: "winget-exact" | "apt-exact" | "dnf-exact" | "zypper-exact";
   /** Optional package-family major version. Prevents a pinned SDK/JDK from crossing majors. */
   versionMajor?: number;
+  /** Optional fixed major/minor family (for example Python 3.14). */
+  versionMajorMinor?: string;
 }
 
 export interface ProvisioningPackage {
@@ -53,6 +55,10 @@ export function canPinExactVersion(
   const version = normalizePinnedVersion(value);
   if (!version || !target.versionStrategy) return false;
   if (target.versionMajor !== undefined && Number(version.split(".")[0]) !== target.versionMajor) {
+    return false;
+  }
+  if (target.versionMajorMinor !== undefined &&
+    version.split(".").slice(0, 2).join(".") !== target.versionMajorMinor) {
     return false;
   }
   return true;
@@ -113,7 +119,12 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     ]
   } },
   { entryId: "runtime.python", displayName: "Python 3", packages: {
-    windows: { manager: "winget", packageId: "Python.Python.3.14" },
+    windows: {
+      manager: "winget",
+      packageId: "Python.Python.3.14",
+      versionStrategy: "winget-exact",
+      versionMajorMinor: "3.14"
+    },
     linux: { manager: "apt-get", packageId: "python3", requiresElevation: true, versionStrategy: "apt-exact" },
     macos: { manager: "brew", packageId: "python" }
   }, alternativePackages: {
@@ -382,9 +393,12 @@ export class EnvironmentProvisioner {
             ? `The ${target.manager} adapter cannot guarantee version ${requirement.version}; refusing an unpinned install.`
             : !pinnedVersion
               ? `The ${target.manager} adapter requires a complete exact semantic version; ${requirement.version} is a range, tag, partial version or unsupported format.`
-              : target.versionMajor !== undefined && requestedMajor !== target.versionMajor
-                ? `The curated ${target.manager} package mapping installs major ${target.versionMajor}; it cannot provide requested major ${requestedMajor}.`
-                : `The ${target.manager} adapter cannot guarantee version ${requirement.version}.`
+              : target.versionMajorMinor !== undefined &&
+                  pinnedVersion!.split(".").slice(0, 2).join(".") !== target.versionMajorMinor
+                ? `The curated ${target.manager} package mapping installs Python ${target.versionMajorMinor}; it cannot provide requested version family ${pinnedVersion!.split(".").slice(0, 2).join(".")}.`
+                : target.versionMajor !== undefined && requestedMajor !== target.versionMajor
+                  ? `The curated ${target.manager} package mapping installs major ${target.versionMajor}; it cannot provide requested major ${requestedMajor}.`
+                  : `The ${target.manager} adapter cannot guarantee version ${requirement.version}.`
         });
         return;
       }
@@ -626,7 +640,9 @@ export function validateProvisioningCatalog(catalog: readonly ProvisioningPackag
             target.versionStrategy === "zypper-exact" && target.manager === "zypper" && platform === "linux"
           ) ||
           (target.versionMajor !== undefined &&
-            (!Number.isSafeInteger(target.versionMajor) || target.versionMajor < 1))) {
+            (!Number.isSafeInteger(target.versionMajor) || target.versionMajor < 1)) ||
+          (target.versionMajorMinor !== undefined &&
+            (!/^\d+\.\d+$/u.test(target.versionMajorMinor) || !target.versionStrategy))) {
         throw new Error(`Provisioning entry ${item.entryId} maps a package manager to the wrong platform.`);
       }
     }
