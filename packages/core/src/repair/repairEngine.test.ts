@@ -771,6 +771,46 @@ describe("requirement extraction", () => {
     expect(result.requirements[0]?.status).not.toBe("satisfied");
   });
 
+  it("stops requirement extraction when cancellation arrives during a manifest read", async () => {
+    const root = await makeTempDir();
+    const controller = new AbortController();
+    let releaseRead!: () => void;
+    let markReadStarted!: () => void;
+    const readStarted = new Promise<void>((resolve) => {
+      markReadStarted = resolve;
+    });
+    const readGate = new Promise<void>((resolve) => {
+      releaseRead = resolve;
+    });
+    const scan = makeScanReport(root, {
+      projects: [{
+        root,
+        languages: [],
+        manifests: [{ kind: "node-version", path: path.join(root, ".nvmrc") }],
+        frameworks: [],
+        packageManagers: []
+      }]
+    });
+
+    const extraction = extractEnvironmentRequirements(scan, undefined, {
+      signal: controller.signal,
+      readFile: async () => {
+        markReadStarted();
+        await readGate;
+        return "22.13.1";
+      }
+    });
+
+    try {
+      await readStarted;
+      controller.abort();
+      releaseRead();
+      await expect(extraction).rejects.toMatchObject({ name: "AbortError" });
+    } finally {
+      releaseRead();
+    }
+  });
+
   it("requires a C++ compiler rather than accepting a C-only GCC installation", async () => {
     const root = await makeTempDir();
     const scan = makeScanReport(root, {
