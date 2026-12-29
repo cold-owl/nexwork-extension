@@ -1076,13 +1076,31 @@ function RepairRequirementRow(props: {
         {requirement.resolvedExecutable && (
           <p>Executable: <code>{requirement.resolvedExecutable}</code></p>
         )}
+        {requirement.versionConstraints.length > 0 && (
+          <div className="version-constraints">
+            <strong>Declared version constraints</strong>
+            <ul>
+              {requirement.versionConstraints.map((constraint, index) => (
+                <li key={`${constraint}-${index}`}><code>{constraint}</code></li>
+              ))}
+            </ul>
+          </div>
+        )}
         {requirement.resolvedProvider && (
-          <p>
-            Provider: <code>{requirement.resolvedProvider.manager}</code> · Package:{" "}
-            <code>{requirement.resolvedProvider.packageId}</code> · Scope: {requirement.resolvedProvider.scope}
-            {requirement.resolvedProvider.requiresElevation ? " (requires already-elevated host)" : ""}
-            {requirement.resolvedProvider.version ? ` · Exact version pin: ${requirement.resolvedProvider.version}` : ""}
-          </p>
+          <div className="provider-capability">
+            <p>
+              Provider: <code>{requirement.resolvedProvider.manager}</code> · Package:{" "}
+              <code>{requirement.resolvedProvider.packageId}</code> · Scope: {requirement.resolvedProvider.scope}
+              {requirement.resolvedProvider.requiresElevation ? " (requires already-elevated host)" : ""}
+            </p>
+            <p className="muted-summary">
+              Exact-version pinning: {requirement.resolvedProvider.version
+                ? `guaranteed by this adapter at ${requirement.resolvedProvider.version}`
+                : requirement.resolvedProvider.supportsVersionPin
+                  ? "adapter supports exact pins, but the declared requirement cannot be translated into a safe exact version"
+                  : "not supported by this adapter; Nexwork will not substitute an unpinned latest release"}
+            </p>
+          </div>
         )}
         {requirement.alternatives.length > 0 && (
           <p>Alternatives: {requirement.alternatives.join(", ")}</p>
@@ -1098,6 +1116,7 @@ function RepairRequirementRow(props: {
             {requirement.provenance.map((prov, index) => (
               <li key={`${prov.source}-${prov.location}-${index}`}>
                 <strong>{prov.source}</strong> ({relativeLabel(workspaceRoot, prov.location)}): {prov.detail}
+                {prov.versionConstraint && <> · Version: <code>{prov.versionConstraint}</code></>}
               </li>
             ))}
           </ul>

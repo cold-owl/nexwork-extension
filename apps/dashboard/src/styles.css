@@ -253,3 +253,23 @@ button:focus-visible { outline-color: var(--vscode-focusBorder, #8fe9ff); }
   .project-filter { grid-template-columns: 1fr; }
   .project-filter button { justify-self: start; }
 }
+
+/* Explain source constraints separately from installed versions and installer capability. */
+
+.version-constraints {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--vscode-panel-border, #273140);
+  border-radius: 6px;
+}
+.version-constraints > strong { display: block; margin-bottom: 6px; }
+.version-constraints ul { margin: 0; padding-left: 20px; }
+.version-constraints li + li { margin-top: 4px; }
+.version-constraints code { overflow-wrap: anywhere; }
+.provider-capability {
+  margin: 10px 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--vscode-panel-border, #273140);
+}
+.provider-capability p { margin: 4px 0; }
+.provenance-list code { overflow-wrap: anywhere; }
