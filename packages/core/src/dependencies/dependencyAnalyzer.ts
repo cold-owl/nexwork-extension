@@ -1673,21 +1673,26 @@ async function readInstalledPythonPackages(
     }
     return { packages: result, environmentStatus: environment.status, warnings };
   }
+  const declaredNames = new Set(declarations.map((item) => normalizePackageName(item.name)));
+  if (declaredNames.size === 0) {
+    return { packages: result, environmentStatus: "available", warnings };
+  }
+  let handle;
   try {
-    const entries = await fs.readdir(environment.sitePackages, { withFileTypes: true });
-    for (const entry of entries.filter((item) => item.isDirectory() && item.name.endsWith(".dist-info"))) {
+    handle = await fs.opendir(environment.sitePackages);
+    while (true) {
       throwIfAborted(signal, "Dependency analysis cancelled.");
+      const entry = await handle.read();
+      if (!entry) break;
+      if (!entry.isDirectory() || !entry.name.endsWith(".dist-info")) continue;
+      const metadataPath = path.join(environment.sitePackages, entry.name, "METADATA");
       try {
-        const metadata = await readUtf8FileBounded(path.join(environment.sitePackages, entry.name, "METADATA"), maxMetadataFileBytes);
+        const metadata = await readUtf8FileBounded(metadataPath, maxMetadataFileBytes);
         const fields = parseMetadata(metadata);
         const name = fields.get("Name");
-        if (!name) {
-          continue;
-        }
+        if (!name) continue;
         const normalized = normalizePackageName(name);
-        if (!declarations.some((item) => normalizePackageName(item.name) === normalized)) {
-          continue;
-        }
+        if (!declaredNames.has(normalized)) continue;
         const version = fields.get("Version");
         const requiresPython = fields.get("Requires-Python");
         result.set(normalized, {
@@ -1696,20 +1701,24 @@ async function readInstalledPythonPackages(
           ...(requiresPython ? { requiresPython } : {})
         });
       } catch (error) {
+        if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
         warnings.push({
-          path: path.join(environment.sitePackages, entry.name, "METADATA"),
+          path: metadataPath,
           message: error instanceof Error ? error.message : "Unable to read Python package metadata",
           kind: "malformed"
         });
       }
     }
   } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
     warnings.push({
       path: environment.sitePackages,
       message: error instanceof Error ? error.message : "Unable to read Python environment",
       kind: "malformed"
     });
     return { packages: result, environmentStatus: "unknown", warnings };
+  } finally {
+    await handle?.close().catch(() => undefined);
   }
   return { packages: result, environmentStatus: "available", warnings };
 }
