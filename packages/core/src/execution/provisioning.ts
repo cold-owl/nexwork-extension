@@ -309,7 +309,7 @@ export class EnvironmentProvisioner {
           entryId,
           reason: availableManagers.length > 0
             ? `No curated ${platform} package mapping matches the detected package managers (${availableManagers.join(", ")}).`
-            : `No safe ${platform} package adapter is registered.`
+            : `No detected package manager has a safe ${platform} package mapping.`
         });
         return;
       }
