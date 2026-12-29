@@ -71,6 +71,37 @@ describe("WorkspaceScanner", () => {
     expect(report.filesScanned).toBe(0);
   });
 
+
+  it("detects Deno, Dart and Swift version files and infers their ecosystems", async () => {
+    const root = await fixture();
+    const denoRoot = path.join(root, "deno");
+    const dartRoot = path.join(root, "dart");
+    const swiftRoot = path.join(root, "swift");
+    await mkdir(denoRoot, { recursive: true });
+    await mkdir(dartRoot, { recursive: true });
+    await mkdir(swiftRoot, { recursive: true });
+    await writeFile(path.join(denoRoot, ".deno-version"), "2.1.4\n");
+    await writeFile(path.join(denoRoot, "deno.json"), "{}");
+    await writeFile(path.join(dartRoot, ".dart-version"), "3.6.1\n");
+    await writeFile(path.join(dartRoot, "pubspec.yaml"), "name: sample\n");
+    await writeFile(path.join(swiftRoot, ".swift-version"), "6.0.2\n");
+    await writeFile(path.join(swiftRoot, "Package.swift"), "// swift-tools-version: 5.10\n");
+
+    const report = await new WorkspaceScanner().scan(root);
+    const projectFor = (projectRoot: string) =>
+      report.projects.find((project) => project.root === projectRoot);
+
+    expect(projectFor(denoRoot)?.manifests.map((manifest) => manifest.kind))
+      .toEqual(expect.arrayContaining(["deno-version", "deno"]));
+    expect(projectFor(denoRoot)?.inferredLanguages).toContain("javascript");
+    expect(projectFor(dartRoot)?.manifests.map((manifest) => manifest.kind))
+      .toEqual(expect.arrayContaining(["dart-version", "pubspec"]));
+    expect(projectFor(dartRoot)?.inferredLanguages).toContain("dart");
+    expect(projectFor(swiftRoot)?.manifests.map((manifest) => manifest.kind))
+      .toEqual(expect.arrayContaining(["swift-version", "swift-package"]));
+    expect(projectFor(swiftRoot)?.inferredLanguages).toContain("swift");
+  });
+
   it("detects mixed ecosystems and frameworks without executing project code", async () => {
     const root = await fixture();
     await mkdir(path.join(root, "src"));

@@ -38,6 +38,8 @@ describe("EnvironmentLibrary", () => {
     expect(ENVIRONMENT_CATALOG.length).toBeGreaterThanOrEqual(100);
     expect(ENVIRONMENT_CATALOG.some((entry) => entry.id === "package-manager.zypper")).toBe(true);
     expect(ENVIRONMENT_CATALOG.some((entry) => entry.id === "package-manager.apk")).toBe(true);
+    expect(ENVIRONMENT_CATALOG.some((entry) => entry.id === "runtime.dart")).toBe(true);
+    expect(ENVIRONMENT_CATALOG.some((entry) => entry.id === "runtime.swift")).toBe(true);
     expect(new Set(ENVIRONMENT_CATALOG.map((entry) => entry.id)).size)
       .toBe(ENVIRONMENT_CATALOG.length);
   });

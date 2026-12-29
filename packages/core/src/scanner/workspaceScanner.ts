@@ -754,7 +754,8 @@ function inferLanguagesFromManifests(
     manifest.kind === "bun-lock" ||
     manifest.kind === "pnpm-workspace" ||
     manifest.kind === "node-version" ||
-    manifest.kind === "deno"
+    manifest.kind === "deno" ||
+    manifest.kind === "deno-version"
   );
   if (hasNodeManifest && !confirmed.has("javascript") && !confirmed.has("typescript")) {
     inferred.add("javascript");
