@@ -26,6 +26,7 @@ export async function run(): Promise<void> {
         commands?: Array<{ command: string }>;
         viewsContainers?: { activitybar?: Array<{ id: string }> };
         views?: Record<string, Array<{ id: string }>>;
+        menus?: { "view/title"?: Array<{ command: string; when?: string }> };
       };
     };
     assert.ok(
@@ -44,6 +45,12 @@ export async function run(): Promise<void> {
       pkg.contributes?.commands?.some((item) => item.command === "nexwork.searchWorkspaceFiles"),
       "Nexwork workspace file search command is missing."
     );
+    const workspaceTitleCommands = pkg.contributes?.menus?.["view/title"]
+      ?.filter((item) => item.when === "view == nexwork.workspace")
+      .map((item) => item.command) ?? [];
+    assert.ok(workspaceTitleCommands.includes("nexwork.scanWorkspace"), "Workspace toolbar scan action is missing.");
+    assert.ok(workspaceTitleCommands.includes("nexwork.searchWorkspaceFiles"), "Workspace toolbar search action is missing.");
+    assert.ok(workspaceTitleCommands.includes("nexwork.openDashboard"), "Workspace toolbar dashboard action is missing.");
     log("activity-bar-contributions: passed");
 
     // 3. Dashboard opening, closing, and reopening
