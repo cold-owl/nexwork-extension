@@ -5,7 +5,7 @@ import * as vscode from "vscode";
 import type { DependencyAnalysisReport, ScanReport } from "@nexwork/core";
 import type { NexworkDashboardProvider } from "../../providers/dashboardProvider.js";
 import { NexworkWorkspaceTreeProvider } from "../../providers/workspaceTreeProvider.js";
-import { NexworkFileTreeProvider } from "../../providers/fileTreeProvider.js"; 
+import { NexworkFileTreeProvider, VsCodeFileTreeSource } from "../../providers/fileTreeProvider.js"; 
 import type { FileTreeSource } from "../../providers/fileTreeProvider.js";
 
 export async function run(): Promise<void> {
@@ -200,6 +200,24 @@ export async function run(): Promise<void> {
       await fs.mkdir(path.join(fileFixturePath, "nested"), { recursive: true });
       await fs.writeFile(path.join(fileFixturePath, "root.txt"), "root");
       await fs.writeFile(path.join(fileFixturePath, "nested", "child.txt"), "child");
+      const searchableName = "nexwork-search-fixture-" + String(Date.now()) + ".txt";
+      await fs.writeFile(path.join(fileFixturePath, searchableName), "search");
+
+      const fileSource = new VsCodeFileTreeSource();
+      const searchCancellation = new vscode.CancellationTokenSource();
+      try {
+        const searchResults = await fileSource.searchFiles(
+          searchableName.replace(/\.txt$/u, ""),
+          10,
+          searchCancellation.token
+        );
+        assert.ok(
+          searchResults.some((uri) => uri.fsPath === path.join(fileFixturePath, searchableName)),
+          "The shared file source did not return the workspace filename search result."
+        );
+      } finally {
+        searchCancellation.dispose();
+      }
 
       const fileRoots = await fileTreeProvider.getChildren();
       const fileRoot = fileRoots.find((item) =>
