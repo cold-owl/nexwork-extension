@@ -215,6 +215,23 @@ describe("WorkspaceScanner", () => {
     expect(report.filesScanned).toBe(0);
   });
 
+  it("bounds nested-project inspection across generated folders and reports truncation", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, "build", "alpha"), { recursive: true });
+    await mkdir(path.join(root, "build", "beta"), { recursive: true });
+    await mkdir(path.join(root, "build", "gamma"), { recursive: true });
+
+    const report = await new WorkspaceScanner({
+      maxNestedProjectProbeEntries: 2
+    }).scan(root);
+
+    expect(report.projects).toHaveLength(0);
+    expect(report.truncated).toBe(true);
+    expect(report.warnings.some((warning) =>
+      warning.message.includes("Nested-project inspection limit reached")
+    )).toBe(true);
+  });
+
   it("preserves nested projects inside generated directories", async () => {
     const root = await fixture();
     await mkdir(path.join(root, "build", "nested", "src"), { recursive: true });
