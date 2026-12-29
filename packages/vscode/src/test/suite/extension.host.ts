@@ -263,7 +263,7 @@ export async function run(): Promise<void> {
       pagedFileTree.loadMore(largeFolder!.resourceUri);
       const finalPage = await pagedFileTree.getChildren(largeFolder!);
       assert.equal(finalPage.length, 5, "Final page should expose all entries without a load-more row.");
-      assert.equal(pageReads, 3, "Each directory read should happen only when its folder is expanded or paged.");
+      assert.equal(pageReads, 2, "Each directory should be read once per refresh, regardless of pagination.");
       log("large-folder-pagination: passed");
     } finally {
       pagedFileTree.dispose();

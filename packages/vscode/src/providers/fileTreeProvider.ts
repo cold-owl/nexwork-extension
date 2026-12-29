@@ -1,6 +1,13 @@
 import * as vscode from "vscode";
 
 const DEFAULT_DIRECTORY_PAGE_SIZE = 500;
+const MAX_CACHED_DIRECTORIES = 16;
+
+interface CachedFileTreeEntry {
+  name: string;
+  uri: vscode.Uri;
+  isDirectory: boolean;
+}
 
 export interface FileTreeRoot {
   name: string;
@@ -32,14 +39,21 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
   private readonly emitter = new vscode.EventEmitter<NexworkFileTreeItem | undefined>();
   readonly onDidChangeTreeData = this.emitter.event;
   private readonly visibleLimits = new Map<string, number>();
+  private readonly directoryCache = new Map<string, CachedFileTreeEntry[]>();
+  private readonly pageSize: number;
 
   constructor(
     private readonly source: FileTreeSource = new VsCodeFileTreeSource(),
-    private readonly pageSize = DEFAULT_DIRECTORY_PAGE_SIZE
-  ) {}
+    pageSize = DEFAULT_DIRECTORY_PAGE_SIZE
+  ) {
+    this.pageSize = Number.isSafeInteger(pageSize) && pageSize > 0
+      ? pageSize
+      : DEFAULT_DIRECTORY_PAGE_SIZE;
+  }
 
   refresh(): void {
     this.visibleLimits.clear();
+    this.directoryCache.clear();
     this.emitter.fire(undefined);
   }
 
@@ -79,41 +93,53 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
 
     if (!element.isDirectory || !element.resourceUri) return [];
 
-    let entries: [string, vscode.FileType][];
-    try {
-      entries = [...await this.source.readDirectory(element.resourceUri)];
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to read this folder.";
-      return [new NexworkFileTreeItem(
-        "Unable to read folder",
-        vscode.TreeItemCollapsibleState.None,
-        undefined,
-        false,
-        "nexworkFileNotice",
-        message
-      )];
-    }
-
-    const visibleEntries = entries
-      .filter(([name, type]) =>
-        name !== "." &&
-        name !== ".." &&
-        (type & vscode.FileType.SymbolicLink) === 0
-      )
-      .map(([name, type]) => ({
-        name,
-        uri: vscode.Uri.joinPath(element.resourceUri!, name),
-        isDirectory: (type & vscode.FileType.Directory) !== 0
-      }))
-      .sort((left, right) => {
-        if (left.isDirectory !== right.isDirectory) return left.isDirectory ? -1 : 1;
-        return left.name.localeCompare(right.name, undefined, {
-          numeric: true,
-          sensitivity: "base"
-        });
-      });
-
     const directoryKey = element.resourceUri.toString();
+    let visibleEntries = this.directoryCache.get(directoryKey);
+    if (visibleEntries) {
+      // Refresh the cache's recency so frequently browsed folders remain warm.
+      this.directoryCache.delete(directoryKey);
+      this.directoryCache.set(directoryKey, visibleEntries);
+    } else {
+      let entries: readonly [string, vscode.FileType][];
+      try {
+        entries = await this.source.readDirectory(element.resourceUri);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unable to read this folder.";
+        return [new NexworkFileTreeItem(
+          "Unable to read folder",
+          vscode.TreeItemCollapsibleState.None,
+          undefined,
+          false,
+          "nexworkFileNotice",
+          message
+        )];
+      }
+
+      visibleEntries = entries
+        .filter(([name, type]) =>
+          name !== "." &&
+          name !== ".." &&
+          (type & vscode.FileType.SymbolicLink) === 0
+        )
+        .map(([name, type]) => ({
+          name,
+          uri: vscode.Uri.joinPath(element.resourceUri!, name),
+          isDirectory: (type & vscode.FileType.Directory) !== 0
+        }))
+        .sort((left, right) => {
+          if (left.isDirectory !== right.isDirectory) return left.isDirectory ? -1 : 1;
+          return left.name.localeCompare(right.name, undefined, {
+            numeric: true,
+            sensitivity: "base"
+          });
+        });
+      this.directoryCache.set(directoryKey, visibleEntries);
+      while (this.directoryCache.size > MAX_CACHED_DIRECTORIES) {
+        const oldest = this.directoryCache.keys().next().value;
+        if (oldest === undefined) break;
+        this.directoryCache.delete(oldest);
+      }
+    }
     const visibleLimit = this.visibleLimits.get(directoryKey) ?? this.pageSize;
     const shownEntries = visibleEntries.slice(0, visibleLimit);
     const children = shownEntries.map((entry) => new NexworkFileTreeItem(
