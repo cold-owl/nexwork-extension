@@ -1,6 +1,7 @@
 export type WebviewMessage =
   | { type: "ready" }
   | { type: "scan" }
+  | { type: "cancel-scan" }
   | { type: "exclude-action"; planId: string; actionId: string }
   | { type: "include-action"; planId: string; actionId: string }
   | { type: "run-preflight"; planId: string }
@@ -13,7 +14,7 @@ export function isWebviewMessage(value: unknown): value is WebviewMessage {
   if (!isRecord(value) || typeof value.type !== "string") {
     return false;
   }
-  if (value.type === "ready" || value.type === "scan" ||
+  if (value.type === "ready" || value.type === "scan" || value.type === "cancel-scan" ||
       value.type === "cancel-execution" || value.type === "history") {
     return true;
   }

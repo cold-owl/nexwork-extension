@@ -12,6 +12,7 @@ describe("webview protocol", () => {
     })).toBe(true);
     expect(isWebviewMessage({ type: "start-execution", planId: "plan" })).toBe(true);
     expect(isWebviewMessage({ type: "cancel-execution" })).toBe(true);
+    expect(isWebviewMessage({ type: "cancel-scan" })).toBe(true);
     expect(isWebviewMessage({ type: "history" })).toBe(true);
   });
 
@@ -19,5 +20,6 @@ describe("webview protocol", () => {
     expect(isWebviewMessage({ type: "run-preflight" })).toBe(false);
     expect(isWebviewMessage({ type: "approve-action", planId: "plan" })).toBe(false);
     expect(isWebviewMessage({ type: "execute", command: "node" })).toBe(false);
+    expect(isWebviewMessage({ type: "cancel-scan", planId: "unexpected" })).toBe(true);
   });
 });

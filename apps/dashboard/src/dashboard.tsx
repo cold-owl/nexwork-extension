@@ -20,6 +20,7 @@ declare const acquireVsCodeApi: () => {
   postMessage(message:
     | { type: "ready" }
     | { type: "scan" }
+    | { type: "cancel-scan" }
     | { type: "exclude-action"; planId: string; actionId: string }
     | { type: "include-action"; planId: string; actionId: string }
     | { type: "run-preflight"; planId: string }
@@ -158,6 +159,10 @@ function Dashboard(): ReactElement {
     }
   };
 
+  const cancelScan = (): void => {
+    vscode.postMessage({ type: "cancel-scan" });
+  };
+
   const cancelExecution = (): void => {
     vscode.postMessage({ type: "cancel-execution" });
   };
@@ -223,9 +228,15 @@ function Dashboard(): ReactElement {
           <h1>Development environment control center</h1>
           <p className="tagline">One click from project to production.</p>
         </div>
-        <button type="button" onClick={scan} disabled={scanning}>
-          {scanning ? "Scanning…" : "Scan workspace"}
-        </button>
+        {scanning ? (
+          <button type="button" className="secondary-button" onClick={cancelScan}>
+            Cancel scan
+          </button>
+        ) : (
+          <button type="button" onClick={scan}>
+            Scan workspace
+          </button>
+        )}
       </header>
 
       {report && (
@@ -260,9 +271,15 @@ function Dashboard(): ReactElement {
             <li><strong>Approve &amp; run:</strong> Explicitly approve file changes, installs, or host commands.</li>
             <li><strong>Verify:</strong> Check actual command completion, verification status, and history.</li>
           </ol>
-          <button type="button" onClick={scan} disabled={scanning}>
-            {scanning ? "Scanning…" : "Scan workspace"}
-          </button>
+          {scanning ? (
+            <button type="button" className="secondary-button" onClick={cancelScan}>
+              Cancel scan
+            </button>
+          ) : (
+            <button type="button" onClick={scan}>
+              Scan workspace
+            </button>
+          )}
         </section>
       )}
       {!report && historyLoaded && history.length > 0 && (

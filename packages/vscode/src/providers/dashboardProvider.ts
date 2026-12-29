@@ -496,6 +496,8 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       }
     } else if (message.type === "scan") {
       await this.scanWorkspace();
+    } else if (message.type === "cancel-scan") {
+      this.cancelScan();
     } else if (message.type === "exclude-action") {
       try {
         const plan = this.setupPlanner.excludeAction(message.planId, message.actionId);
