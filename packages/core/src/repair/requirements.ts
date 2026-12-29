@@ -2,6 +2,7 @@ import path from "node:path";
 import { findCatalogEntry } from "../environment-library/catalog.js";
 import type { EnvironmentInventoryReport } from "../environment-library/types.js";
 import { readUtf8FileBounded } from "../readUtf8FileBounded.js";
+import { throwIfAborted } from "../performance.js";
 import type { ScanReport } from "../scanner/types.js";
 import type {
   ExtractedEnvironmentRequirement,
@@ -11,6 +12,7 @@ import type {
 export interface RequirementExtractionOptions {
   /** Optional custom file reader (for tests or VS Code workspace.fs). Defaults to bounded fs read. */
   readFile?: (filePath: string) => Promise<string | undefined>;
+  signal?: AbortSignal;
 }
 
 const RUNTIME_MANIFEST_KINDS: Readonly<Record<string, readonly string[]>> = {
@@ -49,14 +51,22 @@ export async function extractEnvironmentRequirements(
   options: RequirementExtractionOptions = {}
 ): Promise<ExtractedEnvironmentRequirement[]> {
   const readFile = options.readFile ?? defaultSafeReadFile;
+  const signal = options.signal;
+  const cancellationMessage = "Environment requirement extraction cancelled.";
+  throwIfAborted(signal, cancellationMessage);
   const byEntryId = new Map<string, ExtractedEnvironmentRequirement>();
   let manifestReads = 0;
   const boundedReadFile = async (filePath: string): Promise<string | undefined> => {
+    throwIfAborted(signal, cancellationMessage);
     if (manifestReads >= MAX_MANIFEST_READS) {
       return undefined;
     }
     manifestReads += 1;
-    return readFile(filePath);
+    const content = await readFile(filePath);
+    // Custom readers (including VS Code's workspace.fs adapter) may not be
+    // natively cancellable. Check again before consuming their result.
+    throwIfAborted(signal, cancellationMessage);
+    return content;
   };
 
   const add = (
@@ -115,12 +125,14 @@ export async function extractEnvironmentRequirements(
   };
 
   for (const project of scanReport.projects) {
+    throwIfAborted(signal, cancellationMessage);
     const allLanguages = new Set([...project.languages, ...(project.inferredLanguages ?? [])]);
 
     // Runtimes with version extraction
     for (const [entryId, manifestKinds] of Object.entries(RUNTIME_MANIFEST_KINDS)) {
       const matchedManifests = project.manifests.filter((m) => manifestKinds.includes(m.kind));
       for (const manifest of matchedManifests) {
+        throwIfAborted(signal, cancellationMessage);
         const version = await extractVersionFromManifest(project.root, manifest.path, manifest.kind, entryId, boundedReadFile);
         const source = manifest.kind.endsWith("-version") ? "version-file" : "manifest";
         add(
@@ -142,6 +154,7 @@ export async function extractEnvironmentRequirements(
 
     // Build systems from manifests
     for (const manifest of project.manifests) {
+      throwIfAborted(signal, cancellationMessage);
       const buildEntryId = BUILD_TOOL_MANIFESTS[manifest.kind];
       if (buildEntryId) {
         const buildVersion = manifest.kind === "bazel-version"
@@ -246,6 +259,7 @@ export async function extractEnvironmentRequirements(
   // Pull in inventory-matched native libraries & SDKs explicitly marked with caveats
   if (inventory) {
     for (const match of inventory.matches) {
+      throwIfAborted(signal, cancellationMessage);
       if (match.category === "library" || match.category === "sdk") {
         const projectObs = match.observations.filter((o) => o.source !== "executable" && o.source !== "environment-variable");
         if (projectObs.length === 0) continue;
@@ -259,6 +273,7 @@ export async function extractEnvironmentRequirements(
     }
   }
 
+  throwIfAborted(signal, cancellationMessage);
   return [...byEntryId.values()].sort((a, b) => a.entryId.localeCompare(b.entryId));
 }
 
@@ -270,8 +285,12 @@ export async function detectRuntimeVersionConstraint(
   const manifestKinds = RUNTIME_MANIFEST_KINDS[entryId];
   if (!manifestKinds) return undefined;
   const readFile = options.readFile ?? defaultSafeReadFile;
+  const signal = options.signal;
+  throwIfAborted(signal, "Environment requirement extraction cancelled.");
   for (const project of scanReport.projects) {
+    throwIfAborted(signal, "Environment requirement extraction cancelled.");
     for (const manifest of project.manifests) {
+      throwIfAborted(signal, "Environment requirement extraction cancelled.");
       if (!manifestKinds.includes(manifest.kind)) continue;
       const version = await extractVersionFromManifest(project.root, manifest.path, manifest.kind, entryId, readFile);
       if (version) return version;
