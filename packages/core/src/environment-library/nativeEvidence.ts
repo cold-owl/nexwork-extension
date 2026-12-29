@@ -171,12 +171,12 @@ function createSearchRoots(options: NativeEvidenceProbeOptions): {
       includeRoots.push("/usr/include", "/usr/local/include", "/opt/include");
       libraryRoots.push(
         "/usr/lib", "/usr/lib64", "/usr/local/lib", "/usr/local/lib64",
-        "/lib", "/lib64", \`/usr/lib/\${triplet}\`, \`/lib/\${triplet}\`
+        "/lib", "/lib64", "/usr/lib/" + triplet, "/lib/" + triplet
       );
       configRoots.push(
         "/usr/lib/cmake", "/usr/local/lib/cmake", "/usr/lib/pkgconfig",
-        "/usr/local/lib/pkgconfig", \`/usr/lib/\${triplet}/cmake\`,
-        \`/usr/lib/\${triplet}/pkgconfig\`
+        "/usr/local/lib/pkgconfig", "/usr/lib/" + triplet + "/cmake",
+        "/usr/lib/" + triplet + "/pkgconfig"
       );
     } else if (platform === "macos") {
       includeRoots.push("/usr/local/include", "/opt/homebrew/include", "/opt/local/include");
