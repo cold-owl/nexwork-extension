@@ -416,7 +416,7 @@ export class WorkspaceScanner {
 async function containsNestedProjectBounded(
   directory: string,
   signal?: AbortSignal,
-  maxEntries = 1_000
+  maxEntries = 1_000,
   maxDirectories = 100
 ): Promise<{ found: boolean; truncated: boolean; entriesInspected: number; directoriesInspected: number }> {
   const childDirectories: string[] = [];
