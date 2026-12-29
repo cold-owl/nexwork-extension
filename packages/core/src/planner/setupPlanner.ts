@@ -271,7 +271,7 @@ export function createSetupPlan(
             req.resolvedProvider.additionalPackageIds ?? []
           ])
         );
-        provisionActionIds.set(req.entryId, actionId);        provisionActionIds.set(req.entryId, actionId);
+        provisionActionIds.set(req.entryId, actionId);
       }
     }
     const actionStates: Record<string, RepairActionState> = {};
