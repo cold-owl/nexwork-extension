@@ -291,15 +291,6 @@ function Dashboard(): ReactElement {
             <li>Review the fixes and checks Nexwork suggests.</li>
             <li>Choose <strong>Approve &amp; Run</strong> to apply the included changes.</li>
           </ol>
-          {scanning ? (
-            <button type="button" className="secondary-button" onClick={cancelScan}>
-              Cancel scan
-            </button>
-          ) : (
-            <button type="button" onClick={scan}>
-              Scan workspace
-            </button>
-          )}
         </section>
       )}
       {!report && historyLoaded && history.length > 0 && (
@@ -397,8 +388,6 @@ function Dashboard(): ReactElement {
                   ))}
                 </div>
               </details>
-            )}
-          </section>              </div>
             )}
           </section>
 
