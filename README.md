@@ -37,7 +37,7 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - Native Workspace tree for project and manifest navigation, with direct editor opening
 - On-demand file-name search reusing VS Code's workspace search provider; no second persistent index is built for basic navigation
 - Read-only version probes for supported runtimes, package managers (including Zypper and Alpine apk), compilers, build tools, SDK utilities, databases and developer tools
-- Curated Linux installation adapters for APT, DNF, Pacman, Zypper and Alpine apk for selected runtimes/build tools; exact semantic-version pins use provider-specific selectors on curated WinGet, APT, DNF and Zypper mappings, with post-install verification and no fallback to unpinned latest versions
+- Curated Linux installation adapters for APT, DNF, Pacman, Zypper and Alpine apk for selected runtimes/build tools; exact semantic-version pins use provider-specific selectors on curated WinGet, APT, DNF and Zypper mappings, with post-install verification and no fallback to unpinned latest versions; Deno also has a version-pinned user-scope WinGet mapping
 - Policy-bound approvals, execution coordinator, persistent redacted operation journal, and recovery snapshots
 - Setup Center execution status, preflight, approval, cancellation, and history controls
 - Fixture-based scanner tests

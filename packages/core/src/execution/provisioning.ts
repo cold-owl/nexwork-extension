@@ -161,6 +161,9 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     windows: { manager: "winget", packageId: "Microsoft.DotNet.SDK.10", versionStrategy: "winget-exact", versionMajor: 10 },
     macos: { manager: "brew", packageId: "dotnet-sdk" }
   } },
+  { entryId: "runtime.deno", displayName: "Deno", packages: {
+    windows: { manager: "winget", packageId: "DenoLand.Deno", versionStrategy: "winget-exact" }
+  } },
   { entryId: "build.cmake", displayName: "CMake", packages: {
     windows: { manager: "winget", packageId: "Kitware.CMake", versionStrategy: "winget-exact" },
     linux: { manager: "apt-get", packageId: "cmake", requiresElevation: true, versionStrategy: "apt-exact" },

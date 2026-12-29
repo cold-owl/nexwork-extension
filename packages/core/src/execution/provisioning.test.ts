@@ -125,6 +125,7 @@ describe("EnvironmentProvisioner", () => {
     const provisioner = new EnvironmentProvisioner();
     const cases = [
       { entryId: "runtime.go", version: "1.23.4" },
+      { entryId: "runtime.deno", version: "2.1.4" },
       { entryId: "runtime.java", version: "21.0.5" },
       { entryId: "runtime.dotnet", version: "10.0.100" },
       { entryId: "build.cmake", version: "3.30.5" },
@@ -139,6 +140,9 @@ describe("EnvironmentProvisioner", () => {
       expect(command.args).toContain("--version");
       expect(command.args).toContain(requirement.version);
     }
+
+    const deno = provisioner.resolve([{ entryId: "runtime.deno", version: "2.1.4" }], "windows");
+    expect(deno.actions[0]?.packageId).toBe("DenoLand.Deno");
 
     const unqualifiedPythonPin = provisioner.resolve([
       { entryId: "runtime.python", version: "3.12.8" }
