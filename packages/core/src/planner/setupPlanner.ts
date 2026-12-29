@@ -268,7 +268,8 @@ export function createSetupPlan(
             platform,
             req.resolvedProvider.manager,
             req.resolvedProvider.packageId,
-            req.resolvedProvider.additionalPackageIds ?? []
+            req.resolvedProvider.additionalPackageIds ?? [],
+            req.resolvedProvider.version ?? null
           ])
         );
         provisionActionIds.set(req.entryId, actionId);
@@ -304,7 +305,7 @@ export function createSetupPlan(
           requiresElevation: prov.requiresElevation,
           probeIds: [...(entry?.probeIds ?? [])],
           cwd: input.scanReport.workspaceRoot,
-          ...(req.mergedConstraint ? { version: req.mergedConstraint } : {})
+          ...(prov.version ? { version: prov.version } : {})
         };
         if (!actions.some((candidate) => candidate.id === actionId)) {
           actions.push(createAction({

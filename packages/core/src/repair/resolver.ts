@@ -7,6 +7,7 @@ import type {
 } from "../environment-library/types.js";
 import {
   PROVISIONING_CATALOG,
+  resolveExactVersionConstraint,
   selectProvisioningPackageTarget,
   type ProvisioningPackage
 } from "../execution/provisioning.js";
@@ -165,6 +166,7 @@ export function resolveRepairDependencies(
 
   for (const item of [...merged.values()].sort((a, b) => a.entryId.localeCompare(b.entryId))) {
     const constraintMerge = mergeVersionConstraints(item.constraints);
+    const requestedExactVersion = resolveExactVersionConstraint(item.constraints);
     const probes = probesByEntry.get(item.entryId) ?? [];
     const nativeEvidence = input.inventory?.nativeEvidence?.find((evidence) => evidence.entryId === item.entryId);
     const providerCandidates = item.preferredProviderEntryId
@@ -220,7 +222,8 @@ export function resolveRepairDependencies(
           scope: platformMapping.requiresElevation ? "machine" : "user",
           requiresElevation: platformMapping.requiresElevation ?? false,
           risk: platformMapping.requiresElevation ? "critical" : "high",
-          supportsVersionPin: providerDef.supportsVersionPin ?? false
+          supportsVersionPin: platformMapping.versionStrategy !== undefined,
+          ...(platformMapping.versionStrategy && requestedExactVersion ? { version: requestedExactVersion } : {})
         }
       : undefined;
 
@@ -309,9 +312,11 @@ export function resolveRepairDependencies(
           : `No detected package manager has a safe ${input.platform} mapping for ${item.displayName}.`;
         if (status === "manual") manualEntryIds.push(item.entryId);
         else unsupportedEntryIds.push(item.entryId);
-      } else if (constraintMerge.merged && !resolvedProvider.supportsVersionPin) {
+      } else if (constraintMerge.merged && (!resolvedProvider.supportsVersionPin || !resolvedProvider.version)) {
         status = "unsupported";
-        reason = `The ${resolvedProvider.manager} adapter cannot guarantee version ${constraintMerge.merged}; refusing an unpinned install.`;
+        reason = resolvedProvider.supportsVersionPin
+          ? `The ${resolvedProvider.manager} adapter only supports exact semantic-version pins; ${constraintMerge.merged} cannot be safely translated into an exact package version.`
+          : `The ${resolvedProvider.manager} adapter cannot guarantee version ${constraintMerge.merged}; refusing an unpinned install.`;
         unsupportedEntryIds.push(item.entryId);
         conflicts.push({
           entryId: item.entryId,

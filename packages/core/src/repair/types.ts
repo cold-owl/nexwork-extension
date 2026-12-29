@@ -69,6 +69,7 @@ export interface ResolvedProviderInfo {
   requiresElevation: boolean;
   risk: SetupRisk;
   supportsVersionPin: boolean;
+  version?: string;
 }
 
 export interface ResolvedEnvironmentRequirement {

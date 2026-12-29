@@ -6,7 +6,7 @@ import type {
   ProposedOperation,
   SetupPlanAction
 } from "../planner/types.js";
-import { buildPackageCommand, PROVISIONING_CATALOG } from "./provisioning.js";
+import { buildPackageCommand, normalizePinnedVersion, PROVISIONING_CATALOG } from "./provisioning.js";
 import { ProcessRunner, redactSecrets } from "./processRunner.js";
 import { writeFileSafely } from "./safeFile.js";
 import { ValidationEngine } from "./validation.js";
@@ -1405,7 +1405,11 @@ const environmentProvisionDefinition: OperationDefinition = {
     const checks = await Promise.all(operation.probeIds.map((probeId) =>
       toolchainProbe.probeTool(probeId, workspaceRoot, undefined, signal)
     ));
-    const verified = checks.every((check) => check.status === "available");
+    const requestedVersion = operation.version ? normalizePinnedVersion(operation.version) : undefined;
+    const hasVersionMismatch = Boolean(requestedVersion && checks.some((check) =>
+      check.status !== "available" || normalizePinnedVersion(check.version ?? "") !== requestedVersion
+    ));
+    const verified = checks.every((check) => check.status === "available") && !hasVersionMismatch;
     const hasMissingAfterInstall = checks.some((check) => check.status === "unavailable");
     const summary = checks.map((check) => `${check.tool}: ${check.status}${check.version ? ` (${check.version})` : ""}`).join("; ");
     return {
@@ -1414,7 +1418,9 @@ const environmentProvisionDefinition: OperationDefinition = {
       setupOperationCompleted: verified,
       verificationStatus: verified ? "verified" : "failed",
       verificationDetails: verified
-        ? `Installed ${operation.packageId}; post-install verification passed (${summary}).`
+        ? `Installed ${operation.packageId}${requestedVersion ? ` at exact version ${requestedVersion}` : ""}; post-install verification passed (${summary}).`
+        : hasVersionMismatch
+          ? `Package manager completed, but read-only probes did not confirm exact version ${requestedVersion} (${summary}).`
         : hasMissingAfterInstall
           ? `Package manager completed, but post-install verification failed (${summary}). If the installer updated PATH, reload VS Code and scan again.`
           : `Package manager completed, but post-install verification failed (${summary}).`,
