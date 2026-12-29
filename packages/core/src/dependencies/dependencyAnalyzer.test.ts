@@ -623,7 +623,7 @@ describe("DependencyAnalyzer", () => {
     expect(swift.projects[0]?.packageManager).toBe("swiftpm");
     expect(swift.projects[0]?.dependencies[0]).toMatchObject({
       name: "swift-collections", packageManager: "swiftpm", lockfileStatus: "matched", lockfileVersion: "1.1.2"
-    }));
+    });
   });
 
 });
