@@ -75,11 +75,11 @@ export class NexworkWorkspaceTreeItem extends vscode.TreeItem {
     } = {}
   ) {
     super(label, collapsibleState);
-    this.description = options.description;
-    this.tooltip = options.tooltip;
-    this.children = options.children;
-    this.contextValue = options.contextValue;
-    this.resourceUri = options.resourceUri;
+    if (options.description !== undefined) this.description = options.description;
+    if (options.tooltip !== undefined) this.tooltip = options.tooltip;
+    if (options.children !== undefined) this.children = options.children;
+    if (options.contextValue !== undefined) this.contextValue = options.contextValue;
+    if (options.resourceUri !== undefined) this.resourceUri = options.resourceUri;
     if (options.icon) this.iconPath = new vscode.ThemeIcon(options.icon);
     if (options.command) this.command = options.command;
   }
