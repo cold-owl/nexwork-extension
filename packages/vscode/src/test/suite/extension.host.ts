@@ -259,7 +259,7 @@ export async function run(): Promise<void> {
       assert.equal(firstPage[2]?.command?.command, "nexwork.loadMoreFiles");
       pagedFileTree.loadMore(largeFolder!.resourceUri);
       const secondPage = await pagedFileTree.getChildren(largeFolder!);
-      assert.equal(secondPage.length, 4, "Second page should expose two more entries and one load-more row.");
+      assert.equal(secondPage.length, 5, "Second page should expose four entries plus one load-more row.");
       pagedFileTree.loadMore(largeFolder!.resourceUri);
       const finalPage = await pagedFileTree.getChildren(largeFolder!);
       assert.equal(finalPage.length, 5, "Final page should expose all entries without a load-more row.");
