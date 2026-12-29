@@ -567,13 +567,21 @@ export function parseGradleLock(text: string): LockfileEntry[] {
 
 export function parseSwiftPackageManifest(text: string): ParsedTextDependency[] {
   const result: ParsedTextDependency[] = [];
-  const regex = /\.package\s*\(\s*url\s*:\s*["']([^"']+)["'][\s\S]*?(?:from|exact)\s*:\s*["']([^"']+)["'][\s\S]*?\)/giu;
+  const regex = /\.package\s*\(\s*url\s*:\s*["']([^"']+)["'][\s\S]*?\b(from|exact)\s*:\s*["']([^"']+)["'][\s\S]*?\)/giu;
   for (const match of text.matchAll(regex)) {
     const url = match[1]!;
     const name = url.split(/[\/]/u).pop()!.replace(/\.git$/iu, "");
-    result.push({ name, requestedRange: match[2]!, type: "production" });
+    const version = match[3]!;
+    const requestedRange = match[2] === "from" ? swiftUpToNextMajorRange(version) : version;
+    result.push({ name, requestedRange, type: "production" });
   }
   return result;
+}
+
+function swiftUpToNextMajorRange(version: string): string {
+  const match = /^([0-9]+)\.([0-9]+)\.([0-9]+)(.*)$/u.exec(version);
+  if (!match) return version;
+  return `>=${version} <${Number(match[1]) + 1}.0.0`;
 }
 
 export function parseSwiftResolved(text: string): LockfileEntry[] {

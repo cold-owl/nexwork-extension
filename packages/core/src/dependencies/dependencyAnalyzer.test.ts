@@ -493,8 +493,8 @@ describe("DependencyAnalyzer", () => {
     const cargo = await analyze(cargoRoot);
     expect(cargo.projects[0]?.packageManager).toBe("cargo");
     expect(cargo.projects[0]?.dependencies).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: "serde", type: "production", lockfileStatus: "matched", lockfileVersion: "1.0.197" }),
-      expect.objectContaining({ name: "tempfile", type: "development", lockfileStatus: "matched", lockfileVersion: "3.10.1" })
+      expect.objectContaining({ name: "serde", types: ["production"], lockfileStatus: "matched", lockfileVersion: "1.0.197" }),
+      expect.objectContaining({ name: "tempfile", types: ["development"], lockfileStatus: "matched", lockfileVersion: "3.10.1" })
     ]));
   });
 
