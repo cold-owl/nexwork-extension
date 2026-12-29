@@ -234,7 +234,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       placeHolder: "package.json, .ts, src/main..."
     });
     if (!rawQuery?.trim()) return;
-    const query = rawQuery.trim().replace(/[^\\p{L}\\p{N}._ /-]/gu, "");
+    const query = rawQuery.trim().replace(/[^\p{L}\p{N}._ /-]/gu, "");
     if (!query) {
       await vscode.window.showWarningMessage("Enter a file name, extension or path fragment.");
       return;

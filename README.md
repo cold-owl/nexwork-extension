@@ -31,6 +31,7 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - Plan stale detection tied to scanner, dependency, and environment-inventory state fingerprints
 - Secure editor-independent process runner with structured arguments, allowlisted environment, timeouts and cancellation
 - Native Workspace tree for project and manifest navigation, with direct editor opening
+- On-demand file-name search reusing VS Code's workspace search provider; no second persistent index is built for basic navigation
 - Read-only version probes for supported runtimes, package managers (including Zypper and Alpine apk), compilers, build tools, SDK utilities, databases and developer tools
 - Curated Linux installation adapters for APT, DNF, Pacman, Zypper and Alpine apk for selected runtimes/build tools; WinGet supports exact semantic-version pins for Node.js, Temurin JDK, Go, .NET SDK, CMake, LLVM/Clang and Ninja, with post-install verification
 - Policy-bound approvals, execution coordinator, persistent redacted operation journal, and recovery snapshots
@@ -75,6 +76,7 @@ The debug configuration uses `.vscode/launch.json` and the extension entry point
 - `Nexwork: Cancel Execution`
 - `Nexwork: Inspect History`
 - `Nexwork: Provision Missing Environment Tools`
+- `Nexwork: Search Workspace Files` (on-demand filename/path-fragment search through VS Code's workspace search provider; capped at 300 results)
 
 The command `Nexwork: Scan Workspace` also works from the Command Palette. It is read-only and does not install packages or edit files. Environment inventory records executable names and paths from PATH plus environment-variable names only; it never reads environment-variable values or executes unknown commands.
 

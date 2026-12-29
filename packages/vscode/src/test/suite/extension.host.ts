@@ -23,6 +23,7 @@ export async function run(): Promise<void> {
     // 2. Activity bar container & view contribution check
     const pkg = extension.packageJSON as {
       contributes?: {
+        commands?: Array<{ command: string }>;
         viewsContainers?: { activitybar?: Array<{ id: string }> };
         views?: Record<string, Array<{ id: string }>>;
       };
@@ -38,6 +39,10 @@ export async function run(): Promise<void> {
     assert.ok(
       pkg.contributes?.views?.nexwork?.some((item) => item.id === "nexwork.workspace"),
       "Nexwork Workspace tree contribution is missing."
+    );
+    assert.ok(
+      pkg.contributes?.commands?.some((item) => item.command === "nexwork.searchWorkspaceFiles"),
+      "Nexwork workspace file search command is missing."
     );
     log("activity-bar-contributions: passed");
 
