@@ -300,6 +300,42 @@ export async function run(): Promise<void> {
       pagedFileTree.dispose();
     }
 
+    // 2d. Concurrent expansion requests share one filesystem enumeration.
+    let concurrentReads = 0;
+    const concurrentSource: FileTreeSource = {
+      getRoots: () => [{ name: "Concurrent Fixture", uri: pageRoot }],
+      readDirectory: async (uri) => {
+        concurrentReads += 1;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        if (uri.toString() === pageRoot.toString()) {
+          return [["shared", vscode.FileType.Directory]];
+        }
+        return [["shared.txt", vscode.FileType.File]];
+      },
+      searchFiles: async () => []
+    };
+    const concurrentTree = new NexworkFileTreeProvider(concurrentSource, 10);
+    try {
+      const concurrentRoot = (await concurrentTree.getChildren())[0]!;
+      const sharedFolder = (await concurrentTree.getChildren(concurrentRoot))[0]!;
+      const [firstExpansion, secondExpansion] = await Promise.all([
+        concurrentTree.getChildren(sharedFolder),
+        concurrentTree.getChildren(sharedFolder)
+      ]);
+      assert.deepEqual(
+        firstExpansion.map((item) => item.label),
+        secondExpansion.map((item) => item.label),
+        "Concurrent expansion requests should receive the same directory snapshot."
+      );
+      assert.equal(concurrentReads, 2, "The workspace root and shared folder should each be enumerated once.");
+      concurrentTree.refresh();
+      await concurrentTree.getChildren(sharedFolder);
+      assert.equal(concurrentReads, 3, "Refreshing should invalidate the cached directory snapshot.");
+      log("concurrent-files-directory-read-deduplication: passed");
+    } finally {
+      concurrentTree.dispose();
+    }
+
     // 3. Dashboard opening, closing, and reopening
     await vscode.commands.executeCommand("nexwork.openDashboard");
     await new Promise((resolve) => setTimeout(resolve, 400));
