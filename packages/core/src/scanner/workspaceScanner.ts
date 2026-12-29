@@ -240,7 +240,7 @@ export class WorkspaceScanner {
           if (customExcludes.has(entry.name) ||
               (DEFAULT_EXCLUDES.has(entry.name) && (
                 NEVER_PRESERVE.has(entry.name) ||
-                !(await containsNestedProject(entryPath))
+                !(await containsNestedProjectBounded(entryPath, signal))
               ))) {
             continue;
           }
@@ -288,30 +288,6 @@ export class WorkspaceScanner {
           addLanguage(projects, directory, language);
         }
 
-        async function containsNestedProject(directory: string): Promise<boolean> {
-          try {
-            const entries = await fs.readdir(directory, { withFileTypes: true });
-            if (entries.some((entry) => entry.isFile() && isProjectManifestName(entry.name))) {
-              return true;
-            }
-            let checkedDirectories = 0;
-            for (const entry of entries) {
-              if (!entry.isDirectory() || entry.isSymbolicLink() || checkedDirectories >= 100) {
-                continue;
-              }
-              checkedDirectories += 1;
-              const childEntries = await fs.readdir(path.join(directory, entry.name), { withFileTypes: true });
-              if (childEntries.some((child) =>
-                child.isFile() && isProjectManifestName(child.name)
-              )) {
-                return true;
-              }
-            }
-          } catch {
-            return false;
-          }
-          return false;
-        }
         await inspectManifest(entryPath, entry.name, directory, projects, warnings, maxMetadataFileBytes);
       }
     };
@@ -358,6 +334,59 @@ export class WorkspaceScanner {
   }
 }
 
+
+
+/**
+ * Checks excluded generated directories for shallow nested projects without
+ * materializing their complete directory listings. This is intentionally
+ * limited to direct files and one level of child directories.
+ */
+async function containsNestedProjectBounded(
+  directory: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const childDirectories: string[] = [];
+  let handle;
+  try {
+    handle = await fs.opendir(directory);
+    while (true) {
+      throwIfAborted(signal, "Workspace scan cancelled.");
+      const entry = await handle.read();
+      if (!entry) break;
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isFile() && isProjectManifestName(entry.name)) return true;
+      if (entry.isDirectory() && childDirectories.length < 100) {
+        childDirectories.push(entry.name);
+      }
+    }
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    return false;
+  } finally {
+    await handle?.close().catch(() => undefined);
+  }
+
+  for (const childDirectory of childDirectories) {
+    throwIfAborted(signal, "Workspace scan cancelled.");
+    let childHandle;
+    try {
+      childHandle = await fs.opendir(path.join(directory, childDirectory));
+      while (true) {
+        throwIfAborted(signal, "Workspace scan cancelled.");
+        const child = await childHandle.read();
+        if (!child) break;
+        if (!child.isSymbolicLink() && child.isFile() && isProjectManifestName(child.name)) {
+          return true;
+        }
+      }
+    } catch (error) {
+      if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    } finally {
+      await childHandle?.close().catch(() => undefined);
+    }
+  }
+  return false;
+}
 
 /**
  * Enumerate a directory with bounded memory. Keep the lexicographically first
