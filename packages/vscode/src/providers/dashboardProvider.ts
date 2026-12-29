@@ -24,6 +24,9 @@ import {
   SetupPlanner,
   ToolchainProbe,
   WorkspaceScanner,
+  getPerformanceBudget,
+  mapWithConcurrency,
+  type PerformanceProfile,
   createPlanStateFingerprint,
   createWorkspaceIdentity,
   type DependencyAnalysisReport,
@@ -42,12 +45,25 @@ import {
 } from "../messaging/webviewProtocol.js";
 import { mergeTrustedExecutableRoots } from "../security/trustedExecutableRoots.js";
 
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
+}
+
+function throwIfScanCancelled(signal: AbortSignal): void {
+  if (signal.aborted) {
+    const error = new Error("Workspace scan cancelled.");
+    error.name = "AbortError";
+    throw error;
+  }
+}
+
 export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   static readonly viewType = "nexwork.dashboard";
   private view?: vscode.WebviewView;
   private panel: vscode.WebviewPanel | undefined;
   private messageQueue: Promise<void> = Promise.resolve();
   private responseWebview: vscode.Webview | undefined;
+  private scanController: AbortController | undefined;
   private lastScanState:
     | { report: ScanReport; dependencies: DependencyAnalysisReport; plan: SetupPlan; environmentInventory: EnvironmentInventoryReport }
     | undefined;
@@ -109,7 +125,6 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       vscode.ViewColumn.One,
       {
         enableScripts: true,
-        retainContextWhenHidden: true,
         localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, "dist")]
       }
     );
@@ -120,6 +135,10 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   }
 
   async scanWorkspace(): Promise<void> {
+    if (this.scanController) {
+      await vscode.window.showInformationMessage("Nexwork is already scanning this workspace.");
+      return;
+    }
     if (!this.getWebview()) {
       this.openDashboard();
     }
@@ -128,20 +147,38 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       await this.postError("Open a workspace folder before scanning.");
       return;
     }
+
+    const profile = vscode.workspace.getConfiguration("nexwork")
+      .get<PerformanceProfile>("performanceProfile", "balanced");
+    const budget = getPerformanceBudget(profile);
     await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: "Nexwork: scanning workspace", cancellable: false },
-      async () => {
+      { location: vscode.ProgressLocation.Notification, title: "Nexwork: scanning workspace", cancellable: true },
+      async (_progress, token) => {
+        const controller = new AbortController();
+        this.scanController = controller;
+        const cancellation = token.onCancellationRequested(() => controller.abort());
         try {
-          const reports = await Promise.all(roots.map((root) => this.scanner.scan(root)));
+          const reports = await mapWithConcurrency(
+            roots,
+            budget.workspaceConcurrency,
+            (root) => this.scanner.scan(root, { signal: controller.signal, profile }),
+            controller.signal
+          );
           const report = combineScanReports(reports);
-          const dependencies = await this.dependencyAnalyzer.analyze(report);
-          const pathInventory = await discoverPathExecutables();
+          const dependencies = await this.dependencyAnalyzer.analyze(report, controller.signal, profile);
+          const pathInventory = await discoverPathExecutables({ profile, signal: controller.signal });
           const discoveredInventory = buildEnvironmentInventory(report, dependencies, pathInventory);
           const environmentInventory = await probeEnvironmentInventory(
             discoveredInventory,
             undefined,
-            this.toolchainProbe
+            this.toolchainProbe,
+            resolveEnvironmentPlatform(),
+            controller.signal,
+            budget.maxEnvironmentProbes,
+            budget.probeConcurrency,
+            profile
           );
+          throwIfScanCancelled(controller.signal);
           const requirements = await extractEnvironmentRequirements(report, environmentInventory, {
             readFile: readWorkspaceFileBounded
           });
@@ -156,12 +193,22 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
           this.lastScanState = { report, dependencies, plan, environmentInventory };
           await this.postReport(report, dependencies, plan, environmentInventory);
         } catch (error) {
-          await this.postError(error instanceof Error ? error.message : "Workspace scan failed.");
+          if (controller.signal.aborted || isAbortError(error)) {
+            await vscode.window.showInformationMessage("Nexwork workspace scan cancelled.");
+          } else {
+            await this.postError(error instanceof Error ? error.message : "Workspace scan failed.");
+          }
+        } finally {
+          cancellation.dispose();
+          if (this.scanController === controller) this.scanController = undefined;
         }
       }
     );
   }
 
+  cancelScan(): void {
+    this.scanController?.abort();
+  }
 
   async provisionMissingEnvironment(): Promise<void> {
     if (!await this.ensureWorkspaceTrusted()) return;

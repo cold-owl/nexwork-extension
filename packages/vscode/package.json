@@ -26,9 +26,6 @@
   "categories": [
     "Other"
   ],
-  "activationEvents": [
-    "onStartupFinished"
-  ],
   "main": "./dist/extension.js",
   "contributes": {
     "commands": [
@@ -51,6 +48,10 @@
       {
         "command": "nexwork.provisionEnvironment",
         "title": "Nexwork: Provision Missing Environment Tools"
+      },
+      {
+        "command": "nexwork.cancelScan",
+        "title": "Nexwork: Cancel Workspace Scan"
       }
     ],
     "viewsContainers": {
@@ -88,6 +89,22 @@
           "items": {
             "type": "string"
           }
+        },
+        "nexwork.performanceProfile": {
+          "type": "string",
+          "enum": [
+            "low-resource",
+            "balanced",
+            "deep-discovery"
+          ],
+          "enumDescriptions": [
+            "Lower scan limits and probe concurrency for machines with limited resources.",
+            "Balanced workspace coverage with bounded background work.",
+            "Higher scan and discovery limits for large, complex workspaces."
+          ],
+          "default": "balanced",
+          "scope": "window",
+          "markdownDescription": "Controls Nexwork's scan, PATH discovery, workspace concurrency and environment-probe budgets. Does not change provisioning safety or approval requirements."
         }
       }
     }

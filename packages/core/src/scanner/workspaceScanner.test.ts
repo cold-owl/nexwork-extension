@@ -21,6 +21,17 @@ async function fixture(): Promise<string> {
 }
 
 describe("WorkspaceScanner", () => {
+
+  it("supports immediate scan cancellation", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "main.ts"), "export {};");
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(new WorkspaceScanner().scan(root, { signal: controller.signal }))
+      .rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("returns an empty report for an empty workspace", async () => {
     const root = await fixture();
     const report = await new WorkspaceScanner().scan(root);
