@@ -135,6 +135,28 @@ describe("OperationRegistry", () => {
     expect(result.error).toContain("failed input validation");
   });
 
+  it("accepts a Deno install only with its registered runtime verification probe", () => {
+    const registry = new OperationRegistry();
+    const operation = {
+      kind: "environment-provision" as const,
+      entryId: "runtime.deno",
+      displayName: "Deno",
+      platform: "windows" as const,
+      manager: "winget" as const,
+      packageId: "DenoLand.Deno",
+      requiresElevation: false,
+      probeIds: ["deno"],
+      cwd: "C:\\workspace",
+      version: "2.1.4"
+    };
+
+    expect(registry.get("environment-provision")?.validate(operation)).toBe(true);
+    expect(registry.get("environment-provision")?.validate({
+      ...operation,
+      probeIds: ["node"]
+    })).toBe(false);
+  });
+
   it("rejects a package provider that is not an allowed alternative for the logical requirement", () => {
     const registry = new OperationRegistry();
     const operation = {
