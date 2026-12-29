@@ -216,7 +216,7 @@ export class WorkspaceScanner {
       directoriesScanned += 1;
       let entries: Dirent[];
       try {
-        const result = await readDirectoryEntriesBounded(directory, maxDirectoryEntries);
+        const result = await readDirectoryEntriesBounded(directory, maxDirectoryEntries, signal);
         entries = result.entries;
         if (result.truncated) {
           truncated = true;
@@ -226,6 +226,7 @@ export class WorkspaceScanner {
           });
         }
       } catch (error) {
+        if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
         warnings.push({ path: directory, message: error instanceof Error ? error.message : "Unable to read directory" });
         return;
       }
@@ -364,14 +365,16 @@ export class WorkspaceScanner {
  */
 async function readDirectoryEntriesBounded(
   directory: string,
-  maxEntries: number
+  maxEntries: number,
+  signal?: AbortSignal
 ): Promise<{ entries: Dirent[]; truncated: boolean }> {
-  const limit = Math.max(1, Math.floor(maxEntries));
+  const limit = Number.isSafeInteger(maxEntries) && maxEntries > 0 ? maxEntries : 1;
   const handle = await fs.opendir(directory);
   const heap: Dirent[] = [];
   let truncated = false;
   try {
     while (true) {
+      throwIfAborted(signal, "Workspace scan cancelled.");
       const entry = await handle.read();
       if (!entry) break;
       if (heap.length < limit) {

@@ -10,6 +10,7 @@ The setting `nexwork.performanceProfile` controls bounded work. Its default is `
 |---|---:|---:|---:|
 | Maximum scanned files per root | 12,000 | 30,000 | 50,000 |
 | Maximum directory depth | 16 | 20 | 25 |
+| Entries retained per directory | 4,000 | 12,000 | 30,000 |
 | Maximum metadata file size | 2 MiB | 5 MiB | 10 MiB |
 | PATH directories | 32 | 96 | 256 |
 | Entries per PATH directory | 800 | 2,000 | 5,000 |
