@@ -234,7 +234,8 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
           );
           throwIfScanCancelled(controller.signal);
           const requirements = await extractEnvironmentRequirements(report, environmentInventory, {
-            readFile: readWorkspaceFileBounded
+            readFile: readWorkspaceFileBounded,
+            signal: controller.signal
           });
           const plan = this.setupPlanner.generateUnifiedPlan({
             scanReport: report,
