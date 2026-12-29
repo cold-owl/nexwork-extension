@@ -276,9 +276,11 @@ export function resolveRepairDependencies(
       } else {
         status = "satisfied";
         const satisfiedProvider = item.preferredProviderEntryId ?? availableAlternative;
+        const versionLabel = installedVersion ? ` (${installedVersion})` : "";
+        const constraintLabel = constraintMerge.merged ? ` matching ${constraintMerge.merged}` : "";
         reason = satisfiedProvider && satisfiedProvider !== item.entryId
-          ? "Satisfied by selected alternative provider " + satisfiedProvider + (installedVersion ? " (" + installedVersion + ")" : "") + "."
-          : "Detected " + item.displayName + (installedVersion ? " " + installedVersion : "") + (constraintMerge.merged ? " matching " + constraintMerge.merged : "") + ".";
+          ? `Satisfied by selected alternative provider ${satisfiedProvider}${versionLabel}.`
+          : `Detected ${item.displayName}${installedVersion ? ` ${installedVersion}` : ""}${constraintLabel}.`;
       }
     } else if (blockedProviderProbe) {
       status = "blocked-by-policy";
