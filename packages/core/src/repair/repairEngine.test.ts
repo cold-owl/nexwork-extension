@@ -623,6 +623,77 @@ describe("requirement extraction", () => {
     expect(requirements.some((item) => item.entryId === "compiler.gxx")).toBe(false);
   });
 
+  it("extracts tool-version pins for Node, Python, Ruby, Java, Go and Rust", async () => {
+    const root = await makeTempDir();
+    const toolVersionsPath = path.join(root, ".tool-versions");
+    const javaVersionPath = path.join(root, ".java-version");
+    const goVersionPath = path.join(root, ".go-version");
+    const rubyVersionPath = path.join(root, ".ruby-version");
+    const contents = new Map<string, string>([
+      [toolVersionsPath, [
+        "nodejs 22.13.1",
+        "python 3.12.3",
+        "rust 1.81.0",
+        "golang 1.23.4",
+        "java 21.0.2",
+        "ruby 3.3.6"
+      ].join("\n")],
+      [javaVersionPath, "21.0.2\n"],
+      [goVersionPath, "1.23.4\n"],
+      [rubyVersionPath, "3.3.6\n"]
+    ]);
+    const scan = makeScanReport(root, {
+      projects: [{
+        root,
+        languages: ["javascript", "python", "rust", "go", "java", "ruby"],
+        manifests: [
+          { kind: "tool-versions", path: toolVersionsPath },
+          { kind: "java-version", path: javaVersionPath },
+          { kind: "go-version", path: goVersionPath },
+          { kind: "ruby-version", path: rubyVersionPath }
+        ],
+        frameworks: [],
+        packageManagers: []
+      }]
+    });
+    const extracted = await extractEnvironmentRequirements(scan, undefined, {
+      readFile: async (filePath) => contents.get(filePath)
+    });
+    const byId = new Map(extracted.map((requirement) => [requirement.entryId, requirement]));
+    expect(byId.get("runtime.node")?.versionConstraint).toBe("22.13.1");
+    expect(byId.get("runtime.python")?.versionConstraint).toBe("3.12.3");
+    expect(byId.get("runtime.rust")?.versionConstraint).toBe("1.81.0");
+    expect(byId.get("runtime.go")?.versionConstraint).toBe("1.23.4");
+    expect(byId.get("runtime.java")?.versionConstraint).toBe("21.0.2");
+    expect(byId.get("runtime.ruby")?.versionConstraint).toBe("3.3.6");
+    for (const entryId of [
+      "runtime.node", "runtime.python", "runtime.rust", "runtime.go", "runtime.java", "runtime.ruby"
+    ]) {
+      expect(byId.get(entryId)?.provenance.some((item) =>
+        item.manifestKind === "tool-versions"
+      )).toBe(true);
+    }
+  });
+
+  it("extracts Ruby version constraints from Gemfiles", async () => {
+    const root = await makeTempDir();
+    const gemfile = path.join(root, "Gemfile");
+    const scan = makeScanReport(root, {
+      projects: [{
+        root,
+        languages: ["ruby"],
+        manifests: [{ kind: "gemfile", path: gemfile }],
+        frameworks: [],
+        packageManagers: []
+      }]
+    });
+    const extracted = await extractEnvironmentRequirements(scan, undefined, {
+      readFile: async (filePath) => filePath === gemfile ? 'source "https://rubygems.org"\nruby "3.3.6"\n' : undefined
+    });
+    expect(extracted.find((item) => item.entryId === "runtime.ruby")?.versionConstraint)
+      .toBe("3.3.6");
+  });
+
   it("preserves every runtime constraint declared by separate workspace projects", async () => {
     const root = await makeTempDir();
     const projectA = path.join(root, "packages", "a");

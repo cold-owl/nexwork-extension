@@ -14,12 +14,13 @@ export interface RequirementExtractionOptions {
 }
 
 const RUNTIME_MANIFEST_KINDS: Readonly<Record<string, readonly string[]>> = {
-  "runtime.node": ["node-version", "package-json"],
-  "runtime.python": ["python-version", "pyproject"],
-  "runtime.rust": ["rust-toolchain", "cargo"],
-  "runtime.go": ["go-mod"],
+  "runtime.node": ["node-version", "package-json", "tool-versions"],
+  "runtime.python": ["python-version", "pyproject", "tool-versions"],
+  "runtime.rust": ["rust-toolchain", "cargo", "tool-versions"],
+  "runtime.go": ["go-mod", "go-version", "tool-versions"],
   "runtime.dotnet": ["global-json", "dotnet-project"],
-  "runtime.java": ["maven", "gradle"]
+  "runtime.java": ["maven", "gradle", "java-version", "tool-versions"],
+  "runtime.ruby": ["ruby-version", "gemfile", "tool-versions"]
 };
 
 const C_COMPILER_ALTERNATIVES = ["compiler.gcc", "compiler.clang", "compiler.msvc"] as const;
@@ -116,7 +117,7 @@ export async function extractEnvironmentRequirements(
     for (const [entryId, manifestKinds] of Object.entries(RUNTIME_MANIFEST_KINDS)) {
       const matchedManifests = project.manifests.filter((m) => manifestKinds.includes(m.kind));
       for (const manifest of matchedManifests) {
-        const version = await extractVersionFromManifest(project.root, manifest.path, manifest.kind, boundedReadFile);
+        const version = await extractVersionFromManifest(project.root, manifest.path, manifest.kind, entryId, boundedReadFile);
         const source = manifest.kind.endsWith("-version") ? "version-file" : "manifest";
         add(
           entryId,
@@ -263,7 +264,7 @@ export async function detectRuntimeVersionConstraint(
   for (const project of scanReport.projects) {
     for (const manifest of project.manifests) {
       if (!manifestKinds.includes(manifest.kind)) continue;
-      const version = await extractVersionFromManifest(project.root, manifest.path, manifest.kind, readFile);
+      const version = await extractVersionFromManifest(project.root, manifest.path, manifest.kind, entryId, readFile);
       if (version) return version;
     }
   }
@@ -287,14 +288,40 @@ async function extractVersionFromManifest(
   projectRoot: string,
   manifestPath: string,
   manifestKind: string,
+  entryId: string,
   readFile: (filePath: string) => Promise<string | undefined>
 ): Promise<string | undefined> {
   const content = await readContainedFile(projectRoot, manifestPath, readFile);
   if (!content) return undefined;
 
-  if (manifestKind === "node-version" || manifestKind === "python-version") {
-    const value = content.trim();
-    return value || undefined;
+  if (
+    manifestKind === "node-version" ||
+    manifestKind === "python-version" ||
+    manifestKind === "ruby-version" ||
+    manifestKind === "java-version" ||
+    manifestKind === "go-version"
+  ) {
+    return content.split(/\r?\n/u)[0]?.trim() || undefined;
+  }
+  if (manifestKind === "tool-versions") {
+    const toolNames: Readonly<Record<string, readonly string[]>> = {
+      "runtime.node": ["nodejs", "node"],
+      "runtime.python": ["python"],
+      "runtime.rust": ["rust"],
+      "runtime.go": ["golang", "go"],
+      "runtime.java": ["java"],
+      "runtime.ruby": ["ruby"]
+    };
+    const acceptedNames = new Set(toolNames[entryId] ?? []);
+    for (const line of content.split(/\r?\n/u)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const [name, version] = trimmed.split(/\s+/u);
+      if (name && version && acceptedNames.has(name.toLowerCase())) {
+        return version.trim();
+      }
+    }
+    return undefined;
   }
   if (manifestKind === "package-json") {
     try {
@@ -324,6 +351,10 @@ async function extractVersionFromManifest(
   if (manifestKind === "go-mod") {
     const match = /^\s*go\s+([0-9]+(?:\.[0-9]+){0,2})/mu.exec(content);
     return match?.[1] || undefined;
+  }
+  if (manifestKind === "gemfile") {
+    const match = /^\s*ruby\s+["']([^"']+)["']/mu.exec(content);
+    return match?.[1]?.trim() || undefined;
   }
   if (manifestKind === "global-json") {
     try {
