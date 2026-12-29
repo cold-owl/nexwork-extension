@@ -672,32 +672,35 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     const probeIdsToRun = new Set<string>();
     const entryByProbe = new Map<string, Array<{ entryId: string; entryName: string }>>();
     for (const action of provisionActions) {
-      if (action.operation.kind !== "environment-provision") continue;
-      const requirement = plan.repair.requirements.find((req) => req.entryId === action.operation.entryId);
+      const operation = action.operation;
+      if (operation.kind !== "environment-provision") continue;
+      const requirement = plan.repair.requirements.find((req) => req.entryId === operation.entryId);
       const relevantEntryIds = new Set([
-        action.operation.entryId,
-        action.operation.catalogEntryId ?? action.operation.entryId,
+        operation.entryId,
+        operation.catalogEntryId ?? operation.entryId,
         ...(requirement?.alternatives ?? [])
       ]);
       for (const entryId of relevantEntryIds) {
         const catalogEntry = findCatalogEntry(entryId);
         for (const probeId of catalogEntry?.probeIds ?? []) {
-          const supportedPlatforms = catalogEntry?.probePlatforms?.[probeId];
-          if (supportedPlatforms && !supportedPlatforms.includes(currentPlatform)) continue;
+          const probeStep = catalogEntry?.guides[currentPlatform].steps.find(
+            (step) => step.kind === "probe" && step.probeId === probeId
+          );
+          if (!probeStep || (probeStep.platforms && !probeStep.platforms.includes(currentPlatform))) continue;
           probeIdsToRun.add(probeId);
           const list = entryByProbe.get(probeId) ?? [];
           if (!list.some((item) => item.entryId === entryId)) {
-            list.push({ entryId, entryName: catalogEntry?.name ?? action.operation.displayName });
+            list.push({ entryId, entryName: catalogEntry?.name ?? operation.displayName });
           }
           entryByProbe.set(probeId, list);
         }
       }
-      for (const probeId of action.operation.probeIds) {
+      for (const probeId of operation.probeIds) {
         probeIdsToRun.add(probeId);
         const list = entryByProbe.get(probeId) ?? [];
-        const providerEntryId = action.operation.catalogEntryId ?? action.operation.entryId;
+        const providerEntryId = operation.catalogEntryId ?? operation.entryId;
         if (!list.some((item) => item.entryId === providerEntryId)) {
-          list.push({ entryId: providerEntryId, entryName: action.operation.displayName });
+          list.push({ entryId: providerEntryId, entryName: operation.displayName });
         }
         entryByProbe.set(probeId, list);
       }
