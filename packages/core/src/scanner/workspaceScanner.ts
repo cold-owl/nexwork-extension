@@ -594,7 +594,13 @@ async function inspectManifest(
     if (contentFingerprint) {
       manifest.contentFingerprint = contentFingerprint;
     }
-    const project = getProject(projects, directory);
+    const parentDirectory = path.dirname(directory);
+    const owningDirectory = kind === "gradle-version-catalog" &&
+      path.basename(directory).toLowerCase() === "gradle" &&
+      projects.get(parentDirectory)?.manifests.some((item) => item.kind === "gradle")
+      ? parentDirectory
+      : directory;
+    const project = getProject(projects, owningDirectory);
     project.manifests.push(manifest);
     const managerByManifest: Readonly<Record<string, string>> = {
       "cargo.toml": "cargo",

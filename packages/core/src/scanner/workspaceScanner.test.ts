@@ -72,6 +72,27 @@ describe("WorkspaceScanner", () => {
   });
 
 
+
+  it("attaches Gradle version catalogs to the parent Gradle project", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, "gradle"), { recursive: true });
+    await writeFile(path.join(root, "build.gradle.kts"), "dependencies {}");
+    await writeFile(path.join(root, "gradle", "libs.versions.toml"), [
+      "[versions]",
+      'guava = "33.3.0"',
+      "[libraries]",
+      'guava = { module = "com.google.guava:guava", version.ref = "guava" }'
+    ].join("\n"));
+
+    const report = await new WorkspaceScanner().scan(root);
+
+    expect(report.projects).toHaveLength(1);
+    expect(report.projects[0]?.root).toBe(root);
+    expect(report.projects[0]?.manifests.map((manifest) => manifest.kind))
+      .toEqual(expect.arrayContaining(["gradle", "gradle-version-catalog"]));
+    expect(report.projects[0]?.packageManagers).toContain("gradle");
+  });
+
   it("detects Deno, Dart and Swift version files and infers their ecosystems", async () => {
     const root = await fixture();
     const denoRoot = path.join(root, "deno");
