@@ -22,6 +22,7 @@ import type {
 export interface RepairResolverInput {
   requirements: readonly ExtractedEnvironmentRequirement[];
   platform: EnvironmentPlatform;
+  architecture?: string;
   inventory?: EnvironmentInventoryReport;
   provisioningCatalog?: readonly ProvisioningPackage[];
 }
@@ -33,6 +34,28 @@ export interface RepairResolutionResult {
   manualEntryIds: string[];
   unsupportedEntryIds: string[];
   inventoryFingerprint: string;
+  pathFingerprint: string;
+  actionInventoryFingerprints: Record<string, string>;
+}
+
+const MAX_RANGE_BRANCHES = 128;
+
+interface RangeBound {
+  version: semver.SemVer;
+  inclusive: boolean;
+}
+
+interface NormalizedInterval {
+  lower: RangeBound | null;
+  upper: RangeBound | null;
+  prereleaseTriples: Set<string> | "all";
+}
+
+export interface ConstraintMergeResult {
+  merged?: string;
+  conflict: boolean;
+  unresolved?: boolean;
+  reason: string;
 }
 
 interface MergedRequirement {
@@ -163,20 +186,29 @@ export function resolveRepairDependencies(
         message: constraintMerge.reason,
         constraints: item.constraints
       });
+    } else if (constraintMerge.unresolved) {
+      status = "unresolved";
+      reason = constraintMerge.reason;
+      conflicts.push({
+        entryId: item.entryId,
+        kind: "version-conflict",
+        message: constraintMerge.reason,
+        constraints: item.constraints
+      });
     } else if (effectiveProbe && item.evidenceCaveat) {
       // Never claim a full SDK/native library is satisfied from a single executable on PATH.
       status = "manual";
       reason = `${effectiveProbe.probeId} detected${installedVersion ? ` (${installedVersion})` : ""}, but: ${item.evidenceCaveat}`;
       manualEntryIds.push(item.entryId);
     } else if (effectiveProbe) {
-      if (constraintMerge.merged && installedVersion && !versionSatisfiesConstraint(installedVersion, constraintMerge.merged)) {
+      if (item.constraints.length > 0 && installedVersion && !versionSatisfiesAllConstraints(installedVersion, item.constraints)) {
         status = "incompatible";
-        reason = `Installed version ${installedVersion} does not satisfy required constraint ${constraintMerge.merged}.`;
+        reason = `Installed version ${installedVersion} does not satisfy required constraint ${constraintMerge.merged ?? item.constraints.join(" && ")}.`;
         conflicts.push({
           entryId: item.entryId,
           kind: "incompatible-version",
           message: reason,
-          constraints: [constraintMerge.merged]
+          constraints: item.constraints
         });
       } else {
         status = "satisfied";
@@ -276,7 +308,21 @@ export function resolveRepairDependencies(
   }
 
   const requirements = [...resolved.values()].sort((a, b) => a.entryId.localeCompare(b.entryId));
-  const inventoryFingerprint = computeInventoryFingerprint(input.inventory, input.platform);
+  const architecture = input.architecture ?? process.arch;
+  const pathFingerprint = computePathFingerprint(input.inventory);
+  const inventoryFingerprint = computeInventoryFingerprint(input.inventory, input.platform, architecture, pathFingerprint);
+  const actionInventoryFingerprints: Record<string, string> = {};
+  for (const req of requirements) {
+    actionInventoryFingerprints[req.id] = computeActionInventoryFingerprint(
+      req.entryId,
+      req.resolvedProvider?.manager,
+      input.inventory,
+      input.platform,
+      architecture,
+      pathFingerprint,
+      req.alternatives
+    );
+  }
 
   return {
     requirements,
@@ -284,7 +330,9 @@ export function resolveRepairDependencies(
     conflicts,
     manualEntryIds: [...new Set(manualEntryIds)].sort(),
     unsupportedEntryIds: [...new Set(unsupportedEntryIds)].sort(),
-    inventoryFingerprint
+    inventoryFingerprint,
+    pathFingerprint,
+    actionInventoryFingerprints
   };
 }
 
@@ -358,69 +406,405 @@ function buildRepairGraph(
 }
 
 export function mergeVersionConstraints(
-  constraints: readonly string[]
-): { merged?: string; conflict: boolean; reason: string } {
+  constraints: readonly string[],
+  options: { includePrerelease?: boolean } = {}
+): ConstraintMergeResult {
   const unique = [...new Set(constraints.map((c) => c.trim()).filter(Boolean))];
   if (unique.length === 0) {
     return { conflict: false, reason: "No version constraint declared." };
   }
-  if (unique.length === 1) {
-    return { merged: unique[0]!, conflict: false, reason: "Single version constraint." };
+
+  const includePrerelease = options.includePrerelease ?? false;
+  const rangeOptions = includePrerelease ? { includePrerelease: true } : undefined;
+  const parsedRanges: semver.Range[] = [];
+  const nonSemverPins: string[] = [];
+  const malformed: string[] = [];
+
+  for (const raw of unique) {
+    if (semver.validRange(raw, rangeOptions) !== null) {
+      try {
+        parsedRanges.push(new semver.Range(raw, rangeOptions));
+        continue;
+      } catch {
+        malformed.push(raw);
+        continue;
+      }
+    }
+    if (looksLikeChannelOrPin(raw)) {
+      nonSemverPins.push(raw);
+    } else {
+      malformed.push(raw);
+    }
   }
-  // If all constraints are valid semver ranges, check pairwise intersection.
-  const allValidSemver = unique.every((c) => semver.validRange(c) !== null);
-  if (allValidSemver) {
-    for (let i = 0; i < unique.length; i += 1) {
-      for (let j = i + 1; j < unique.length; j += 1) {
-        if (!semver.intersects(unique[i]!, unique[j]!)) {
+
+  if (malformed.length > 0) {
+    return {
+      conflict: false,
+      unresolved: true,
+      reason: `Unsupported or malformed version constraint(s): ${malformed.join(", ")}.`
+    };
+  }
+
+  if (nonSemverPins.length > 0) {
+    if (parsedRanges.length === 0 && nonSemverPins.length === 1) {
+      return {
+        merged: nonSemverPins[0]!,
+        conflict: false,
+        reason: "Single non-semver version pin."
+      };
+    }
+    return {
+      conflict: true,
+      reason: `Conflicting requested versions: ${unique.join(" and ")}.`
+    };
+  }
+
+  // Exact DNF interval intersection across ALL semver ranges.
+  let branches: NormalizedInterval[] = rangeToIntervals(parsedRanges[0]!, includePrerelease);
+  if (branches.length > MAX_RANGE_BRANCHES) {
+    return {
+      conflict: false,
+      unresolved: true,
+      reason: `Version constraint exceeds safe branch limit (${MAX_RANGE_BRANCHES}).`
+    };
+  }
+
+  for (let i = 1; i < parsedRanges.length; i += 1) {
+    const nextBranches = rangeToIntervals(parsedRanges[i]!, includePrerelease);
+    const intersected: NormalizedInterval[] = [];
+    for (const left of branches) {
+      for (const right of nextBranches) {
+        if (intersected.length > MAX_RANGE_BRANCHES) {
           return {
-            conflict: true,
-            reason: `Conflicting version constraints: ${unique[i]} and ${unique[j]} do not intersect.`
+            conflict: false,
+            unresolved: true,
+            reason: `Combined version constraints exceed safe branch limit (${MAX_RANGE_BRANCHES}).`
           };
+        }
+        const candidate = intersectIntervals(left, right);
+        if (candidate && isIntervalNonEmpty(candidate)) {
+          intersected.push(candidate);
         }
       }
     }
+    if (intersected.length === 0) {
+      return {
+        conflict: true,
+        reason: `Conflicting version constraints: no version satisfies all of (${unique.join(", ")}).`
+      };
+    }
+    branches = deduplicateIntervals(intersected);
+  }
+
+  const nonEmptyBranches = branches.filter(isIntervalNonEmpty);
+  if (nonEmptyBranches.length === 0) {
     return {
-      merged: unique.join(" "),
-      conflict: false,
-      reason: `Compatible version constraints merged: ${unique.join(", ")}.`
+      conflict: true,
+      reason: `Constraint set has no valid version: ${unique.join(", ")}.`
     };
   }
-  // For non-semver pins (e.g., rust channels "stable", "nightly-2025-01-01"), require exact match.
+
+  if (unique.length === 1) {
+    return { merged: unique[0]!, conflict: false, reason: "Single version constraint." };
+  }
+
+  const merged = nonEmptyBranches.map(formatInterval).join(" || ");
   return {
-    conflict: true,
-    reason: `Conflicting requested versions: ${unique.join(" and ")}.`
+    merged,
+    conflict: false,
+    reason: `Compatible version constraints merged: ${unique.join(", ")}.`
   };
+}
+
+export function versionSatisfiesAllConstraints(
+  installedVersion: string,
+  constraints: readonly string[],
+  options: { includePrerelease?: boolean } = {}
+): boolean {
+  const unique = [...new Set(constraints.map((c) => c.trim()).filter(Boolean))];
+  if (unique.length === 0) {
+    return true;
+  }
+  return unique.every((constraint) =>
+    versionSatisfiesConstraint(installedVersion, constraint, options)
+  );
 }
 
 export function versionSatisfiesConstraint(
   installedVersion: string,
-  constraint: string
+  constraint: string,
+  options: { includePrerelease?: boolean } = {}
 ): boolean {
-  const normalizedInstalled = semver.coerce(installedVersion);
+  const trimmedConstraint = constraint.trim();
+  const rangeOptions = options.includePrerelease ? { includePrerelease: true } : undefined;
+  const exact = semver.valid(installedVersion.trim());
+  const normalizedInstalled = exact ? new semver.SemVer(exact) : semver.coerce(installedVersion);
   if (!normalizedInstalled) {
-    return installedVersion.trim() === constraint.trim();
+    return installedVersion.trim() === trimmedConstraint;
   }
-  // Support combined space-separated ranges from mergeVersionConstraints (e.g., ">=20 >=22")
-  if (semver.validRange(constraint) !== null) {
-    return semver.satisfies(normalizedInstalled.version, constraint, { includePrerelease: true });
+  if (semver.validRange(trimmedConstraint, rangeOptions) !== null) {
+    return semver.satisfies(normalizedInstalled.version, trimmedConstraint, rangeOptions);
   }
-  const coercedConstraint = semver.coerce(constraint);
-  if (coercedConstraint && /^[0-9]+(?:\.[0-9]+){0,2}$/u.test(constraint.trim())) {
-    const parts = constraint.trim().split(".");
+  const coercedConstraint = semver.coerce(trimmedConstraint);
+  if (coercedConstraint && /^[0-9]+(?:\.[0-9]+){0,2}$/u.test(trimmedConstraint)) {
+    const parts = trimmedConstraint.split(".");
     if (parts.length === 1) return normalizedInstalled.major === coercedConstraint.major;
     if (parts.length === 2) return normalizedInstalled.major === coercedConstraint.major && normalizedInstalled.minor >= coercedConstraint.minor;
     return semver.eq(normalizedInstalled.version, coercedConstraint.version);
   }
-  return installedVersion.trim() === constraint.trim();
+  return installedVersion.trim() === trimmedConstraint;
+}
+
+function looksLikeChannelOrPin(value: string): boolean {
+  return /^(?:stable|beta|nightly(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?|lts|latest|canary|[0-9]+(?:\.[0-9]+){0,2}(?:-[0-9A-Za-z.-]+)?)$/iu.test(value);
+}
+
+function rangeToIntervals(
+  range: semver.Range,
+  includePrerelease: boolean
+): NormalizedInterval[] {
+  const result: NormalizedInterval[] = [];
+  for (const comparators of range.set) {
+    const triples = new Set<string>();
+    let lower: RangeBound | null = null;
+    let upper: RangeBound | null = null;
+    let impossible = false;
+
+    for (const comp of comparators) {
+      if (comp.operator === "" && comp.value === "") {
+        // ANY comparator (*) matches all non-prerelease (or all if includePrerelease).
+        continue;
+      }
+      const v = comp.semver;
+      if (v.prerelease.length > 0) {
+        triples.add(`${v.major}.${v.minor}.${v.patch}`);
+      }
+      switch (comp.operator) {
+        case "":
+        case "=": {
+          lower = tightenLower(lower, { version: v, inclusive: true });
+          upper = tightenUpper(upper, { version: v, inclusive: true });
+          break;
+        }
+        case ">=":
+          lower = tightenLower(lower, { version: v, inclusive: true });
+          break;
+        case ">":
+          lower = tightenLower(lower, { version: v, inclusive: false });
+          break;
+        case "<=":
+          upper = tightenUpper(upper, { version: v, inclusive: true });
+          break;
+        case "<":
+          upper = tightenUpper(upper, { version: v, inclusive: false });
+          break;
+        default:
+          impossible = true;
+      }
+    }
+    if (impossible) continue;
+    const interval: NormalizedInterval = {
+      lower,
+      upper,
+      prereleaseTriples: includePrerelease ? "all" : triples
+    };
+    if (isIntervalNonEmpty(interval)) {
+      result.push(interval);
+    }
+  }
+  return result;
+}
+
+function tightenLower(current: RangeBound | null, next: RangeBound): RangeBound {
+  if (!current) return next;
+  const cmp = semver.compare(next.version, current.version);
+  if (cmp > 0) return next;
+  if (cmp === 0 && !next.inclusive && current.inclusive) return next;
+  return current;
+}
+
+function tightenUpper(current: RangeBound | null, next: RangeBound): RangeBound {
+  if (!current) return next;
+  const cmp = semver.compare(next.version, current.version);
+  if (cmp < 0) return next;
+  if (cmp === 0 && !next.inclusive && current.inclusive) return next;
+  return current;
+}
+
+function intersectIntervals(
+  left: NormalizedInterval,
+  right: NormalizedInterval
+): NormalizedInterval | null {
+  const lower = left.lower && right.lower
+    ? tightenLower(left.lower, right.lower)
+    : (left.lower ?? right.lower);
+  const upper = left.upper && right.upper
+    ? tightenUpper(left.upper, right.upper)
+    : (left.upper ?? right.upper);
+  let prereleaseTriples: Set<string> | "all";
+  if (left.prereleaseTriples === "all") {
+    prereleaseTriples = right.prereleaseTriples === "all"
+      ? "all"
+      : new Set(right.prereleaseTriples);
+  } else if (right.prereleaseTriples === "all") {
+    prereleaseTriples = new Set(left.prereleaseTriples);
+  } else {
+    prereleaseTriples = new Set(
+      [...left.prereleaseTriples].filter((t) =>
+        (right.prereleaseTriples as Set<string>).has(t)
+      )
+    );
+  }
+  return { lower, upper, prereleaseTriples };
+}
+
+function allowsPrereleaseVersion(
+  version: semver.SemVer,
+  prereleaseTriples: Set<string> | "all"
+): boolean {
+  if (version.prerelease.length === 0) return true;
+  if (prereleaseTriples === "all") return true;
+  return prereleaseTriples.has(`${version.major}.${version.minor}.${version.patch}`);
+}
+
+function isIntervalNonEmpty(interval: NormalizedInterval): boolean {
+  const { lower, upper, prereleaseTriples } = interval;
+  if (!lower && !upper) {
+    return true;
+  }
+  if (!lower && upper) {
+    const zero = new semver.SemVer("0.0.0");
+    const cmp = semver.compare(zero, upper.version);
+    if (cmp < 0) return true;
+    if (cmp === 0) return upper.inclusive;
+    if (!allowsPrereleaseVersion(new semver.SemVer("0.0.0-0"), prereleaseTriples)) {
+      return false;
+    }
+    const cmpZeroPre = semver.compare("0.0.0-0", upper.version);
+    return cmpZeroPre < 0 || (cmpZeroPre === 0 && upper.inclusive);
+  }
+  if (lower && !upper) {
+    return true;
+  }
+  // Both lower and upper are defined.
+  const cmp = semver.compare(lower!.version, upper!.version);
+  if (cmp > 0) return false;
+  if (cmp === 0) {
+    return lower!.inclusive && upper!.inclusive &&
+      allowsPrereleaseVersion(lower!.version, prereleaseTriples);
+  }
+  if (lower!.inclusive && allowsPrereleaseVersion(lower!.version, prereleaseTriples)) {
+    return true;
+  }
+  if (upper!.inclusive && allowsPrereleaseVersion(upper!.version, prereleaseTriples)) {
+    return true;
+  }
+  const lv = lower!.version;
+  const uv = upper!.version;
+  const nextRelease = lv.prerelease.length > 0
+    ? new semver.SemVer(`${lv.major}.${lv.minor}.${lv.patch}`)
+    : new semver.SemVer(`${lv.major}.${lv.minor}.${lv.patch + 1}`);
+  const cmpNext = semver.compare(nextRelease, uv);
+  if (cmpNext < 0 || (cmpNext === 0 && upper!.inclusive)) {
+    return true;
+  }
+  // Check whether an allowed prerelease exists strictly inside (lower, upper).
+  if (lv.prerelease.length > 0 && allowsPrereleaseVersion(lv, prereleaseTriples)) {
+    const immediateSuccessor = `${lv.version}.0`;
+    if (semver.valid(immediateSuccessor) && semver.compare(immediateSuccessor, uv) < 0) {
+      return true;
+    }
+  }
+  if (uv.prerelease.length > 0 || (uv.major !== lv.major || uv.minor !== lv.minor || uv.patch !== lv.patch)) {
+    const upperZeroPre = new semver.SemVer(`${uv.major}.${uv.minor}.${uv.patch}-0`);
+    if (allowsPrereleaseVersion(upperZeroPre, prereleaseTriples) &&
+        semver.compare(upperZeroPre, lv) > 0 &&
+        semver.compare(upperZeroPre, uv) < 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function formatInterval(interval: NormalizedInterval): string {
+  const { lower, upper } = interval;
+  if (lower && upper && semver.compare(lower.version, upper.version) === 0 &&
+      lower.inclusive && upper.inclusive) {
+    return lower.version.version;
+  }
+  const parts: string[] = [];
+  if (lower) parts.push(`${lower.inclusive ? ">=" : ">"}${lower.version.version}`);
+  if (upper) parts.push(`${upper.inclusive ? "<=" : "<"}${upper.version.version}`);
+  return parts.length > 0 ? parts.join(" ") : "*";
+}
+
+function deduplicateIntervals(intervals: readonly NormalizedInterval[]): NormalizedInterval[] {
+  const map = new Map<string, NormalizedInterval>();
+  for (const interval of intervals) {
+    const key = `${formatInterval(interval)}|${interval.prereleaseTriples === "all" ? "*" : [...interval.prereleaseTriples].sort().join(",")}`;
+    if (!map.has(key)) {
+      map.set(key, interval);
+    }
+  }
+  return [...map.values()];
+}
+
+export function computePathFingerprint(
+  inventory: EnvironmentInventoryReport | undefined
+): string {
+  const executables = (inventory?.observations ?? [])
+    .filter((obs) => obs.source === "executable")
+    .map((obs) => ({ name: obs.name.toLowerCase(), location: obs.location ?? null }))
+    .sort((a, b) => a.name.localeCompare(b.name) || (a.location ?? "").localeCompare(b.location ?? ""));
+  return createHash("sha256").update(JSON.stringify(executables)).digest("hex");
+}
+
+export function computeActionInventoryFingerprint(
+  entryId: string,
+  manager: string | undefined,
+  inventory: EnvironmentInventoryReport | undefined,
+  platform: EnvironmentPlatform,
+  architecture: string,
+  pathFingerprint: string,
+  alternatives: readonly string[] = []
+): string {
+  const relevantEntryIds = new Set([entryId, ...alternatives]);
+  const relevantProbes = (inventory?.probes ?? [])
+    .filter((p) => relevantEntryIds.has(p.entryId))
+    .map((p) => ({
+      entryId: p.entryId,
+      probeId: p.probeId,
+      status: p.status,
+      version: p.version ?? null,
+      resolvedExecutable: p.resolvedExecutable ?? null
+    }))
+    .sort((a, b) => a.entryId.localeCompare(b.entryId) || a.probeId.localeCompare(b.probeId));
+  const managerAvailable = manager
+    ? (inventory?.observations ?? []).some(
+        (obs) => obs.source === "executable" && obs.name.toLowerCase() === manager.toLowerCase()
+      )
+    : null;
+  return createHash("sha256").update(JSON.stringify({
+    platform,
+    architecture,
+    entryId,
+    manager: manager ?? null,
+    managerAvailable,
+    pathFingerprint,
+    probes: relevantProbes
+  })).digest("hex");
 }
 
 function computeInventoryFingerprint(
   inventory: EnvironmentInventoryReport | undefined,
-  platform: EnvironmentPlatform
+  platform: EnvironmentPlatform,
+  architecture: string,
+  pathFingerprint: string
 ): string {
   const canonical = {
     platform,
+    architecture,
+    pathFingerprint,
     probes: (inventory?.probes ?? [])
       .map((p) => ({
         entryId: p.entryId,

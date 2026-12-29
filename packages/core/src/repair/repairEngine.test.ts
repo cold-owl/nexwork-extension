@@ -19,9 +19,12 @@ import type { ScanReport } from "../scanner/types.js";
 import {
   assertRepairStateTransition,
   canTransitionRepairState,
+  computeActionInventoryFingerprint,
+  computePathFingerprint,
   extractEnvironmentRequirements,
   mergeVersionConstraints,
   resolveRepairDependencies,
+  versionSatisfiesAllConstraints,
   versionSatisfiesConstraint
 } from "./index.js";
 import type { ExtractedEnvironmentRequirement } from "./types.js";
@@ -177,6 +180,113 @@ describe("dependency resolution", () => {
     expect(mergeVersionConstraints([">=20", "<24"]).conflict).toBe(false);
     expect(versionSatisfiesConstraint("22.14.0", ">=20 <24")).toBe(true);
     expect(versionSatisfiesConstraint("18.19.0", ">=20 <24")).toBe(false);
+  });
+
+  it("solves multi-constraint semver intersections accurately including OR branches, discrete gaps, prereleases, and malformed inputs", () => {
+    // Classic pairwise-overlapping counterexample with EMPTY 3-way intersection.
+    const pairwiseTrap = mergeVersionConstraints(["1.x || 2.x", "2.x || 3.x", "1.x || 3.x"]);
+    expect(pairwiseTrap.conflict).toBe(true);
+    expect(pairwiseTrap.merged).toBeUndefined();
+
+    // Three OR ranges with a valid common intersection.
+    const validThreeWay = mergeVersionConstraints(["1.x || 3.x", "2.x || 3.x", ">=3.2.0 <3.9.0"]);
+    expect(validThreeWay.conflict).toBe(false);
+    expect(validThreeWay.merged).toBeDefined();
+    expect(versionSatisfiesConstraint("3.5.0", validThreeWay.merged!)).toBe(true);
+    expect(versionSatisfiesConstraint("1.5.0", validThreeWay.merged!)).toBe(false);
+    expect(versionSatisfiesConstraint("2.5.0", validThreeWay.merged!)).toBe(false);
+    expect(versionSatisfiesConstraint("3.1.0", validThreeWay.merged!)).toBe(false);
+    expect(versionSatisfiesAllConstraints("3.5.0", ["1.x || 3.x", "2.x || 3.x", ">=3.2.0 <3.9.0"])).toBe(true);
+    expect(versionSatisfiesAllConstraints("2.5.0", ["1.x || 3.x", "2.x || 3.x", ">=3.2.0 <3.9.0"])).toBe(false);
+
+    // Exact version vs range (caret, tilde, hyphen, wildcard).
+    expect(mergeVersionConstraints(["2.4.1", "^2.4.0"]).merged).toBe("2.4.1");
+    expect(mergeVersionConstraints(["2.4.1", "^2.5.0"]).conflict).toBe(true);
+    expect(mergeVersionConstraints(["~1.2.3", "1.2.0 - 1.2.8"]).conflict).toBe(false);
+    expect(mergeVersionConstraints(["~1.2.3", "1.3.x"]).conflict).toBe(true);
+
+    // Inclusive/exclusive boundaries and discrete gaps.
+    expect(mergeVersionConstraints([">1.0.0", "<1.0.1"]).conflict).toBe(true);
+    expect(mergeVersionConstraints([">1.0.0", "<=1.0.1"]).merged).toBe("1.0.1");
+    expect(mergeVersionConstraints([">=2.0.0", "<=2.0.0"]).merged).toBe("2.0.0");
+    expect(mergeVersionConstraints([">2.0.0", "<=2.0.0"]).conflict).toBe(true);
+
+    // Prerelease semantics.
+    expect(mergeVersionConstraints([">=1.0.0-alpha.1 <1.0.0", ">=0.9.0 <2.0.0"]).conflict).toBe(true);
+    expect(mergeVersionConstraints(
+      [">=1.0.0-alpha.1 <1.0.0", ">=0.9.0 <2.0.0"],
+      { includePrerelease: true }
+    ).conflict).toBe(false);
+    expect(mergeVersionConstraints([">1.0.0-alpha", "<1.0.0-alpha.0"], { includePrerelease: true }).conflict).toBe(true);
+    expect(mergeVersionConstraints([">1.0.0-alpha", "<1.0.0-beta"], { includePrerelease: true }).conflict).toBe(false);
+
+    // Malformed vs non-semver pins.
+    const malformed = mergeVersionConstraints([">=not-a-version"]);
+    expect(malformed.unresolved).toBe(true);
+    expect(malformed.conflict).toBe(false);
+    expect(mergeVersionConstraints(["^1..2"]).unresolved).toBe(true);
+    expect(mergeVersionConstraints(["stable"]).merged).toBe("stable");
+    expect(mergeVersionConstraints(["stable", ">=1.0.0"]).conflict).toBe(true);
+
+    // Resolver marks malformed constraint as unresolved (never satisfied).
+    const res = resolveRepairDependencies({
+      platform: "windows",
+      requirements: [makeReq("runtime.node", "Node.js", { versionConstraint: ">=not-a-version" })],
+      inventory: makeInventory("C:\\workspace", [
+        { entryId: "runtime.node", entryName: "Node.js", probeId: "node", status: "available", version: "22.0.0" }
+      ])
+    });
+    expect(res.requirements[0]?.status).toBe("unresolved");
+  });
+
+  it("tracks action-relevant inventory fingerprints separately from unrelated changes", () => {
+    const baseInv = {
+      ...makeInventory("C:\\workspace", [
+        { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "unavailable" },
+        { entryId: "runtime.python", entryName: "Python", probeId: "python", status: "available", version: "3.12.0" }
+      ]),
+      observations: [{ name: "winget", source: "executable", location: "C:\\Windows\\System32\\winget.exe" }]
+    };
+    const pathFp = computePathFingerprint(baseInv);
+    const cmakeBase = computeActionInventoryFingerprint("build.cmake", "winget", baseInv, "windows", "x64", pathFp);
+
+    // Unrelated tool version change does NOT change cmake's action fingerprint.
+    const unrelatedInv = {
+      ...baseInv,
+      probes: [
+        { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "unavailable" },
+        { entryId: "runtime.python", entryName: "Python", probeId: "python", status: "available", version: "3.13.1" }
+      ]
+    };
+    expect(computeActionInventoryFingerprint("build.cmake", "winget", unrelatedInv, "windows", "x64", pathFp)).toBe(cmakeBase);
+
+    // Compiler installed, version changed, PATH changed, manager removed, platform/arch changed ALL invalidate.
+    const installedInv = {
+      ...baseInv,
+      probes: [
+        { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "available", version: "3.30.0" },
+        { entryId: "runtime.python", entryName: "Python", probeId: "python", status: "available", version: "3.12.0" }
+      ]
+    };
+    expect(computeActionInventoryFingerprint("build.cmake", "winget", installedInv, "windows", "x64", pathFp)).not.toBe(cmakeBase);
+
+    const versionChangedInv = {
+      ...installedInv,
+      probes: [
+        { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "available", version: "3.31.0" },
+        { entryId: "runtime.python", entryName: "Python", probeId: "python", status: "available", version: "3.12.0" }
+      ]
+    };
+    expect(computeActionInventoryFingerprint("build.cmake", "winget", versionChangedInv, "windows", "x64", pathFp))
+      .not.toBe(computeActionInventoryFingerprint("build.cmake", "winget", installedInv, "windows", "x64", pathFp));
+
+    const managerRemovedInv = { ...baseInv, observations: [] };
+    expect(computeActionInventoryFingerprint("build.cmake", "winget", managerRemovedInv, "windows", "x64", computePathFingerprint(managerRemovedInv)))
+      .not.toBe(cmakeBase);
+    expect(computeActionInventoryFingerprint("build.cmake", "winget", baseInv, "windows", "arm64", pathFp))
+      .not.toBe(cmakeBase);
+    expect(computeActionInventoryFingerprint("build.cmake", "winget", baseInv, "linux", "x64", pathFp))
+      .not.toBe(cmakeBase);
   });
 
   it("resolves multi-level transitive dependencies in deterministic topological order", () => {
@@ -600,6 +710,94 @@ describe("unified planning, security, and execution", () => {
     });
     expect(run.status).toBe("blocked");
     expect(run.actionStates?.[action.id]).toBe("blocked");
+  });
+
+  it("blocks spoofed elevatedHostConfirmed when host process is not elevated, guards TOCTOU, records provisioning metadata, and avoids duplicate operation IDs", async () => {
+    const root = await makeTempDir();
+    const fixedNow = () => new Date("2026-01-01T00:00:00.000Z");
+    const planner = new SetupPlanner({ now: fixedNow });
+    const linuxPlan = planner.generateUnifiedPlan({
+      scanReport: makeScanReport(root),
+      dependencyAnalysis: makeDeps(),
+      environmentInventory: makeInventory(root, [
+        { entryId: "build.cmake", entryName: "CMake", probeId: "cmake", status: "unavailable" }
+      ]),
+      requirements: [makeReq("build.cmake", "CMake", { category: "build-system" })],
+      platform: "linux",
+      architecture: "x64"
+    });
+    const linuxAction = linuxPlan.actions.find((a) => a.type === "provision-environment")!;
+    const workspaceId = createWorkspaceIdentity(root);
+    const policy = new ExecutionPolicy();
+    const approvalManager = new ApprovalManager({ now: fixedNow });
+    const approval = approvalManager.createApproval({
+      workspaceId,
+      planId: linuxPlan.id,
+      planFingerprint: linuxPlan.stateFingerprint,
+      actionId: linuxAction.id,
+      operation: linuxAction.operation,
+      risk: linuxAction.risk,
+      scope: policy.approvalScope(linuxAction.operation)
+    });
+    const neverRunner = makeFakeProcessRunner(() => {
+      throw new Error("Installer must never execute.");
+    });
+    const journalPath = path.join(root, "journal-sec.jsonl");
+    const journal = new FileOperationJournal(journalPath);
+
+    // 1. Caller passes elevatedHostConfirmed: true, but host is NOT elevated -> blocked.
+    const unElevatedCoord = new ExecutionCoordinator({
+      processRunner: neverRunner,
+      toolchainProbe: new ToolchainProbe({ processRunner: neverRunner }),
+      policy,
+      approvalManager,
+      journal,
+      recoverySnapshotManager: new RecoverySnapshotManager(path.join(root, "snap-sec")),
+      isHostElevated: () => false,
+      now: fixedNow
+    });
+    const spoofRun = await unElevatedCoord.executePlan({
+      plan: linuxPlan,
+      workspaceId,
+      preflightOnly: false,
+      approvals: [approval],
+      elevatedHostConfirmed: true
+    });
+    expect(spoofRun.status).toBe("blocked");
+    expect(spoofRun.operations[0]?.error).toContain("already-elevated process");
+
+    // 2. TOCTOU: validator passes on run entry, then fails immediately before executing provision action.
+    let checks = 0;
+    const toctouCoord = new ExecutionCoordinator({
+      processRunner: neverRunner,
+      toolchainProbe: new ToolchainProbe({ processRunner: neverRunner }),
+      policy,
+      approvalManager,
+      journal,
+      recoverySnapshotManager: new RecoverySnapshotManager(path.join(root, "snap-toctou")),
+      isHostElevated: () => true,
+      planStateValidator: async () => {
+        checks += 1;
+        return checks === 1;
+      },
+      now: fixedNow
+    });
+    const toctouRun = await toctouCoord.executePlan({
+      plan: linuxPlan,
+      workspaceId,
+      preflightOnly: false,
+      approvals: [approval],
+      elevatedHostConfirmed: true
+    });
+    expect(toctouRun.status).toBe("blocked");
+    expect(checks).toBe(2);
+
+    // 3. Same-millisecond rapid runs get distinct operationIds and complete journal metadata.
+    const records = await journal.list();
+    expect(records).toHaveLength(2);
+    expect(new Set(records.map((r) => r.operationId)).size).toBe(2);
+    expect(records[0]?.executable).toBe("apt-get");
+    expect(records[0]?.args).toEqual(["install", "--yes", "--no-install-recommends", "cmake"]);
   });
 
   it("rejects stale approvals and modified actions after approval", async () => {

@@ -30,6 +30,9 @@ const BUILD_TOOL_MANIFESTS: Readonly<Record<string, string>> = {
   makefile: "build.make"
 };
 
+const MAX_MANIFEST_READS = 500;
+const MAX_REQUIREMENTS = 200;
+
 /**
  * Extract typed, provenance-preserving environment requirements from a workspace scan
  * and optional environment inventory. Never executes project code or modifies files.
@@ -41,6 +44,14 @@ export async function extractEnvironmentRequirements(
 ): Promise<ExtractedEnvironmentRequirement[]> {
   const readFile = options.readFile ?? defaultSafeReadFile;
   const byEntryId = new Map<string, ExtractedEnvironmentRequirement>();
+  let manifestReads = 0;
+  const boundedReadFile = async (filePath: string): Promise<string | undefined> => {
+    if (manifestReads >= MAX_MANIFEST_READS) {
+      return undefined;
+    }
+    manifestReads += 1;
+    return readFile(filePath);
+  };
 
   const add = (
     entryId: string,
@@ -55,6 +66,9 @@ export async function extractEnvironmentRequirements(
     const entry = findCatalogEntry(entryId);
     if (!entry) return;
     const existing = byEntryId.get(entryId);
+    if (!existing && byEntryId.size >= MAX_REQUIREMENTS) {
+      return;
+    }
     const versionConstraint = extras.versionConstraint?.trim() || undefined;
     if (!existing) {
       byEntryId.set(entryId, {
@@ -101,7 +115,7 @@ export async function extractEnvironmentRequirements(
     for (const [entryId, manifestKinds] of Object.entries(RUNTIME_MANIFEST_KINDS)) {
       const matchedManifests = project.manifests.filter((m) => manifestKinds.includes(m.kind));
       for (const manifest of matchedManifests) {
-        const version = await extractVersionFromManifest(project.root, manifest.path, manifest.kind, readFile);
+        const version = await extractVersionFromManifest(project.root, manifest.path, manifest.kind, boundedReadFile);
         const source = manifest.kind.endsWith("-version") ? "version-file" : "manifest";
         add(
           entryId,
@@ -133,7 +147,7 @@ export async function extractEnvironmentRequirements(
         });
       }
       if (manifest.kind === "cmake-presets") {
-        const content = await readContainedFile(project.root, manifest.path, readFile);
+        const content = await readContainedFile(project.root, manifest.path, boundedReadFile);
         if (content && /"generator"\s*:\s*"Ninja/iu.test(content)) {
           add("build.ninja", {
             source: "manifest",

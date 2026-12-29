@@ -7,6 +7,8 @@ import {
   resolveEnvironmentPlatform,
   buildEnvironmentInventory,
   combineScanReports,
+  computeActionInventoryFingerprint,
+  computePathFingerprint,
   probeEnvironmentInventory,
   discoverPathExecutables,
   extractEnvironmentRequirements,
@@ -585,7 +587,99 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     const reports = await Promise.all(roots.map((root) => this.scanner.scan(root)));
     const report = combineScanReports(reports);
     const dependencies = await this.dependencyAnalyzer.analyze(report);
-    return createPlanStateFingerprint(report, dependencies, plan.repair?.inventoryFingerprint) === plan.stateFingerprint;
+    if (createPlanStateFingerprint(report, dependencies, plan.repair?.inventoryFingerprint) !== plan.stateFingerprint) {
+      return false;
+    }
+    if (!plan.repair) {
+      return true;
+    }
+    const currentPlatform = resolveEnvironmentPlatform();
+    if (plan.repair.platform !== currentPlatform || plan.repair.architecture !== process.arch) {
+      return false;
+    }
+    // Check live PATH executable fingerprint (bounded read-only discovery, no env values read).
+    const pathInventory = await discoverPathExecutables();
+    const freshPathFingerprint = computePathFingerprint({
+      generatedAt: "",
+      workspaceRoot: report.workspaceRoot,
+      observations: pathInventory.observations,
+      probes: [],
+      matches: [],
+      unmatched: [],
+      ambiguous: [],
+      warnings: [],
+      truncated: pathInventory.truncated,
+      summary: { observedNames: 0, recognizedObservations: 0, unrecognizedObservations: 0, ambiguousObservations: 0, matchedEntries: 0 }
+    });
+    if (plan.repair.pathFingerprint && freshPathFingerprint !== plan.repair.pathFingerprint) {
+      return false;
+    }
+    // Action-aware probe revalidation: only re-probe entries tied to included environment-provision actions.
+    const provisionActions = plan.actions.filter(
+      (action) => !action.excluded && action.operation.kind === "environment-provision"
+    );
+    if (provisionActions.length === 0) {
+      return true;
+    }
+    const probeIdsToRun = new Set<string>();
+    const entryByProbe = new Map<string, Array<{ entryId: string; entryName: string }>>();
+    for (const action of provisionActions) {
+      if (action.operation.kind !== "environment-provision") continue;
+      for (const probeId of action.operation.probeIds) {
+        probeIdsToRun.add(probeId);
+        const list = entryByProbe.get(probeId) ?? [];
+        list.push({ entryId: action.operation.entryId, entryName: action.operation.displayName });
+        entryByProbe.set(probeId, list);
+      }
+    }
+    const freshProbes: EnvironmentInventoryReport["probes"] = [];
+    for (const probeId of probeIdsToRun) {
+      const check = await this.toolchainProbe.probeTool(probeId, report.workspaceRoot);
+      for (const target of entryByProbe.get(probeId) ?? []) {
+        freshProbes.push({
+          entryId: target.entryId,
+          entryName: target.entryName,
+          probeId,
+          status: check.status,
+          ...(check.version ? { version: check.version } : {}),
+          ...(check.resolvedExecutable ? { resolvedExecutable: check.resolvedExecutable } : {}),
+          ...(check.error ? { error: check.error } : {})
+        });
+      }
+    }
+    const freshMiniInventory: EnvironmentInventoryReport = {
+      generatedAt: "",
+      workspaceRoot: report.workspaceRoot,
+      observations: pathInventory.observations,
+      probes: freshProbes,
+      matches: [],
+      unmatched: [],
+      ambiguous: [],
+      warnings: [],
+      truncated: pathInventory.truncated,
+      summary: { observedNames: 0, recognizedObservations: 0, unrecognizedObservations: 0, ambiguousObservations: 0, matchedEntries: 0 }
+    };
+    for (const action of provisionActions) {
+      if (action.operation.kind !== "environment-provision") continue;
+      const expected = plan.repair.actionInventoryFingerprints?.[action.id];
+      if (!expected) continue;
+      const reqMeta = plan.repair.requirements.find(
+        (req) => action.operation.kind === "environment-provision" && req.entryId === action.operation.entryId
+      );
+      const currentFp = computeActionInventoryFingerprint(
+        action.operation.entryId,
+        action.operation.manager,
+        freshMiniInventory,
+        currentPlatform,
+        process.arch,
+        freshPathFingerprint,
+        reqMeta?.alternatives ?? []
+      );
+      if (currentFp !== expected) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private async postExecutionCancelled(): Promise<void> {

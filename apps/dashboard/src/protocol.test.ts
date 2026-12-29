@@ -432,5 +432,63 @@ describe("dashboard messaging protocol", () => {
         }]
       }
     })).toBe(false);
+    // Invalid platform or manager enum rejected.
+    expect(isIncomingMessage({
+      type: "plan-updated",
+      plan: {
+        ...plan,
+        actions: [{
+          id: "bad-mgr",
+          type: "provision-environment",
+          title: "Bad",
+          explanation: "Bad",
+          targetWorkspace: "C:\\workspace",
+          targetProject: "C:\\workspace",
+          ecosystem: "workspace",
+          risk: "high",
+          approval: "explicit",
+          prerequisites: [],
+          expectedOutcome: "Bad",
+          securityDisclosure: "Bad",
+          operation: {
+            kind: "environment-provision",
+            entryId: "runtime.node",
+            displayName: "Node.js",
+            platform: "windows",
+            manager: "powershell",
+            packageId: "OpenJS.NodeJS.LTS",
+            requiresElevation: false,
+            probeIds: ["node"],
+            cwd: "C:\\workspace"
+          },
+          affectedFiles: [],
+          reversibility: "irreversible",
+          rollbackStrategy: "None",
+          diagnostic: { status: "confirmed", evidence: [], source: "scan" },
+          excludable: true,
+          optional: false,
+          excluded: false,
+          blockedBy: []
+        }]
+      }
+    })).toBe(false);
+    // Prototype-polluting key rejected in actionStates.
+    const badStates = JSON.parse('{"__proto__":"succeeded"}') as Record<string, string>;
+    expect(isIncomingMessage({
+      type: "execution-result",
+      run: {
+        runId: "run-bad",
+        planId: plan.id,
+        workspaceId: "ws-1",
+        status: "failed",
+        startedAt: "2026-01-01T00:00:00Z",
+        operations: [],
+        progress: { completed: 0, total: 1 },
+        cancelled: false,
+        actionStates: badStates
+      }
+    })).toBe(false);
+    // Array where record expected is rejected.
+    expect(isIncomingMessage([])).toBe(false);
   });
 });

@@ -149,10 +149,11 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .mini-chip.repair-status-issue { border-color: #ff6b72; color: #ffb4b8; }
 .mini-chip.repair-status-blocked { border-color: #b7791f; color: #f6e05e; }
 .mini-chip.repair-status-unknown { border-color: #4a5568; color: #cbd5e0; }
+.action-tags .state-neutral { border-color: #4a5568; color: #cbd5e0; }
 .action-tags .state-succeeded, .action-tags .state-already_satisfied { border-color: #2f855a; color: #9ae6b4; }
 .action-tags .state-failed, .action-tags .state-verification_failed { border-color: #ff6b72; color: #ffb4b8; }
 .action-tags .state-blocked, .action-tags .state-awaiting_approval, .action-tags .state-requires_manual_action { border-color: #b7791f; color: #f6e05e; }
-.action-tags .state-cancelled, .action-tags .state-discovered { border-color: #4a5568; color: #cbd5e0; }
+.action-tags .state-cancelled, .action-tags .state-discovered, .action-tags .state-unknown { border-color: #4a5568; color: #cbd5e0; }
 @media (max-width: 700px) {
   main { padding: 16px; }
   header { align-items: stretch; flex-direction: column; }

@@ -28,6 +28,7 @@ export type RequirementStatus =
   | "incompatible"
   | "unsupported"
   | "conflict"
+  | "unresolved"
   | "manual"
   | "blocked-by-policy"
   | "unknown";
@@ -111,6 +112,8 @@ export interface RepairPlanMetadata {
   platform: EnvironmentPlatform;
   architecture: string;
   inventoryFingerprint: string;
+  pathFingerprint?: string;
+  actionInventoryFingerprints?: Record<string, string>;
   requirements: ResolvedEnvironmentRequirement[];
   dependencyGraph: RepairDependencyGraph;
   actionStates: Record<string, RepairActionState>;

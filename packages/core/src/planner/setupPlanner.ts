@@ -200,6 +200,7 @@ export function createSetupPlan(
     const resolution = resolveRepairDependencies({
       requirements: input.requirements ?? [],
       platform,
+      architecture,
       ...(input.environmentInventory ? { inventory: input.environmentInventory } : {})
     });
     const provisionActionIds = new Map<string, string>();
@@ -215,9 +216,16 @@ export function createSetupPlan(
       }
     }
     const actionStates: Record<string, RepairActionState> = {};
+    const actionInventoryFingerprints: Record<string, string> = {
+      ...resolution.actionInventoryFingerprints
+    };
     for (const req of resolution.requirements) {
       const actionId = provisionActionIds.get(req.entryId);
       if (req.status === "missing" && req.resolvedProvider && actionId) {
+        const reqFp = resolution.actionInventoryFingerprints[req.id];
+        if (reqFp) {
+          actionInventoryFingerprints[actionId] = reqFp;
+        }
         const entry = findCatalogEntry(req.entryId);
         const prerequisites = req.dependsOn
           .map((depId) => provisionActionIds.get(depId))
@@ -266,7 +274,7 @@ export function createSetupPlan(
         actionStates[req.id] = "already_satisfied";
       } else if (req.status === "manual") {
         actionStates[req.id] = "requires_manual_action";
-      } else if (req.status === "blocked-by-policy" || req.status === "conflict" || req.status === "incompatible" || req.status === "unsupported") {
+      } else if (req.status === "blocked-by-policy" || req.status === "conflict" || req.status === "unresolved" || req.status === "incompatible" || req.status === "unsupported") {
         actionStates[req.id] = "blocked";
       } else {
         actionStates[req.id] = "discovered";
@@ -282,6 +290,8 @@ export function createSetupPlan(
       platform,
       architecture,
       inventoryFingerprint: resolution.inventoryFingerprint,
+      pathFingerprint: resolution.pathFingerprint,
+      actionInventoryFingerprints,
       requirements: resolution.requirements,
       dependencyGraph: resolution.dependencyGraph,
       actionStates,

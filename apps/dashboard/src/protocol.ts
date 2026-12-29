@@ -282,6 +282,8 @@ export interface RepairPlanMetadata {
   platform: string;
   architecture: string;
   inventoryFingerprint: string;
+  pathFingerprint?: string;
+  actionInventoryFingerprints?: Record<string, string>;
   requirements: RepairResolvedRequirement[];
   dependencyGraph: RepairDependencyGraph;
   actionStates: Record<string, string>;
@@ -831,8 +833,9 @@ function isProposedOperation(value: unknown): value is ProposedOperation {
   if (value.kind === "environment-provision") {
     return typeof value.entryId === "string" &&
       typeof value.displayName === "string" &&
-      typeof value.platform === "string" &&
-      typeof value.manager === "string" &&
+      (value.platform === "windows" || value.platform === "linux" || value.platform === "macos") &&
+      (value.manager === "winget" || value.manager === "brew" || value.manager === "apt-get" ||
+        value.manager === "dnf" || value.manager === "pacman") &&
       typeof value.packageId === "string" &&
       typeof value.requiresElevation === "boolean" &&
       isStringArray(value.probeIds) &&
@@ -1027,7 +1030,15 @@ function isStringArray(value: unknown): value is string[] {
 }
 
 function isStringRecord(value: unknown): value is Record<string, string> {
-  return isRecord(value) && Object.values(value).every((item) => typeof item === "string");
+  if (!isRecord(value)) {
+    return false;
+  }
+  return Object.entries(value).every(([key, item]) =>
+    key !== "__proto__" &&
+    key !== "constructor" &&
+    key !== "prototype" &&
+    typeof item === "string"
+  );
 }
 
 function isRepairPlanMetadata(value: unknown): value is RepairPlanMetadata {
@@ -1037,6 +1048,8 @@ function isRepairPlanMetadata(value: unknown): value is RepairPlanMetadata {
   return typeof value.platform === "string" &&
     typeof value.architecture === "string" &&
     typeof value.inventoryFingerprint === "string" &&
+    (value.pathFingerprint === undefined || typeof value.pathFingerprint === "string") &&
+    (value.actionInventoryFingerprints === undefined || isStringRecord(value.actionInventoryFingerprints)) &&
     Array.isArray(value.requirements) && value.requirements.every(isRepairResolvedRequirement) &&
     isRepairDependencyGraph(value.dependencyGraph) &&
     isStringRecord(value.actionStates) &&
@@ -1130,5 +1143,5 @@ function isRepairSummary(value: unknown): boolean {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

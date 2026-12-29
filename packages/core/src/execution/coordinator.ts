@@ -22,6 +22,8 @@ import type {
   SetupPlan,
   SetupPlanAction
 } from "../planner/types.js";
+import { randomBytes } from "node:crypto";
+import { buildPackageCommand, PROVISIONING_CATALOG } from "./provisioning.js";
 import { assertRepairStateTransition } from "../repair/stateMachine.js";
 import type { RepairActionState } from "../repair/types.js";
 
@@ -34,6 +36,8 @@ export interface ExecutionCoordinatorOptions {
   operationRegistry?: OperationRegistry;
   recoverySnapshotManager?: RecoverySnapshotManager;
   planStateValidator?: (plan: SetupPlan) => Promise<boolean>;
+  /** Optional host-elevation check (defaults to POSIX getuid() === 0, false on Windows). */
+  isHostElevated?: () => boolean;
   now?: () => Date;
 }
 
@@ -380,7 +384,6 @@ export class ExecutionCoordinator {
       startedAt
     );
     await this.journal.append(journalRecord);
-    await this.journal.update(operationId, { status: "running" });
 
     if (!policyDecision.allowed) {
       const result = createBlockedResult(
@@ -400,6 +403,7 @@ export class ExecutionCoordinator {
 
     if (action.operation.kind === "read-only-check" ||
         action.operation.kind === "compiler-detection") {
+      await this.journal.update(operationId, { status: "running" });
       setActionState?.(action.id, "running");
       return this.executeRegisteredAction(
         action,
@@ -453,6 +457,46 @@ export class ExecutionCoordinator {
       return result;
     }
 
+    // Revalidate workspace/inventory state immediately before executing environment-provision (TOCTOU guard).
+    if (action.operation.kind === "environment-provision") {
+      if (this.planStateValidator && !(await this.planStateValidator(request.plan))) {
+        const result = createBlockedResult(
+          action.id,
+          request.plan.id,
+          request.workspaceId,
+          "Environment or workspace state changed before provisioning began.",
+          startedAt
+        );
+        await this.journal.update(operationId, {
+          status: "blocked",
+          finishedAt: result.finishedAt,
+          ...(result.error ? { error: result.error } : {})
+        });
+        return result;
+      }
+      if (action.operation.requiresElevation) {
+        const hostElevated = this.options.isHostElevated
+          ? this.options.isHostElevated()
+          : (typeof process.getuid === "function" && process.getuid() === 0);
+        if (!request.elevatedHostConfirmed || !hostElevated) {
+          const result = createBlockedResult(
+            action.id,
+            request.plan.id,
+            request.workspaceId,
+            "Elevated installation requires both explicit host confirmation and an already-elevated process.",
+            startedAt
+          );
+          await this.journal.update(operationId, {
+            status: "blocked",
+            finishedAt: result.finishedAt,
+            ...(result.error ? { error: result.error } : {})
+          });
+          return result;
+        }
+      }
+    }
+
+    await this.journal.update(operationId, { status: "running" });
     setActionState?.(action.id, "approved");
     setActionState?.(action.id, "running");
     return this.executeRegisteredAction(
@@ -607,27 +651,54 @@ function createJournalRecord(
   startedAt: string
 ): OperationJournalRecord {
   const operation = action.operation;
+  let provisionCommand: { executable: string; args: string[] } | undefined;
+  if (operation.kind === "environment-provision") {
+    try {
+      provisionCommand = buildPackageCommand({
+        id: action.id,
+        entryId: operation.entryId,
+        displayName: operation.displayName,
+        platform: operation.platform,
+        manager: operation.manager,
+        packageId: operation.packageId,
+        requiresElevation: operation.requiresElevation,
+        ...(operation.version ? { version: operation.version } : {}),
+        prerequisites: action.prerequisites,
+        risk: operation.requiresElevation ? "critical" : "high",
+        networkAccess: "required",
+        executesThirdPartyCode: true,
+        securityDisclosure: action.securityDisclosure
+      }, PROVISIONING_CATALOG);
+    } catch {
+      provisionCommand = undefined;
+    }
+  }
   const executable = operation.kind === "script-run"
     ? operation.packageManager
-    : operation.kind === "read-only-check" ||
-        operation.kind === "build-validation" ||
-        operation.kind === "python-validation"
-      ? operation.executable
-      : undefined;
+    : operation.kind === "environment-provision"
+      ? (provisionCommand?.executable ?? operation.manager)
+      : operation.kind === "read-only-check" ||
+          operation.kind === "build-validation" ||
+          operation.kind === "python-validation"
+        ? operation.executable
+        : undefined;
   const args = operation.kind === "script-run"
     ? ["run", operation.script]
-    : operation.kind === "read-only-check" ||
-        operation.kind === "dependency-install" ||
-        operation.kind === "build-validation" ||
-        operation.kind === "python-validation"
-      ? operation.args
-      : [];
+    : operation.kind === "environment-provision"
+      ? (provisionCommand?.args ?? [])
+      : operation.kind === "read-only-check" ||
+          operation.kind === "dependency-install" ||
+          operation.kind === "build-validation" ||
+          operation.kind === "python-validation"
+        ? operation.args
+        : [];
   const cwd = operation.kind === "read-only-check" ||
     operation.kind === "dependency-install" ||
     operation.kind === "workspace-bootstrap" ||
     operation.kind === "script-run" ||
     operation.kind === "build-validation" ||
-    operation.kind === "python-validation"
+    operation.kind === "python-validation" ||
+    operation.kind === "environment-provision"
     ? operation.cwd
     : action.targetProject;
   return {
@@ -714,7 +785,7 @@ function createRunId(planId: string, workspaceId: string, startedAt: string): st
 
 function createOperationId(planId: string, actionId: string, startedAt: string): string {
   return `operation-${createHash("sha256")
-    .update(JSON.stringify({ planId, actionId, startedAt }))
+    .update(JSON.stringify({ planId, actionId, startedAt, nonce: randomBytes(6).toString("hex") }))
     .digest("hex")
     .slice(0, 20)}`;
 }

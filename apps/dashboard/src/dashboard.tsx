@@ -838,6 +838,9 @@ function RepairRequirementsPanel(props: {
   repair: NonNullable<SetupPlan["repair"]>;
 }): ReactElement {
   const { workspaceRoot, repair } = props;
+  const maxShownGraphNodes = 25;
+  const graphOrder = repair.dependencyGraph.executionOrder;
+  const graphPreview = graphOrder.slice(0, maxShownGraphNodes);
   return (
     <div className="repair-panel" role="region" aria-label="Environment requirements and repair graph">
       <div className="section-heading">
@@ -877,13 +880,14 @@ function RepairRequirementsPanel(props: {
           ))}
         </div>
       )}
-      {repair.dependencyGraph.executionOrder.length > 0 && (
+      {graphOrder.length > 0 && (
         <details className="repair-graph-details">
           <summary>
             Dependency graph ({repair.dependencyGraph.nodes.length} nodes, {repair.dependencyGraph.edges.length} edges)
           </summary>
           <p className="muted-summary">
-            Execution order: {repair.dependencyGraph.executionOrder.join(" → ")}
+            Execution order: {graphPreview.join(" → ")}
+            {graphOrder.length > maxShownGraphNodes ? ` … (+${graphOrder.length - maxShownGraphNodes} more)` : ""}
           </p>
         </details>
       )}
@@ -1016,7 +1020,7 @@ function SetupAction(props: {
         </div>
         <div className="action-tags">
           {lifecycleState && (
-            <span className={`state-${lifecycleState}`}>
+            <span className={`state-neutral state-${knownLifecycleState(lifecycleState)}`}>
               {lifecycleState.replace(/_/gu, " ")}
             </span>
           )}
@@ -1127,19 +1131,51 @@ function resolveWorkspacePackageManager(
   return managers.length > 0 ? managers.join(", ") : "unknown";
 }
 
+const KNOWN_LIFECYCLE_STATES = new Set([
+  "discovered",
+  "already_satisfied",
+  "planned",
+  "awaiting_approval",
+  "approved",
+  "running",
+  "succeeded",
+  "failed",
+  "cancelled",
+  "blocked",
+  "verification_failed",
+  "requires_manual_action"
+]);
+
+function knownLifecycleState(state: string): string {
+  return KNOWN_LIFECYCLE_STATES.has(state) ? state : "unknown";
+}
+
 function computeOverallStatus(
   plan: SetupPlan | null,
   warningCount: number,
   dependencyProblems: number,
   executionRun: ExecutionRun | null
 ): { label: string; tone: string } {
-  if (executionRun?.operations.some((operation) => operation.probeStatus === "blocked-by-policy")) {
+  if (executionRun?.operations.some((operation) => operation.probeStatus === "blocked-by-policy") ||
+      (plan?.repair?.summary.blockedByPolicy ?? 0) > 0) {
     return { label: "Blocked by policy", tone: "blocked" };
   }
   if (plan?.summary.readiness === "blocked" || executionRun?.status === "blocked") {
     return { label: "Blocked", tone: "blocked" };
   }
+  const hasVerificationFailure = Object.values(executionRun?.actionStates ?? {})
+    .some((state) => state === "verification_failed");
+  const hasRepairProblems = Boolean(
+    plan?.repair && (
+      plan.repair.summary.missing > 0 ||
+      plan.repair.summary.incompatible > 0 ||
+      plan.repair.summary.conflicts > 0 ||
+      plan.repair.conflicts.length > 0
+    )
+  );
   if (executionRun?.status === "failed" ||
+      hasVerificationFailure ||
+      hasRepairProblems ||
       dependencyProblems > 0 ||
       (plan?.summary.confirmedProblems ?? 0) > 0 ||
       warningCount > 0) {

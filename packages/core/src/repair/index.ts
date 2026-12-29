@@ -9,11 +9,15 @@ export {
 } from "./requirements.js";
 export type { RequirementExtractionOptions } from "./requirements.js";
 export {
+  computeActionInventoryFingerprint,
+  computePathFingerprint,
   mergeVersionConstraints,
   resolveRepairDependencies,
+  versionSatisfiesAllConstraints,
   versionSatisfiesConstraint
 } from "./resolver.js";
 export type {
+  ConstraintMergeResult,
   RepairResolutionResult,
   RepairResolverInput
 } from "./resolver.js";
