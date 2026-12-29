@@ -5,7 +5,8 @@ import * as vscode from "vscode";
 import type { DependencyAnalysisReport, ScanReport } from "@nexwork/core";
 import type { NexworkDashboardProvider } from "../../providers/dashboardProvider.js";
 import { NexworkWorkspaceTreeProvider } from "../../providers/workspaceTreeProvider.js";
-import { NexworkFileTreeProvider } from "../../providers/fileTreeProvider.js";
+import { NexworkFileTreeProvider } from "../../providers/fileTreeProvider.js"; 
+import type { FileTreeSource } from "../../providers/fileTreeProvider.js";
 
 export async function run(): Promise<void> {
   const results: string[] = [];
@@ -229,6 +230,43 @@ export async function run(): Promise<void> {
     } finally {
       fileTreeProvider.dispose();
       await fs.rm(fileFixturePath, { recursive: true, force: true });
+    }
+
+    // 2c. Large folders can be paged in bounded batches without a full index.
+    const pageRoot = vscode.Uri.file(path.join(fileWorkspace!.uri.fsPath, ".nexwork-pagination-fixture"));
+    const pageFolder = vscode.Uri.joinPath(pageRoot, "large");
+    let pageReads = 0;
+    const pageSource: FileTreeSource = {
+      getRoots: () => [{ name: "Pagination Fixture", uri: pageRoot }],
+      readDirectory: async (uri) => {
+        pageReads += 1;
+        if (uri.toString() === pageRoot.toString()) {
+          return [["large", vscode.FileType.Directory]];
+        }
+        return Array.from({ length: 5 }, (_, index) => [
+          "entry-" + String(index + 1) + ".txt",
+          vscode.FileType.File
+        ] as [string, vscode.FileType]);
+      }
+    };
+    const pagedFileTree = new NexworkFileTreeProvider(pageSource, 2);
+    try {
+      const roots = await pagedFileTree.getChildren();
+      const largeFolder = (await pagedFileTree.getChildren(roots[0]!))[0];
+      assert.ok(largeFolder?.resourceUri);
+      const firstPage = await pagedFileTree.getChildren(largeFolder!);
+      assert.equal(firstPage.length, 3, "First page should show two entries plus the load-more row.");
+      assert.equal(firstPage[2]?.command?.command, "nexwork.loadMoreFiles");
+      pagedFileTree.loadMore(largeFolder!.resourceUri);
+      const secondPage = await pagedFileTree.getChildren(largeFolder!);
+      assert.equal(secondPage.length, 4, "Second page should expose two more entries and one load-more row.");
+      pagedFileTree.loadMore(largeFolder!.resourceUri);
+      const finalPage = await pagedFileTree.getChildren(largeFolder!);
+      assert.equal(finalPage.length, 5, "Final page should expose all entries without a load-more row.");
+      assert.equal(pageReads, 3, "Each directory read should happen only when its folder is expanded or paged.");
+      log("large-folder-pagination: passed");
+    } finally {
+      pagedFileTree.dispose();
     }
 
     // 3. Dashboard opening, closing, and reopening

@@ -1,14 +1,53 @@
 import * as vscode from "vscode";
 
-const MAX_DIRECTORY_ENTRIES = 500;
+const DEFAULT_DIRECTORY_PAGE_SIZE = 500;
+
+export interface FileTreeRoot {
+  name: string;
+  uri: vscode.Uri;
+}
+
+/** Filesystem seam for a future optional NTFS/Everything metadata source. */
+export interface FileTreeSource {
+  getRoots(): readonly FileTreeRoot[];
+  readDirectory(uri: vscode.Uri): Promise<readonly [string, vscode.FileType][]>;
+}
+
+export class VsCodeFileTreeSource implements FileTreeSource {
+  getRoots(): readonly FileTreeRoot[] {
+    return (vscode.workspace.workspaceFolders ?? []).map((folder) => ({
+      name: folder.name,
+      uri: folder.uri
+    }));
+  }
+
+  async readDirectory(uri: vscode.Uri): Promise<readonly [string, vscode.FileType][]> {
+    return vscode.workspace.fs.readDirectory(uri);
+  }
+}
 
 export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkFileTreeItem> {
   static readonly viewType = "nexwork.files";
 
   private readonly emitter = new vscode.EventEmitter<NexworkFileTreeItem | undefined>();
   readonly onDidChangeTreeData = this.emitter.event;
+  private readonly visibleLimits = new Map<string, number>();
+
+  constructor(
+    private readonly source: FileTreeSource = new VsCodeFileTreeSource(),
+    private readonly pageSize = DEFAULT_DIRECTORY_PAGE_SIZE
+  ) {}
 
   refresh(): void {
+    this.visibleLimits.clear();
+    this.emitter.fire(undefined);
+  }
+
+  loadMore(uri?: vscode.Uri): void {
+    if (!uri) return;
+    const key = uri.toString();
+    const currentLimit = this.visibleLimits.get(key) ?? this.pageSize;
+    this.visibleLimits.set(key, currentLimit + this.pageSize);
     this.emitter.fire(undefined);
   }
 
@@ -18,7 +57,7 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
 
   async getChildren(element?: NexworkFileTreeItem): Promise<NexworkFileTreeItem[]> {
     if (!element) {
-      const folders = vscode.workspace.workspaceFolders ?? [];
+      const folders = this.source.getRoots();
       if (folders.length === 0) {
         return [new NexworkFileTreeItem(
           "Open a workspace folder to browse files",
@@ -42,7 +81,7 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
 
     let entries: [string, vscode.FileType][];
     try {
-      entries = await vscode.workspace.fs.readDirectory(element.resourceUri);
+      entries = [...await this.source.readDirectory(element.resourceUri)];
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to read this folder.";
       return [new NexworkFileTreeItem(
@@ -74,7 +113,9 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
         });
       });
 
-    const shownEntries = visibleEntries.slice(0, MAX_DIRECTORY_ENTRIES);
+    const directoryKey = element.resourceUri.toString();
+    const visibleLimit = this.visibleLimits.get(directoryKey) ?? this.pageSize;
+    const shownEntries = visibleEntries.slice(0, visibleLimit);
     const children = shownEntries.map((entry) => new NexworkFileTreeItem(
       entry.name,
       entry.isDirectory
@@ -86,15 +127,22 @@ export class NexworkFileTreeProvider implements vscode.TreeDataProvider<NexworkF
       entry.uri.fsPath
     ));
 
-    if (visibleEntries.length > MAX_DIRECTORY_ENTRIES) {
-      children.push(new NexworkFileTreeItem(
-        "Showing first " + MAX_DIRECTORY_ENTRIES + " of " + visibleEntries.length + " entries",
+    if (visibleEntries.length > visibleLimit) {
+      const remaining = visibleEntries.length - visibleLimit;
+      const loadMore = new NexworkFileTreeItem(
+        "Load next " + Math.min(this.pageSize, remaining) + " of " + remaining + " remaining entries",
         vscode.TreeItemCollapsibleState.None,
         undefined,
         false,
-        "nexworkFileNotice",
-        "Open a narrower folder to browse the remaining entries."
-      ));
+        "nexworkFileLoadMore",
+        "Load the next page without recursively scanning the directory."
+      );
+      loadMore.command = {
+        command: "nexwork.loadMoreFiles",
+        title: "Load More Files",
+        arguments: [element.resourceUri]
+      };
+      children.push(loadMore);
     }
 
     if (children.length === 0) {
