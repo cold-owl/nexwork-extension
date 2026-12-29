@@ -427,6 +427,7 @@ describe("ExecutionCoordinator", () => {
     });
     expect(executed.status).toBe("succeeded");
     expect(executed.operations[0]?.status).toBe("succeeded");
+  });
 
   it("removes the external abort listener when plan revalidation throws", async () => {
     const root = await fixture();
@@ -462,5 +463,52 @@ describe("ExecutionCoordinator", () => {
     expect(removeEventListener).toHaveBeenCalledTimes(1);
     expect(removeEventListener.mock.calls[0]?.[1]).toBe(addEventListener.mock.calls[0]?.[1]);
   });
+
+  it("aborts parallel sibling operations when one action throws", async () => {
+    const root = await fixture();
+    const slowScript = path.join(root, "slow.cjs");
+    await writeFile(slowScript, "setTimeout(() => {}, 5000)");
+    const broken = action("broken", {
+      kind: "read-only-check",
+      executable: process.execPath,
+      args: ["--version"],
+      cwd: root
+    });
+    const slow = action("slow", {
+      kind: "read-only-check",
+      executable: process.execPath,
+      args: [slowScript],
+      cwd: root
+    });
+    const setupPlan = plan(root, [broken, slow], [["broken", "slow"]]);
+    const journal = new FileOperationJournal(path.join(root, "parallel-journal.jsonl"));
+    const append = journal.append.bind(journal);
+    journal.append = async (record) => {
+      if (record.actionId === "broken") {
+        throw new Error("journal unavailable");
+      }
+      await append(record);
+    };
+    const processRunner = new ProcessRunner({
+      allowedExecutablePaths: [process.execPath],
+      pathEnv: ""
+    });
+    const coordinator = new ExecutionCoordinator({
+      journal,
+      processRunner,
+      toolchainProbe: new ToolchainProbe({ processRunner })
+    });
+
+    const run = await coordinator.executePlan({
+      plan: setupPlan,
+      workspaceId: createWorkspaceIdentity(root),
+      preflightOnly: true
+    });
+
+    expect(run.status).toBe("blocked");
+    expect(run.error).toContain("journal unavailable");
+    const records = await journal.list();
+    expect(records.find((record) => record.actionId === "slow")?.status).toBe("cancelled");
   });
+
 });
