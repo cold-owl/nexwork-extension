@@ -207,13 +207,20 @@ export async function run(): Promise<void> {
       assert.ok(fileRoot, "Files tree did not expose the workspace folder.");
       const rootEntries = await fileTreeProvider.getChildren(fileRoot!);
       const fixtureFolder = rootEntries.find((item) => item.resourceUri?.fsPath === fileFixturePath);
-      const rootFile = rootEntries.find((item) => item.label === "root.txt");
       assert.ok(fixtureFolder, "Files tree did not expose the immediate child folder.");
-      assert.ok(rootFile, "Files tree did not expose the immediate root file.");
       assert.equal(fixtureFolder!.collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
-      assert.equal(rootEntries.some((item) => item.label === "child.txt"), false,
+      assert.equal(rootEntries.some((item) => item.label === "root.txt" || item.label === "child.txt"), false,
+        "Files tree eagerly traversed a child folder.");
+
+      const fixtureEntries = await fileTreeProvider.getChildren(fixtureFolder!);
+      const rootFile = fixtureEntries.find((item) => item.label === "root.txt");
+      const nestedFolder = fixtureEntries.find((item) => item.resourceUri?.fsPath === path.join(fileFixturePath, "nested"));
+      assert.ok(rootFile, "Files tree did not expose the fixture folder's immediate file.");
+      assert.ok(nestedFolder, "Files tree did not expose the nested directory.");
+      assert.equal(fixtureEntries.some((item) => item.label === "child.txt"), false,
         "Files tree eagerly traversed a nested folder.");
-      const nestedEntries = await fileTreeProvider.getChildren(fixtureFolder!);
+
+      const nestedEntries = await fileTreeProvider.getChildren(nestedFolder!);
       const nestedFile = nestedEntries.find((item) => item.label === "child.txt");
       assert.ok(nestedFile, "Files tree did not expose nested files after the folder was expanded.");
       assert.equal(nestedFile!.command?.command, "vscode.open");
