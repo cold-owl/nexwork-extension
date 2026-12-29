@@ -560,7 +560,8 @@ describe("dependency resolution", () => {
       dependencyAnalysis: makeDeps(),
       environmentInventory: makeInventory(root, [
         { entryId: "compiler.gcc", entryName: "GCC", probeId: "gcc", status: "unavailable" },
-        { entryId: "compiler.clang", entryName: "Clang/LLVM", probeId: "clang", status: "unavailable" }
+        { entryId: "compiler.clang", entryName: "Clang/LLVM", probeId: "clang", status: "unavailable" },
+        { entryId: "compiler.clang", entryName: "Clang/LLVM", probeId: "clang++", status: "unavailable" }
       ]),
       requirements: [
         makeReq("compiler.gcc", "GCC", {

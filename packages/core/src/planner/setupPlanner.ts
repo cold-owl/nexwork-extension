@@ -262,9 +262,16 @@ export function createSetupPlan(
           input.scanReport.workspaceRoot,
           input.scanReport.workspaceRoot,
           "provision-environment",
-          `${req.entryId}:${req.resolvedProvider.catalogEntryId}:${platform}:${req.resolvedProvider.manager}:${req.resolvedProvider.packageId}:${(req.resolvedProvider.additionalPackageIds ?? []).join(`
+          JSON.stringify([
+            req.entryId,
+            req.resolvedProvider.catalogEntryId,
+            platform,
+            req.resolvedProvider.manager,
+            req.resolvedProvider.packageId,
+            req.resolvedProvider.additionalPackageIds ?? []
+          ])
         );
-        provisionActionIds.set(req.entryId, actionId);
+        provisionActionIds.set(req.entryId, actionId);        provisionActionIds.set(req.entryId, actionId);
       }
     }
     const actionStates: Record<string, RepairActionState> = {};

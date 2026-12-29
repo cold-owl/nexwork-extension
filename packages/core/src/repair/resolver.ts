@@ -190,7 +190,8 @@ export function resolveRepairDependencies(
       const definition = provisioningMap.get(entryId);
       return Boolean(definition &&
         selectProvisioningPackageTarget(definition, input.platform, availableManagers));
-    });    const providerDef = providerEntryId ? provisioningMap.get(providerEntryId) : undefined;
+    });
+    const providerDef = providerEntryId ? provisioningMap.get(providerEntryId) : undefined;
     const platformMapping = providerDef
       ? selectProvisioningPackageTarget(providerDef, input.platform, availableManagers)
       : undefined;
@@ -261,10 +262,10 @@ export function resolveRepairDependencies(
     } else if (effectiveProbe) {
       if (item.constraints.length > 0 && !installedVersion) {
         status = "unknown";
-        reason = \`Detected \${item.displayName}, but the read-only probe did not report a version; the declared constraint \${constraintMerge.merged ?? item.constraints.join(" && ")} cannot be verified.\`;
+        reason = `Detected \${item.displayName}, but the read-only probe did not report a version; the declared constraint \${constraintMerge.merged ?? item.constraints.join(" && ")} cannot be verified.`;
       } else if (item.constraints.length > 0 && installedVersion && !versionSatisfiesAllConstraints(installedVersion, item.constraints)) {
         status = "incompatible";
-        reason = \`Installed version \${installedVersion} does not satisfy required constraint \${constraintMerge.merged ?? item.constraints.join(" && ")}.\`;
+        reason = `Installed version \${installedVersion} does not satisfy required constraint \${constraintMerge.merged ?? item.constraints.join(" && ")}.`;
         conflicts.push({
           entryId: item.entryId,
           kind: "incompatible-version",
@@ -275,10 +276,10 @@ export function resolveRepairDependencies(
         status = "satisfied";
         const satisfiedProvider = item.preferredProviderEntryId ?? availableAlternative;
         reason = satisfiedProvider && satisfiedProvider !== item.entryId
-          ? \`Satisfied by selected alternative provider \${satisfiedProvider}\${installedVersion ? \` (\${installedVersion})\` : ""}.\`
-          : \`Detected \${item.displayName}\${installedVersion ? \` \${installedVersion}\` : ""}\${constraintMerge.merged ? \` matching \${constraintMerge.merged}\` : ""}.\`;
+          ? `Satisfied by selected alternative provider \${satisfiedProvider}\${installedVersion ? ` (\${installedVersion})` : ""}.`
+          : `Detected \${item.displayName}\${installedVersion ? ` \${installedVersion}` : ""}\${constraintMerge.merged ? ` matching \${constraintMerge.merged}` : ""}.`;
       }
-    } else if (blockedProviderProbe) {    } else if (blockedProviderProbe) {
+    } else if (blockedProviderProbe) {
       status = "blocked-by-policy";
       reason = blockedProviderProbe.error ??
         `The selected provider executable for ${item.displayName} was found but blocked by trusted-root security policy.`;
@@ -295,8 +296,8 @@ export function resolveRepairDependencies(
       const missingCoverage = partialProbeState.expectedProbeIds.filter((probeId) =>
         !partialProbeState.probes.some((probe) => probe.probeId === probeId)
       );
-      reason = \`Only part of the \${partialProbeState.entryId} toolchain was detected (available: \${successful.join(", ")}; expected: \${partialProbeState.expectedProbeIds.join(", ")}).\` +
-        (missingCoverage.length > 0 ? \` Missing probe results: \${missingCoverage.join(", ")}.\` : " The remaining required component is unavailable or inconclusive.");
+      reason = `Only part of the \${partialProbeState.entryId} toolchain was detected (available: \${successful.join(", ")}; expected: \${partialProbeState.expectedProbeIds.join(", ")}).` +
+        (missingCoverage.length > 0 ? ` Missing probe results: \${missingCoverage.join(", ")}.` : " The remaining required component is unavailable or inconclusive.");
     } else if (providerEntryId && providerConfirmedMissing) {
       if (!resolvedProvider) {
         status = item.alternatives.length > 0 ? "manual" : "unsupported";
