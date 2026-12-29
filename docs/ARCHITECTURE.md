@@ -21,7 +21,7 @@ The separate `nexwork.files` view is deliberately not a second workspace scanner
 ## Scan flow
 
 1. The VS Code adapter resolves all workspace folders and selects the configured performance profile.
-2. Profile budgets bound total files and directories, depth, per-directory entries, generated-folder nested-project inspection, metadata sizes, PATH discovery, probe count, and workspace/probe concurrency.
+2. Profile budgets bound total files and directories, depth, per-directory entries, generated-folder nested-project entry and directory-open budgets, metadata sizes, PATH discovery, probe count, and workspace/probe concurrency.
 3. Workspace scanning is cancellable and does not activate until the user opens Nexwork or invokes a Nexwork command.
 4. `WorkspaceScanner.scan()` traverses directories with deterministic ordering, bounded total directory/file counts, per-directory entries, and a scan-wide budget for nested-project checks inside generated folders; hitting any cap marks the report as truncated.
 5. Dependency directories, generated directories, and symlinks are skipped.
