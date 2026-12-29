@@ -62,6 +62,20 @@ describe("WorkspaceScanner", () => {
     expect(report.truncated).toBe(true);
   });
 
+  it("bounds total directory traversal even when directories contain no files", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, "alpha"));
+    await mkdir(path.join(root, "beta"));
+    await mkdir(path.join(root, "gamma"));
+
+    const report = await new WorkspaceScanner({ maxDirectories: 2 }).scan(root);
+
+    expect(report.filesScanned).toBe(0);
+    expect(report.directoriesScanned).toBe(2);
+    expect(report.truncated).toBe(true);
+    expect(report.warnings.some((warning) => warning.message.includes("Workspace directory limit"))).toBe(true);
+  });
+
   it("returns an empty report for an empty workspace", async () => {
     const root = await fixture();
     const report = await new WorkspaceScanner().scan(root);
