@@ -303,9 +303,7 @@ export class EnvironmentProvisioner {
         unresolved.push({ entryId, reason: "No curated provisioning definition exists; manual setup is required." });
         return;
       }
-      const target = availableManagers.length > 0
-        ? selectProvisioningPackageTarget(definition, platform, availableManagers)
-        : definition.packages[platform] ?? definition.alternativePackages?.[platform]?.[0];
+      const target = selectProvisioningPackageTarget(definition, platform, availableManagers);
       if (!target) {
         unresolved.push({
           entryId,

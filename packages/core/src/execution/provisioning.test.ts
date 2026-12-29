@@ -150,6 +150,13 @@ describe("EnvironmentProvisioner", () => {
 });
 
 describe("EnvironmentProvisioner approval gates", () => {
+  it("refuses to guess a Linux package manager when none is supplied", () => {
+    const graph = new EnvironmentProvisioner().resolve([{ entryId: "runtime.node" }], "linux");
+    expect(graph.valid).toBe(false);
+    expect(graph.actions).toHaveLength(0);
+    expect(graph.unresolved[0]?.reason).toContain("detected package managers");
+  });
+
   it("does not invoke an installer when explicit approval is declined", async () => {
     const runner = { run: async () => { throw new Error("installer must not run"); } } as unknown as ProcessRunner;
     const provisioner = new EnvironmentProvisioner({ processRunner: runner });
@@ -166,7 +173,7 @@ describe("EnvironmentProvisioner approval gates", () => {
   it("does not invoke privileged Linux installation from an unprivileged host", async () => {
     const runner = { run: async () => { throw new Error("installer must not run"); } } as unknown as ProcessRunner;
     const provisioner = new EnvironmentProvisioner({ processRunner: runner });
-    const graph = provisioner.resolve([{ entryId: "runtime.node" }], "linux");
+    const graph = provisioner.resolve([{ entryId: "runtime.node" }], "linux", [], ["apt-get"]);
     let approvalRequested = false;
     const result = await provisioner.execute(graph, {
       workspaceRoot: process.cwd(),
