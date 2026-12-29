@@ -20,7 +20,10 @@ The VS Code command `Nexwork: Provision Missing Environment Tools` delegates dir
 - Unknown entries, unsupported platform mappings, conflicting versions and dependency cycles
   make the graph invalid. Invalid graphs cannot execute.
 - Installed entry IDs can be supplied from fresh machine inventory so already-present tools
-  are omitted.
+  are omitted. Every applicable registered probe for an entry must pass before a multi-component
+  toolchain is marked satisfied; partial compiler, JDK or Rust detections remain unknown.
+- Provisioning mappings are selected only from package managers present in a supplied PATH
+  inventory. An explicitly empty inventory is not treated as permission to assume a manager.
 - Version pins and ranges are rejected unless an adapter explicitly guarantees the requested version.
   Current adapters do not claim version-pin support. The VS Code command also checks known
   project declarations such as `.nvmrc`/`.node-version`, `engines.node`, `.python-version`,
@@ -48,7 +51,7 @@ filtering, timeout and cancellation behavior. No shell is used.
 Every `environment-provision` action passes through the single authoritative `ExecutionPolicy` and `ApprovalManager`. Approval is bound to workspace identity, plan fingerprint (including the inventory fingerprint), action ID, exact package mapping, risk, scope, and expiry. Machine-level Linux package installation additionally requires `elevatedHostConfirmed: true` (the host process is already running as root). Nexwork never runs `sudo`, requests UAC elevation, prompts for passwords, or escalates privileges itself.
 
 A successful package-manager exit is not treated as proof that the environment is usable.
-`OperationRegistry` runs every registered read-only probe listed in `operation.probeIds` after installation. Failed or unavailable verification is recorded as `verification_failed` (with `commandCompleted: true`, `verificationStatus: "failed"`), not `succeeded`. Installers may update the operating-system PATH outside the already-running VS Code process; if a tool was installed but its probe reports `unavailable`, reload the VS Code window and scan again before retrying. Nexwork does not claim the package was rolled back when post-install verification fails.
+`OperationRegistry` runs every registered read-only probe listed in `operation.probeIds` after installation; every applicable probe must report `available` before the action is marked verified. Failed or unavailable verification is recorded as `verification_failed` (with `commandCompleted: true`, `verificationStatus: "failed"`), not `succeeded`. Installers may update the operating-system PATH outside the already-running VS Code process; if a tool was installed but its probe reports `unavailable`, reload the VS Code window and scan again before retrying. Nexwork does not claim the package was rolled back when post-install verification fails.
 
 Execution results and verification statuses are persisted in `FileOperationJournal`, and the VS Code command triggers a fresh workspace scan afterward. Provisioning does not silently modify PATH, shell startup files, SDK workloads, drivers, services, or project files.
 

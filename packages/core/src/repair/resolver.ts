@@ -166,40 +166,44 @@ export function resolveRepairDependencies(
   for (const item of [...merged.values()].sort((a, b) => a.entryId.localeCompare(b.entryId))) {
     const constraintMerge = mergeVersionConstraints(item.constraints);
     const probes = probesByEntry.get(item.entryId) ?? [];
-    const selectedProbeEntryId = item.preferredProviderEntryId ?? item.entryId;
-    const selectedProviderProbes = probesByEntry.get(selectedProbeEntryId) ?? [];
-    const availableProbe = selectedProviderProbes.find((p) => p.status === "available");
-    // If the user explicitly selected a provider, do not silently satisfy it with another compiler.
-    const availableAlternative = !item.preferredProviderEntryId && !availableProbe
-      ? item.alternatives.find((altId) =>
-          (probesByEntry.get(altId) ?? []).some((p) => p.status === "available")
-        )
-      : undefined;
-    const effectiveProbe = availableProbe ??
-      (availableAlternative
-        ? (probesByEntry.get(availableAlternative) ?? []).find((p) => p.status === "available")
-        : undefined);
-    const installedVersion = effectiveProbe?.version;
-
-    const availableManagers = (input.inventory?.observations ?? [])
-      .filter((observation) => observation.source === "executable")
-      .map((observation) => observation.name.toLowerCase());
     const providerCandidates = item.preferredProviderEntryId
       ? [item.preferredProviderEntryId]
       : [item.entryId, ...item.alternatives.filter((entryId) => entryId !== item.entryId)];
+    const candidateProbeStates = providerCandidates.map((entryId) =>
+      getEntryProbeState(entryId, input.platform, probesByEntry)
+    );
+    const effectiveProbeState = candidateProbeStates.find((state) => state.allAvailable);
+    const availableAlternative = effectiveProbeState && effectiveProbeState.entryId !== item.entryId
+      ? effectiveProbeState.entryId
+      : undefined;
+    const effectiveProbe = effectiveProbeState?.probes.find((probe) => probe.status === "available");
+    const installedVersion = effectiveProbe?.version;
+    const partialProbeState = candidateProbeStates.find((state) =>
+      state.hasAvailable && !state.allAvailable
+    );
+    const availableManagers: readonly string[] | undefined = input.inventory
+      ? input.inventory.observations
+          .filter((observation) => observation.source === "executable")
+          .map((observation) => observation.name.toLowerCase())
+      : undefined;
     const providerEntryId = providerCandidates.find((entryId) => {
       const definition = provisioningMap.get(entryId);
       return Boolean(definition &&
         selectProvisioningPackageTarget(definition, input.platform, availableManagers));
-    });
-    const providerDef = providerEntryId ? provisioningMap.get(providerEntryId) : undefined;
+    });    const providerDef = providerEntryId ? provisioningMap.get(providerEntryId) : undefined;
     const platformMapping = providerDef
       ? selectProvisioningPackageTarget(providerDef, input.platform, availableManagers)
       : undefined;
-    const providerProbes = providerEntryId ? probesByEntry.get(providerEntryId) ?? [] : [];
-    const blockedProviderProbe = providerProbes.find((p) => p.status === "blocked-by-policy");
-    const providerConfirmedMissing = providerProbes.length > 0 &&
-      providerProbes.every((p) => p.status === "unavailable");
+    const providerState = providerEntryId
+      ? getEntryProbeState(providerEntryId, input.platform, probesByEntry)
+      : undefined;
+    const providerProbes = providerState?.probes ?? [];
+    const selectedProbeState = candidateProbeStates.find((state) =>
+      state.entryId === (providerEntryId ?? item.preferredProviderEntryId ?? item.entryId)
+    );
+    const blockedProviderProbe = selectedProbeState?.blockedProbe ??
+      (!providerEntryId ? candidateProbeStates.find((state) => state.blockedProbe)?.blockedProbe : undefined);
+    const providerConfirmedMissing = providerState?.allUnavailable ?? false;
     const resolvedExecutable = effectiveProbe?.resolvedExecutable ?? blockedProviderProbe?.resolvedExecutable;
     const resolvedProvider: ResolvedProviderInfo | undefined = providerEntryId && providerDef && platformMapping
       ? {
@@ -257,10 +261,10 @@ export function resolveRepairDependencies(
     } else if (effectiveProbe) {
       if (item.constraints.length > 0 && !installedVersion) {
         status = "unknown";
-        reason = `Detected ${item.displayName}, but the read-only probe did not report a version; the declared constraint ${constraintMerge.merged ?? item.constraints.join(" && ")} cannot be verified.`;
+        reason = \`Detected \${item.displayName}, but the read-only probe did not report a version; the declared constraint \${constraintMerge.merged ?? item.constraints.join(" && ")} cannot be verified.\`;
       } else if (item.constraints.length > 0 && installedVersion && !versionSatisfiesAllConstraints(installedVersion, item.constraints)) {
         status = "incompatible";
-        reason = `Installed version ${installedVersion} does not satisfy required constraint ${constraintMerge.merged ?? item.constraints.join(" && ")}.`;
+        reason = \`Installed version \${installedVersion} does not satisfy required constraint \${constraintMerge.merged ?? item.constraints.join(" && ")}.\`;
         conflicts.push({
           entryId: item.entryId,
           kind: "incompatible-version",
@@ -271,10 +275,10 @@ export function resolveRepairDependencies(
         status = "satisfied";
         const satisfiedProvider = item.preferredProviderEntryId ?? availableAlternative;
         reason = satisfiedProvider && satisfiedProvider !== item.entryId
-          ? `Satisfied by selected alternative provider ${satisfiedProvider}${installedVersion ? ` (${installedVersion})` : ""}.`
-          : `Detected ${item.displayName}${installedVersion ? ` ${installedVersion}` : ""}${constraintMerge.merged ? ` matching ${constraintMerge.merged}` : ""}.`;
+          ? \`Satisfied by selected alternative provider \${satisfiedProvider}\${installedVersion ? \` (\${installedVersion})\` : ""}.\`
+          : \`Detected \${item.displayName}\${installedVersion ? \` \${installedVersion}\` : ""}\${constraintMerge.merged ? \` matching \${constraintMerge.merged}\` : ""}.\`;
       }
-    } else if (blockedProviderProbe) {
+    } else if (blockedProviderProbe) {    } else if (blockedProviderProbe) {
       status = "blocked-by-policy";
       reason = blockedProviderProbe.error ??
         `The selected provider executable for ${item.displayName} was found but blocked by trusted-root security policy.`;
@@ -283,6 +287,16 @@ export function resolveRepairDependencies(
         kind: "policy-blocked",
         message: reason
       });
+    } else if (partialProbeState) {
+      status = "unknown";
+      const successful = partialProbeState.probes
+        .filter((probe) => probe.status === "available")
+        .map((probe) => probe.probeId);
+      const missingCoverage = partialProbeState.expectedProbeIds.filter((probeId) =>
+        !partialProbeState.probes.some((probe) => probe.probeId === probeId)
+      );
+      reason = \`Only part of the \${partialProbeState.entryId} toolchain was detected (available: \${successful.join(", ")}; expected: \${partialProbeState.expectedProbeIds.join(", ")}).\` +
+        (missingCoverage.length > 0 ? \` Missing probe results: \${missingCoverage.join(", ")}.\` : " The remaining required component is unavailable or inconclusive.");
     } else if (providerEntryId && providerConfirmedMissing) {
       if (!resolvedProvider) {
         status = item.alternatives.length > 0 ? "manual" : "unsupported";
@@ -305,7 +319,7 @@ export function resolveRepairDependencies(
         status = "missing";
         reason = `${item.displayName} was confirmed missing; ${resolvedProvider.catalogDisplayName} can fulfil the requirement via ${resolvedProvider.manager} (${resolvedProvider.packageId}).`;
       }
-    } else if (!providerEntryId && probes.length > 0 && probes.every((p) => p.status === "unavailable")) {
+    } else if (!providerEntryId && candidateProbeStates.some((state) => state.allUnavailable)) {
       status = item.alternatives.length > 0 ? "manual" : "unsupported";
       reason = item.alternatives.length > 0
         ? `No safe ${input.platform} package mapping matches the detected package manager(s); manual setup is required for ${item.displayName}.`
@@ -322,7 +336,9 @@ export function resolveRepairDependencies(
         reason = `No read-only probe result is available yet for ${item.displayName}.`;
       }
     } else {
-      const inconclusive = providerProbes.length > 0 ? providerProbes : probes;
+      const inconclusive = providerProbes.length > 0
+        ? providerProbes
+        : candidateProbeStates.find((state) => state.probes.length > 0)?.probes ?? probes;
       status = "unknown";
       reason = `Probe status for ${item.displayName} is inconclusive (${inconclusive.map((p) => `${p.probeId}:${p.status}`).join(", ")}).`;
     }
@@ -412,6 +428,44 @@ export function resolveRepairDependencies(
     inventoryFingerprint,
     pathFingerprint,
     actionInventoryFingerprints
+  };
+}
+
+interface EntryProbeState {
+  entryId: string;
+  expectedProbeIds: string[];
+  probes: EnvironmentInventoryReport["probes"];
+  allAvailable: boolean;
+  allUnavailable: boolean;
+  hasAvailable: boolean;
+  blockedProbe?: EnvironmentInventoryReport["probes"][number];
+}
+
+function getEntryProbeState(
+  entryId: string,
+  platform: EnvironmentPlatform,
+  probesByEntry: Map<string, NonNullable<EnvironmentInventoryReport["probes"]>>
+): EntryProbeState {
+  const entry = findCatalogEntry(entryId);
+  const expectedProbeIds = [...new Set((entry?.guides[platform].steps ?? [])
+    .flatMap((step) => step.kind === "probe" &&
+      (!step.platforms || step.platforms.includes(platform))
+      ? [step.probeId]
+      : []))];
+  const reported = probesByEntry.get(entryId) ?? [];
+  const probes = expectedProbeIds
+    .map((probeId) => reported.find((probe) => probe.probeId === probeId))
+    .filter((probe): probe is NonNullable<typeof probe> => Boolean(probe));
+  const complete = expectedProbeIds.length > 0 && probes.length === expectedProbeIds.length;
+  const blockedProbe = probes.find((probe) => probe.status === "blocked-by-policy");
+  return {
+    entryId,
+    expectedProbeIds,
+    probes,
+    allAvailable: complete && probes.every((probe) => probe.status === "available"),
+    allUnavailable: complete && probes.every((probe) => probe.status === "unavailable"),
+    hasAvailable: probes.some((probe) => probe.status === "available"),
+    ...(blockedProbe ? { blockedProbe } : {})
   };
 }
 

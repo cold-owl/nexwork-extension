@@ -262,7 +262,7 @@ export function createSetupPlan(
           input.scanReport.workspaceRoot,
           input.scanReport.workspaceRoot,
           "provision-environment",
-          `${req.entryId}:${platform}:${req.resolvedProvider.packageId}`
+          `${req.entryId}:${req.resolvedProvider.catalogEntryId}:${platform}:${req.resolvedProvider.manager}:${req.resolvedProvider.packageId}:${(req.resolvedProvider.additionalPackageIds ?? []).join(`
         );
         provisionActionIds.set(req.entryId, actionId);
       }

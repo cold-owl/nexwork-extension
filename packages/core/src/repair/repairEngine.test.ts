@@ -432,6 +432,25 @@ describe("dependency resolution", () => {
     expect(result.requirements[0]?.reason).toContain("package manager");
   });
 
+  it("requires every Clang probe before accepting a multi-component C++ compiler", () => {
+    const result = resolveRepairDependencies({
+      platform: "windows",
+      requirements: [
+        makeReq("compiler.gxx", "G++", {
+          category: "compiler",
+          alternatives: ["compiler.gxx", "compiler.clang", "compiler.msvc"]
+        })
+      ],
+      inventory: makeInventory("C:\\workspace", [
+        { entryId: "compiler.gxx", entryName: "G++", probeId: "g++", status: "unavailable" },
+        { entryId: "compiler.clang", entryName: "Clang", probeId: "clang", status: "available", version: "18.1.0" },
+        { entryId: "compiler.clang", entryName: "Clang", probeId: "clang++", status: "unavailable" }
+      ])
+    });
+    expect(result.requirements[0]?.status).toBe("unknown");
+    expect(result.requirements[0]?.reason).toContain("Only part of the compiler.clang toolchain was detected");
+  });
+
   it("does not guess a Linux package manager when multiple distro mappings exist but none is detected", () => {
     const result = resolveRepairDependencies({
       platform: "linux",
@@ -458,7 +477,8 @@ describe("dependency resolution", () => {
       inventory: {
         ...makeInventory("/workspace", [
           { entryId: "compiler.gcc", entryName: "GCC", probeId: "gcc", status: "available", version: "13.2.0" },
-          { entryId: "compiler.clang", entryName: "Clang", probeId: "clang", status: "unavailable" }
+          { entryId: "compiler.clang", entryName: "Clang", probeId: "clang", status: "unavailable" },
+          { entryId: "compiler.clang", entryName: "Clang", probeId: "clang++", status: "unavailable" }
         ]),
         observations: [{ name: "apt-get", source: "executable", location: "/usr/bin/apt-get" }]
       }
@@ -495,7 +515,8 @@ describe("dependency resolution", () => {
       ],
       inventory: makeInventory("C:\\workspace", [
         { entryId: "compiler.gcc", entryName: "GCC", probeId: "gcc", status: "unavailable" },
-        { entryId: "compiler.clang", entryName: "Clang/LLVM", probeId: "clang", status: "unavailable" }
+        { entryId: "compiler.clang", entryName: "Clang/LLVM", probeId: "clang", status: "unavailable" },
+        { entryId: "compiler.clang", entryName: "Clang/LLVM", probeId: "clang++", status: "unavailable" }
       ])
     });
 
@@ -512,7 +533,8 @@ describe("dependency resolution", () => {
       dependencyAnalysis: makeDeps(),
       environmentInventory: {
         ...makeInventory(root, [
-          { entryId: "runtime.rust", entryName: "Rust", probeId: "rustc", status: "unavailable" }
+          { entryId: "runtime.rust", entryName: "Rust", probeId: "rustc", status: "unavailable" },
+          { entryId: "runtime.rust", entryName: "Rust", probeId: "cargo", status: "unavailable" }
         ]),
         observations: [{ name: "dnf", source: "executable", location: "/usr/bin/dnf" }]
       },
@@ -572,7 +594,8 @@ describe("dependency resolution", () => {
       ],
       inventory: makeInventory("C:\\workspace", [
         { entryId: "compiler.gcc", entryName: "GCC", probeId: "gcc", status: "unavailable" },
-        { entryId: "compiler.clang", entryName: "Clang", probeId: "clang", status: "available", version: "18.1.0" }
+        { entryId: "compiler.clang", entryName: "Clang", probeId: "clang", status: "available", version: "18.1.0" },
+        { entryId: "compiler.clang", entryName: "Clang", probeId: "clang++", status: "available", version: "18.1.0" }
       ])
     });
     expect(satisfiedByAlt.requirements[0]?.status).toBe("satisfied");
@@ -611,7 +634,8 @@ describe("dependency resolution", () => {
       platform: "linux",
       requirements: [makeReq("runtime.rust", "Rust")],
       inventory: makeInventory("/workspace", [
-        { entryId: "runtime.rust", entryName: "Rust", probeId: "rustc", status: "unavailable" }
+        { entryId: "runtime.rust", entryName: "Rust", probeId: "rustc", status: "unavailable" },
+        { entryId: "runtime.rust", entryName: "Rust", probeId: "cargo", status: "unavailable" }
       ])
     });
     expect(noPlatformProvider.requirements[0]?.status).toBe("unsupported");
