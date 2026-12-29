@@ -1270,10 +1270,6 @@ function versionSatisfies(version: string, range: string, manager: PackageManage
     return intervalVersionSatisfies(version, range) ??
       semver.satisfies(semver.coerce(version) ?? version, range, { includePrerelease: true });
   }
-  if (manager === "cargo") {
-    const normalized = normalizeCargoRange(range);
-    return normalized === "*" || Boolean(normalized && semver.validRange(normalized));
-  }
   if (["composer", "deno", "pub", "swiftpm", "vcpkg"].includes(manager)) {
     const candidate = semver.coerce(version);
     return Boolean(candidate && semver.validRange(range) &&
@@ -1301,6 +1297,10 @@ function isValidRange(range: string, manager: PackageManager, sourceKind?: strin
   }
   if (manager === "conan") {
     return /^(?:>=|<=|>|<|=)?[0-9][0-9A-Za-z.*+_-]*$/u.test(range);
+  }
+  if (manager === "cargo") {
+    const normalized = normalizeCargoRange(range);
+    return normalized === "*" || Boolean(normalized && semver.validRange(normalized));
   }
   if (manager === "bundler" || manager === "mix") {
     return /^~>\s*[0-9][0-9A-Za-z.*+_-]*$/u.test(range) ||
