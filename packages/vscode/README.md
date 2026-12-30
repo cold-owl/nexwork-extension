@@ -37,3 +37,7 @@ code --uninstall-extension nexwork.nexwork-devsetup
 - Only trusted system executable roots (plus validated project-local `.venv` Python binaries) are accepted by default.
 - Machine provisioning uses a fixed package allowlist: Windows user-scope `winget`, macOS `brew`, and Linux `apt-get`, `dnf`, `pacman`, `zypper` or `apk` only when exactly one matching manager is detected. The VS Code host must already be running as root for Linux system installs; Nexwork never invokes `sudo` or UAC. Each action requires explicit approval and registered read-only post-install probes. Exact pins are restricted to mappings with explicit provider-specific syntax; all other pins, unknown managers, and unsupported package mappings remain manual.
 - Rollback is not guaranteed for `node_modules`, Python virtual environments, partial CMake outputs, or external/network side effects.
+
+## Support
+
+Report bugs and request help through the [Nexwork issue tracker](https://github.com/cold-owl/nexwork-extension/issues). Include the Nexwork version, VS Code version, operating system, relevant project type, and steps to reproduce. Remove secrets, access tokens, private paths, and proprietary project data from logs before sharing them.

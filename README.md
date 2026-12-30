@@ -113,12 +113,11 @@ The optional Files view remains on-demand: folders are read only when expanded, 
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ECOSYSTEMS.md](docs/ECOSYSTEMS.md), [docs/ENVIRONMENT_LIBRARY.md](docs/ENVIRONMENT_LIBRARY.md), [docs/SECURITY.md](docs/SECURITY.md), and [CHANGELOG.md](CHANGELOG.md).
 
-## Release metadata checklist (owner action required before public Marketplace publishing)
+## Release checklist (owner action required before public Marketplace publishing)
 
-- Confirm verified VS Code Marketplace publisher identity and credentials.
-- Add the public repository URL and remove `--allow-missing-repository` from the package script.
-- Supply a PNG extension icon (128x128 or larger) in `packages/vscode/package.json` (`icon`).
-- Remove `"private": true` in `packages/vscode/package.json` if publishing publicly.
+- Confirm that the VS Code Marketplace publisher ID `nexwork` exists and is controlled by the release owner. Publisher IDs are permanent and cannot be changed after creation.
+- Configure the Marketplace publishing identity. Prefer GitHub Actions Trusted Publishing (OIDC) rather than storing a long-lived publishing token; this requires a Trusted Publishing policy in the Marketplace publisher settings and a compatible `@vscode/vsce` version.
+- Review the generated VSIX and decide when the extension is ready to leave preview status; remove `"preview": true` only for the intended stable release.
 
 ## Reliability boundaries
 

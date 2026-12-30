@@ -37,4 +37,4 @@ All notable changes to Nexwork DevSetup are documented in this file.
 - Windows termination uses `taskkill.exe /T /F` rather than a Windows Job Object.
 - User-scoped tool installations outside `defaultTrustedExecutableRoots()` are rejected by default.
 - Rollback is verified only for snapshot-backed project-local file changes, not `node_modules`, Python virtual environments, or external/network side effects.
-- Public Marketplace publishing metadata (verified publisher ID, repository URL, PNG extension icon, and Marketplace credentials) must be supplied by the owner.
+- Public Marketplace release still requires the owner to confirm control of the `nexwork` publisher identity and configure Marketplace publishing authentication.

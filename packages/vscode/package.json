@@ -1,15 +1,18 @@
 {
   "name": "nexwork-devsetup",
   "displayName": "Nexwork DevSetup",
-  "description": "One click from project to production — project-aware development environment scanning, planning, and approval-gated setup",
+  "description": "Approval-gated workspace analysis and setup for project dependencies, runtimes, compilers, and developer toolchains",
   "version": "0.1.0",
-  "private": true,
   "publisher": "nexwork",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "keywords": [
     "devsetup",
-    "environment",
-    "dependencies",
+    "development-environment",
+    "environment-setup",
+    "project-setup",
+    "dependency-management",
+    "toolchain",
+    "workspace-analysis",
     "cmake",
     "python",
     "nodejs"
@@ -165,7 +168,7 @@
     "build": "node build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:extension": "pnpm build && pnpm exec tsc -p tsconfig.test.json && node dist-test/test/runTest.js",
-    "package": "pnpm build && pnpm exec vsce package --no-dependencies --allow-missing-repository --out ../../nexwork-devsetup.vsix"
+    "package": "pnpm build && pnpm exec vsce package --no-dependencies --out ../../nexwork-devsetup.vsix"
   },
   "dependencies": {
     "@nexwork/core": "workspace:*"
@@ -176,5 +179,20 @@
     "@vscode/vsce": "3.3.2",
     "esbuild": "0.25.3",
     "typescript": "5.8.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cold-owl/nexwork-extension.git",
+    "directory": "packages/vscode"
+  },
+  "homepage": "https://github.com/cold-owl/nexwork-extension/blob/main/packages/vscode/README.md",
+  "bugs": {
+    "url": "https://github.com/cold-owl/nexwork-extension/issues"
+  },
+  "icon": "resources/nexwork.png",
+  "preview": true,
+  "galleryBanner": {
+    "color": "#111D2A",
+    "theme": "dark"
   }
 }
