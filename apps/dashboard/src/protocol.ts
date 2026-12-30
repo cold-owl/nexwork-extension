@@ -466,7 +466,7 @@ export type IncomingMessage =
   | { type: "execution-result"; run: ExecutionRun }
   | { type: "execution-progress"; progress: ExecutionProgress }
   | { type: "history-result"; records: OperationJournalRecord[] }
-  | { type: "execution-cancelled" }
+  | { type: "scan-cancelled" }
   | { type: "scan-error"; message: string };
 
 export function isIncomingMessage(value: unknown): value is IncomingMessage {
@@ -494,7 +494,7 @@ export function isIncomingMessage(value: unknown): value is IncomingMessage {
   if (value.type === "history-result") {
     return Array.isArray(value.records) && value.records.every(isOperationJournalRecord);
   }
-  return value.type === "execution-cancelled";
+  return value.type === "scan-cancelled";
 }
 
 

@@ -238,6 +238,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
         } catch (error) {
           if (controller.signal.aborted || isAbortError(error)) {
             this.updateStatusBar("$(circle-slash) Nexwork: Cancelled", "The previous workspace scan was cancelled. Click to scan again.", "nexwork.scanWorkspace");
+            await this.getWebview()?.postMessage({ type: "scan-cancelled" });
             await vscode.window.showInformationMessage("Nexwork workspace scan cancelled.");
           } else {
             this.updateStatusBar("$(warning) Nexwork: Scan failed", "The previous workspace scan failed. Click to retry.", "nexwork.scanWorkspace");
@@ -402,7 +403,6 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       await this.approveAndRun(message.planId);
     } else if (message.type === "cancel-execution") {
       this.executionCoordinator.cancel();
-      await this.postExecutionCancelled();
     }
   }
 
@@ -563,8 +563,9 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   }
 
   cancelExecution(): void {
+    // The execution result confirms cancellation after the coordinator has
+    // stopped active work and completed its cleanup.
     this.executionCoordinator.cancel();
-    void this.postExecutionCancelled();
   }
 
   async getHistoryRecords(): Promise<OperationJournalRecord[]> {
@@ -740,10 +741,6 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     );
     throwIfScanCancelled(signal);
     return currentFingerprint === expected;
-  }
-
-  private async postExecutionCancelled(): Promise<void> {
-    await this.getWebview()?.postMessage({ type: "execution-cancelled" });
   }
 
   private async postError(message: string): Promise<void> {

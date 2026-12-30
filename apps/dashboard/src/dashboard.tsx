@@ -46,6 +46,7 @@ function Dashboard(): ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [executing, setExecuting] = useState(false);
+  const [cancellingExecution, setCancellingExecution] = useState(false);
   const [projectFilter, setProjectFilter] = useState("");
   const [activeSection, setActiveSection] = useState("workspace-overview");
 
@@ -55,6 +56,7 @@ function Dashboard(): ReactElement {
         setError("Rejected invalid dashboard message.");
         setScanning(false);
         setExecuting(false);
+        setCancellingExecution(false);
         return;
       }
       const message = event.data;
@@ -70,21 +72,22 @@ function Dashboard(): ReactElement {
         setError(message.message);
         setScanning(false);
         setExecuting(false);
+        setCancellingExecution(false);
+      } else if (message.type === "scan-cancelled") {
+        setScanning(false);
       } else if (message.type === "plan-updated") {
         setPlan(message.plan);
       } else if (message.type === "execution-result") {
         setExecutionRun(message.run);
         setExecutionProgress(null);
         setExecuting(false);
+        setCancellingExecution(false);
       } else if (message.type === "execution-progress") {
         setExecutionProgress(message.progress);
         setExecuting(true);
       } else if (message.type === "history-result") {
         setHistory(message.records);
         setHistoryLoaded(true);
-      } else if (message.type === "execution-cancelled") {
-        setExecutionProgress(null);
-        setExecuting(false);
       }
     };
     window.addEventListener("message", listener);
@@ -149,6 +152,7 @@ function Dashboard(): ReactElement {
   const approveAndRun = (): void => {
     if (!plan || plan.stale) return;
     setExecuting(true);
+    setCancellingExecution(false);
     setError(null);
     vscode.postMessage({ type: "approve-and-run", planId: plan.id });
   };
@@ -158,6 +162,8 @@ function Dashboard(): ReactElement {
   };
 
   const cancelExecution = (): void => {
+    if (!executing || cancellingExecution) return;
+    setCancellingExecution(true);
     vscode.postMessage({ type: "cancel-execution" });
   };
 
@@ -801,8 +807,8 @@ function Dashboard(): ReactElement {
                 >
                   {executing ? "Applying…" : "Approve & Run"}
                 </button>
-                <button type="button" onClick={cancelExecution} disabled={!executing}>
-                  Cancel
+                <button type="button" onClick={cancelExecution} disabled={!executing || cancellingExecution}>
+                  {cancellingExecution ? "Cancelling…" : "Cancel"}
                 </button>
               </div>
             </section>
