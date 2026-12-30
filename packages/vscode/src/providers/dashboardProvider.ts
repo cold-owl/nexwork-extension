@@ -182,79 +182,86 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       return false;
     }
 
-    this.updateStatusBar("$(sync~spin) Nexwork: Scanning", "Workspace discovery is running. Click to cancel.", "nexwork.cancelScan");
-    await this.getWebview()?.postMessage({ type: "scan-started" });
+    // Publish the controller before the first await so a Dashboard cancellation
+    // cannot arrive in the gap before VS Code invokes the progress callback.
+    const controller = new AbortController();
+    this.scanController = controller;
     let scanCompleted = false;
-    const configuredProfile = vscode.workspace.getConfiguration("nexwork")
-      .get<PerformanceProfileSetting>("performanceProfile", "auto");
-    const profile = resolvePerformanceProfile(configuredProfile);
-    const budget = getPerformanceBudget(profile);
-    await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: "Nexwork: scanning workspace", cancellable: true },
-      async (_progress, token) => {
-        const controller = new AbortController();
-        this.scanController = controller;
-        const cancellation = token.onCancellationRequested(() => controller.abort());
-        try {
-          const reports = await mapWithConcurrency(
-            roots,
-            budget.workspaceConcurrency,
-            (root) => this.scanner.scan(root, { signal: controller.signal, profile }),
-            controller.signal
-          );
-          const report = combineScanReports(reports);
-          const dependencies = await this.dependencyAnalyzer.analyze(report, controller.signal, profile);
-          const pathInventory = await discoverPathExecutables({ profile, signal: controller.signal });
-          const discoveredInventory = buildEnvironmentInventory(report, dependencies, pathInventory);
-          const environmentInventory = await probeEnvironmentInventory(
-            discoveredInventory,
-            undefined,
-            this.toolchainProbe,
-            resolveEnvironmentPlatform(),
-            controller.signal,
-            budget.maxEnvironmentProbes,
-            budget.probeConcurrency,
-            profile
-          );
-          throwIfScanCancelled(controller.signal);
-          const requirements = await extractEnvironmentRequirements(report, environmentInventory, {
-            readFile: readWorkspaceFileBounded,
-            signal: controller.signal
-          });
-          const plan = this.setupPlanner.generateUnifiedPlan({
-            scanReport: report,
-            dependencyAnalysis: dependencies,
-            environmentInventory,
-            requirements,
-            platform: resolveEnvironmentPlatform(),
-            architecture: process.arch
-          });
-          this.lastScanState = { report, dependencies, plan, environmentInventory };
-          this.showScanSummary(report, dependencies);
-          await this.postReport(report, dependencies, plan, environmentInventory);
-          scanCompleted = true;
-          if (!dashboardWasOpen) {
-            await vscode.window.showInformationMessage(
-              `Nexwork scan complete: ${report.projects.length} projects and ${dependencies.summary.total} dependencies analysed.`
+    try {
+      this.updateStatusBar("$(sync~spin) Nexwork: Scanning", "Workspace discovery is running. Click to cancel.", "nexwork.cancelScan");
+      await this.getWebview()?.postMessage({ type: "scan-started" });
+      const configuredProfile = vscode.workspace.getConfiguration("nexwork")
+        .get<PerformanceProfileSetting>("performanceProfile", "auto");
+      const profile = resolvePerformanceProfile(configuredProfile);
+      const budget = getPerformanceBudget(profile);
+      await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: "Nexwork: scanning workspace", cancellable: true },
+        async (_progress, token) => {
+          const cancellation = token.onCancellationRequested(() => controller.abort());
+          try {
+            if (token.isCancellationRequested) controller.abort();
+            throwIfScanCancelled(controller.signal);
+            const reports = await mapWithConcurrency(
+              roots,
+              budget.workspaceConcurrency,
+              (root) => this.scanner.scan(root, { signal: controller.signal, profile }),
+              controller.signal
             );
+            const report = combineScanReports(reports);
+            const dependencies = await this.dependencyAnalyzer.analyze(report, controller.signal, profile);
+            const pathInventory = await discoverPathExecutables({ profile, signal: controller.signal });
+            const discoveredInventory = buildEnvironmentInventory(report, dependencies, pathInventory);
+            const environmentInventory = await probeEnvironmentInventory(
+              discoveredInventory,
+              undefined,
+              this.toolchainProbe,
+              resolveEnvironmentPlatform(),
+              controller.signal,
+              budget.maxEnvironmentProbes,
+              budget.probeConcurrency,
+              profile
+            );
+            throwIfScanCancelled(controller.signal);
+            const requirements = await extractEnvironmentRequirements(report, environmentInventory, {
+              readFile: readWorkspaceFileBounded,
+              signal: controller.signal
+            });
+            const plan = this.setupPlanner.generateUnifiedPlan({
+              scanReport: report,
+              dependencyAnalysis: dependencies,
+              environmentInventory,
+              requirements,
+              platform: resolveEnvironmentPlatform(),
+              architecture: process.arch
+            });
+            this.lastScanState = { report, dependencies, plan, environmentInventory };
+            this.showScanSummary(report, dependencies);
+            await this.postReport(report, dependencies, plan, environmentInventory);
+            scanCompleted = true;
+            if (!dashboardWasOpen) {
+              await vscode.window.showInformationMessage(
+                `Nexwork scan complete: ${report.projects.length} projects and ${dependencies.summary.total} dependencies analysed.`
+              );
+            }
+          } catch (error) {
+            if (controller.signal.aborted || isAbortError(error)) {
+              this.updateStatusBar("$(circle-slash) Nexwork: Cancelled", "The previous workspace scan was cancelled. Click to scan again.", "nexwork.scanWorkspace");
+              const webview = this.getWebview();
+              await webview?.postMessage({ type: "scan-cancelled" });
+              if (!webview) void vscode.window.showInformationMessage("Nexwork workspace scan cancelled.");
+            } else {
+              this.updateStatusBar("$(warning) Nexwork: Scan failed", "The previous workspace scan failed. Click to retry.", "nexwork.scanWorkspace");
+              await this.postError(error instanceof Error ? error.message : "Workspace scan failed.");
+            }
+          } finally {
+            cancellation.dispose();
           }
-        } catch (error) {
-          if (controller.signal.aborted || isAbortError(error)) {
-            this.updateStatusBar("$(circle-slash) Nexwork: Cancelled", "The previous workspace scan was cancelled. Click to scan again.", "nexwork.scanWorkspace");
-            const webview = this.getWebview();
-            await webview?.postMessage({ type: "scan-cancelled" });
-            if (!webview) void vscode.window.showInformationMessage("Nexwork workspace scan cancelled.");
-          } else {
-            this.updateStatusBar("$(warning) Nexwork: Scan failed", "The previous workspace scan failed. Click to retry.", "nexwork.scanWorkspace");
-            await this.postError(error instanceof Error ? error.message : "Workspace scan failed.");
-          }
-        } finally {
-          cancellation.dispose();
-          if (this.scanController === controller) this.scanController = undefined;
         }
-      }
-    );
-    return scanCompleted;
+      );
+      return scanCompleted;
+    } finally {
+      if (this.scanController === controller) this.scanController = undefined;
+    }
   }
 
   cancelScan(): void {

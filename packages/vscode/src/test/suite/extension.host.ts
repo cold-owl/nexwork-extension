@@ -308,6 +308,17 @@ export async function run(): Promise<void> {
     assert.equal(dashboardEditorTabs().length, 0, "Repeated dashboard opens must not create duplicate editor tabs.");
     log("canonical-dashboard-view-focus: passed");
 
+    // Cancelling immediately after starting must work before the progress UI callback begins.
+    const immediateScan = provider.scanWorkspace();
+    provider.cancelScan();
+    assert.equal(await immediateScan, false, "An immediate scan cancellation should report an incomplete scan.");
+    assert.equal(
+      (provider as unknown as { scanController: AbortController | undefined }).scanController,
+      undefined,
+      "The scan controller must be released after immediate cancellation."
+    );
+    log("immediate-scan-cancellation: passed");
+
     // 4. Multi-root workspace scanning, dependency analysis, and plan generation
     const folders = vscode.workspace.workspaceFolders ?? [];
     assert.ok(folders.length >= 2, `Expected multi-root workspace, got ${folders.length} folder(s).`);
