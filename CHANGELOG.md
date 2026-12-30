@@ -8,6 +8,9 @@ All notable changes to Nexwork DevSetup are documented in this file.
 - Simplified the Files view welcome state and moved search/refresh guidance to the existing toolbar; the Command Palette now exposes only the primary Open Dashboard command.
 - File search now matches partial file names, matching folder names and workspace-relative path fragments across Windows and POSIX path separators, while remaining on-demand and capped at 300 results.
 - Clarified the Auto/Low Resource/Balanced/Deep Discovery trade-offs and marked executable trust roots as an advanced machine-level security setting; trust and approval behavior are unchanged.
+- Workspace scanning is blocked while setup is executing, preventing an intermediate scan from replacing the plan currently being applied.
+- Dashboard cancellation bypasses the serialized message queue; scan cancellation resets the Dashboard, and execution cancellation remains pending until the coordinator returns its final result.
+- Automatic post-setup rescans have a separate scan state and can be cancelled independently; an unsuccessful refresh marks the previous plan stale.
 
 ### Added
 - Editor-independent workspace scanner for JavaScript/TypeScript, Python, C, and C++ projects with symlink skipping, depth/file limits, and deterministic state fingerprinting.
