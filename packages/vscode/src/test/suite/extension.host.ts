@@ -29,7 +29,6 @@ export async function run(): Promise<void> {
         viewsContainers?: { activitybar?: Array<{ id: string }> };
         views?: Record<string, Array<{ id: string }>>;
         viewsWelcome?: Array<{ view: string; contents: string }>;
-        contributes?: { commands?: Array<{ command: string }> };
         configuration?: { properties?: Record<string, { type?: string; scope?: string; default?: unknown; enum?: string[]; items?: { type?: string }; markdownDescription?: string }> };
         menus?: {
           "view/title"?: Array<{ command: string; when?: string }>;
@@ -322,6 +321,25 @@ export async function run(): Promise<void> {
     assert.ok(plan.actions.length > 0, "Generated plan contained no actions.");
     assert.equal(plan.stale, false, "Newly generated plan should not be stale.");
     log(`multi-root-scan-and-plan: passed (${plan.workspaceRoots.length} roots, ${plan.actions.length} actions)`);
+
+    // A running setup must block a new scan and a second preflight.
+    const initialPlanIds = provider.getPlanIds();
+    const initialHistoryCount = (await provider.getHistoryRecords()).length;
+    const providerState = provider as unknown as { executionActive: boolean };
+    providerState.executionActive = true;
+    try {
+      await provider.scanWorkspace();
+      await provider.runPreflightCommand(planId);
+      assert.deepEqual(provider.getPlanIds(), initialPlanIds, "Scanning during execution must not replace the current review.");
+      assert.equal(
+        (await provider.getHistoryRecords()).length,
+        initialHistoryCount,
+        "A preflight must not start while another execution is active."
+      );
+      log("workspace-operation-serialization: passed");
+    } finally {
+      providerState.executionActive = false;
+    }
 
     // 5. Preflight execution
     const workspaceRoot = folders[0]?.uri.fsPath;

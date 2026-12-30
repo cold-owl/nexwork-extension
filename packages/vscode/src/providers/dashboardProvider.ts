@@ -165,7 +165,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
 
   async scanWorkspace(): Promise<void> {
     if (this.executionActive) {
-      await vscode.window.showInformationMessage(
+      void vscode.window.showInformationMessage(
         "Nexwork is applying approved setup. Wait for the current run to finish before scanning again."
       );
       return;
@@ -411,7 +411,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
 
   private async runPreflight(planId: string): Promise<void> {
     if (this.executionActive || this.scanController) {
-      await vscode.window.showInformationMessage(
+      void vscode.window.showInformationMessage(
         "Wait for the current workspace operation to finish before running checks."
       );
       return;
@@ -446,7 +446,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
 
   private async approveAndRun(planId: string): Promise<void> {
     if (this.executionActive || this.scanController) {
-      await vscode.window.showInformationMessage(
+      void vscode.window.showInformationMessage(
         "Wait for the current workspace operation to finish before applying setup."
       );
       return;
