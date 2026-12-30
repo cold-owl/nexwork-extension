@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isWebviewMessage } from "./webviewProtocol.js";
+import { isCancellationMessage, isWebviewMessage } from "./webviewProtocol.js";
 
 describe("webview protocol", () => {
   it("accepts the unified setup flow and supported navigation messages", () => {
@@ -19,5 +19,15 @@ describe("webview protocol", () => {
     expect(isWebviewMessage({ type: "run-preflight", planId: "plan" })).toBe(false);
     expect(isWebviewMessage({ type: "history" })).toBe(false);
     expect(isWebviewMessage({ type: "execute", command: "node" })).toBe(false);
+  });
+
+  it("identifies cancellation messages for immediate handling", () => {
+    expect(isCancellationMessage({ type: "cancel-scan" })).toBe(true);
+    expect(isCancellationMessage({ type: "cancel-execution" })).toBe(true);
+    expect(isCancellationMessage({ type: "scan" })).toBe(false);
+    expect(isCancellationMessage({ type: "approve-and-run", planId: "plan" })).toBe(false);
+    expect(isCancellationMessage({ type: "cancel-scan", unexpected: true })).toBe(true);
+    expect(isCancellationMessage({ type: "cancel-execution", planId: 42 })).toBe(true);
+    expect(isCancellationMessage(null)).toBe(false);
   });
 });

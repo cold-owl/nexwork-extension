@@ -341,6 +341,35 @@ export async function run(): Promise<void> {
       providerState.executionActive = false;
     }
 
+    // Dashboard cancellation must bypass an occupied serial message queue.
+    const internals = provider as unknown as {
+      messageQueue: Promise<void>;
+      scanController: AbortController | undefined;
+      executionCoordinator: { cancel(): void };
+      enqueueWebviewMessage(message: unknown, source: vscode.Webview): void;
+    };
+    const originalQueue = internals.messageQueue;
+    const originalScanController = internals.scanController;
+    const originalCoordinator = internals.executionCoordinator;
+    const blockedQueue = new Promise<void>(() => undefined);
+    const scanAbort = new AbortController();
+    let executionCancelled = false;
+    try {
+      internals.messageQueue = blockedQueue;
+      internals.scanController = scanAbort;
+      internals.enqueueWebviewMessage({ type: "cancel-scan" }, null as unknown as vscode.Webview);
+      assert.equal(scanAbort.signal.aborted, true, "Cancel scan must abort immediately even when the request queue is busy.");
+
+      internals.executionCoordinator = { cancel: () => { executionCancelled = true; } };
+      internals.enqueueWebviewMessage({ type: "cancel-execution" }, null as unknown as vscode.Webview);
+      assert.equal(executionCancelled, true, "Cancel execution must reach the coordinator immediately.");
+      log("immediate-dashboard-cancellation: passed");
+    } finally {
+      internals.messageQueue = originalQueue;
+      internals.scanController = originalScanController;
+      internals.executionCoordinator = originalCoordinator;
+    }
+
     // 5. Preflight execution
     const workspaceRoot = folders[0]?.uri.fsPath;
     await provider.runPreflightCommand(planId);

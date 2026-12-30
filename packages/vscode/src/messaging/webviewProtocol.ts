@@ -8,6 +8,17 @@ export type WebviewMessage =
   | { type: "cancel-execution" }
 ;
 
+/**
+ * Cancellation requests must be handled immediately rather than queued behind
+ * the long-running scan or execution request they are intended to stop.
+ */
+export function isCancellationMessage(
+  value: unknown
+): value is Extract<WebviewMessage, { type: "cancel-scan" | "cancel-execution" }> {
+  return isWebviewMessage(value) &&
+    (value.type === "cancel-scan" || value.type === "cancel-execution");
+}
+
 export function isWebviewMessage(value: unknown): value is WebviewMessage {
   if (!isRecord(value) || typeof value.type !== "string") {
     return false;

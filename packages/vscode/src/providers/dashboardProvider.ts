@@ -39,6 +39,7 @@ import {
   type ScanReport
 } from "@nexwork/core";
 import {
+  isCancellationMessage,
   isWebviewMessage
 } from "../messaging/webviewProtocol.js";
 import { mergeTrustedExecutableRoots } from "../security/trustedExecutableRoots.js";
@@ -322,6 +323,15 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     await vscode.window.showTextDocument(document, { preview: true });
   }
   private enqueueWebviewMessage(message: unknown, source: vscode.Webview): void {
+    // A scan or execution occupies the serialized request queue until it
+    // finishes. Cancellation must bypass that queue or it cannot stop the
+    // operation currently holding it.
+    if (isCancellationMessage(message)) {
+      if (message.type === "cancel-scan") this.cancelScan();
+      else this.cancelExecution();
+      return;
+    }
+
     const next = this.messageQueue.then(async () => {
       this.responseWebview = source;
       try {
