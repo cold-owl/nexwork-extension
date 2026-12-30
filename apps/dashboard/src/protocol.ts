@@ -466,6 +466,8 @@ export type IncomingMessage =
   | { type: "execution-result"; run: ExecutionRun }
   | { type: "execution-progress"; progress: ExecutionProgress }
   | { type: "history-result"; records: OperationJournalRecord[] }
+  | { type: "scan-started" }
+  | { type: "execution-finalizing" }
   | { type: "scan-cancelled" }
   | { type: "scan-error"; message: string };
 
@@ -475,6 +477,9 @@ export function isIncomingMessage(value: unknown): value is IncomingMessage {
   }
   if (value.type === "scan-error") {
     return typeof value.message === "string";
+  }
+  if (value.type === "scan-started" || value.type === "execution-finalizing" || value.type === "scan-cancelled") {
+    return true;
   }
   if (value.type === "scan-result") {
     return isScanReport(value.report) &&
@@ -494,7 +499,7 @@ export function isIncomingMessage(value: unknown): value is IncomingMessage {
   if (value.type === "history-result") {
     return Array.isArray(value.records) && value.records.every(isOperationJournalRecord);
   }
-  return value.type === "scan-cancelled";
+  return false;
 }
 
 

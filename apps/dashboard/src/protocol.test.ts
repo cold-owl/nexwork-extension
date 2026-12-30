@@ -191,6 +191,8 @@ describe("dashboard messaging protocol", () => {
       }
     })).toBe(true);
     expect(isIncomingMessage({ type: "history-result", records: [record] })).toBe(true);
+    expect(isIncomingMessage({ type: "scan-started" })).toBe(true);
+    expect(isIncomingMessage({ type: "execution-finalizing" })).toBe(true);
     expect(isIncomingMessage({ type: "scan-cancelled" })).toBe(true);
     expect(isIncomingMessage({ type: "execution-cancelled" })).toBe(false);
   });

@@ -164,25 +164,27 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     );
   }
 
-  async scanWorkspace(): Promise<void> {
+  async scanWorkspace(): Promise<boolean> {
     if (this.executionActive) {
       void vscode.window.showInformationMessage(
         "Nexwork is applying approved setup. Wait for the current run to finish before scanning again."
       );
-      return;
+      return false;
     }
     if (this.scanController) {
       await vscode.window.showInformationMessage("Nexwork is already scanning this workspace.");
-      return;
+      return false;
     }
     const dashboardWasOpen = Boolean(this.getWebview());
     const roots = vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath);
     if (!roots || roots.length === 0) {
       await this.postError("Open a workspace folder before scanning.");
-      return;
+      return false;
     }
 
     this.updateStatusBar("$(sync~spin) Nexwork: Scanning", "Workspace discovery is running. Click to cancel.", "nexwork.cancelScan");
+    await this.getWebview()?.postMessage({ type: "scan-started" });
+    let scanCompleted = false;
     const configuredProfile = vscode.workspace.getConfiguration("nexwork")
       .get<PerformanceProfileSetting>("performanceProfile", "auto");
     const profile = resolvePerformanceProfile(configuredProfile);
@@ -230,6 +232,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
           this.lastScanState = { report, dependencies, plan, environmentInventory };
           this.showScanSummary(report, dependencies);
           await this.postReport(report, dependencies, plan, environmentInventory);
+          scanCompleted = true;
           if (!dashboardWasOpen) {
             await vscode.window.showInformationMessage(
               `Nexwork scan complete: ${report.projects.length} projects and ${dependencies.summary.total} dependencies analysed.`
@@ -238,8 +241,9 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
         } catch (error) {
           if (controller.signal.aborted || isAbortError(error)) {
             this.updateStatusBar("$(circle-slash) Nexwork: Cancelled", "The previous workspace scan was cancelled. Click to scan again.", "nexwork.scanWorkspace");
-            await this.getWebview()?.postMessage({ type: "scan-cancelled" });
-            await vscode.window.showInformationMessage("Nexwork workspace scan cancelled.");
+            const webview = this.getWebview();
+            await webview?.postMessage({ type: "scan-cancelled" });
+            if (!webview) void vscode.window.showInformationMessage("Nexwork workspace scan cancelled.");
           } else {
             this.updateStatusBar("$(warning) Nexwork: Scan failed", "The previous workspace scan failed. Click to retry.", "nexwork.scanWorkspace");
             await this.postError(error instanceof Error ? error.message : "Workspace scan failed.");
@@ -250,6 +254,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
         }
       }
     );
+    return scanCompleted;
   }
 
   cancelScan(): void {
@@ -553,7 +558,11 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
         action.operation.kind !== "compiler-detection" &&
         action.operation.kind !== "manual-review");
     });
-    if (changedWorkspace) await this.scanWorkspace();
+    if (changedWorkspace) {
+      await this.getWebview()?.postMessage({ type: "execution-finalizing" });
+      const refreshed = await this.scanWorkspace();
+      if (!refreshed) await this.markPlanStale(plan);
+    }
     await this.postExecutionResult(run);
     await this.postHistory();
   }

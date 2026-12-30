@@ -73,8 +73,15 @@ function Dashboard(): ReactElement {
         setScanning(false);
         setExecuting(false);
         setCancellingExecution(false);
+      } else if (message.type === "scan-started") {
+        setScanning(true);
+        setError(null);
       } else if (message.type === "scan-cancelled") {
         setScanning(false);
+      } else if (message.type === "execution-finalizing") {
+        setExecuting(false);
+        setCancellingExecution(false);
+        setExecutionProgress(null);
       } else if (message.type === "plan-updated") {
         setPlan(message.plan);
       } else if (message.type === "execution-result") {
