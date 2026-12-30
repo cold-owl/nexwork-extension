@@ -253,8 +253,8 @@ function Dashboard(): ReactElement {
             Cancel scan
           </button>
         ) : (
-          <button type="button" onClick={scan}>
-            Scan workspace
+          <button type="button" onClick={scan} disabled={executing}>
+            {executing ? "Applying setup…" : "Scan workspace"}
           </button>
         )}
       </header>

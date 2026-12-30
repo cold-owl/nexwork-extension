@@ -63,6 +63,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   private messageQueue: Promise<void> = Promise.resolve();
   private responseWebview: vscode.Webview | undefined;
   private scanController: AbortController | undefined;
+  private executionActive = false;
   private statusBarItem: vscode.StatusBarItem | undefined;
   private fileTreeSource: FileTreeSource = new VsCodeFileTreeSource();
   private lastScanState:
@@ -163,6 +164,12 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   }
 
   async scanWorkspace(): Promise<void> {
+    if (this.executionActive) {
+      await vscode.window.showInformationMessage(
+        "Nexwork is applying approved setup. Wait for the current run to finish before scanning again."
+      );
+      return;
+    }
     if (this.scanController) {
       await vscode.window.showInformationMessage("Nexwork is already scanning this workspace.");
       return;
@@ -403,6 +410,12 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   }
 
   private async runPreflight(planId: string): Promise<void> {
+    if (this.executionActive || this.scanController) {
+      await vscode.window.showInformationMessage(
+        "Wait for the current workspace operation to finish before running checks."
+      );
+      return;
+    }
     const plan = this.setupPlanner.retrievePlan(planId);
     if (!plan) {
       await this.postError("The requested plan was not found.");
@@ -412,6 +425,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       await this.postError("The requested plan is stale. Regenerate the plan before continuing.");
       return;
     }
+    this.executionActive = true;
     try {
       const run = await this.executionCoordinator.executePlan({
         plan,
@@ -425,10 +439,18 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       await this.postExecutionResult(run);
     } catch (error) {
       await this.postError(error instanceof Error ? error.message : "Preflight failed.");
+    } finally {
+      this.executionActive = false;
     }
   }
 
   private async approveAndRun(planId: string): Promise<void> {
+    if (this.executionActive || this.scanController) {
+      await vscode.window.showInformationMessage(
+        "Wait for the current workspace operation to finish before applying setup."
+      );
+      return;
+    }
     if (!await this.ensureWorkspaceTrusted()) return;
     const plan = this.setupPlanner.retrievePlan(planId);
     if (!plan) {
@@ -469,6 +491,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     });
     this.approvalManager.revokeApprovals(plan.id);
     let run: ExecutionRun;
+    this.executionActive = true;
     try {
       // One user confirmation creates separate, short-lived approvals bound to
       // each included action, operation, workspace and exact plan fingerprint.
@@ -503,6 +526,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       return;
     } finally {
       this.approvalManager.revokeApprovals(plan.id);
+      this.executionActive = false;
     }
 
     if (run.status === "blocked" && run.error?.includes("workspace changed after the plan was generated")) {

@@ -29,6 +29,7 @@ export async function run(): Promise<void> {
         viewsContainers?: { activitybar?: Array<{ id: string }> };
         views?: Record<string, Array<{ id: string }>>;
         viewsWelcome?: Array<{ view: string; contents: string }>;
+        contributes?: { commands?: Array<{ command: string }> };
         configuration?: { properties?: Record<string, { type?: string; scope?: string; default?: unknown; enum?: string[]; items?: { type?: string }; markdownDescription?: string }> };
         menus?: {
           "view/title"?: Array<{ command: string; when?: string }>;
@@ -40,6 +41,10 @@ export async function run(): Promise<void> {
     assert.ok(
       pkg.contributes?.viewsContainers?.activitybar?.some((item) => item.id === "nexwork"),
       "Nexwork activity bar container is missing."
+    );
+    assert.ok(
+      pkg.contributes?.commands?.some((item) => item.command === "nexwork.scanWorkspace"),
+      "A workspace scan command must remain registered for the dashboard and status bar."
     );
     assert.ok(
       pkg.contributes?.views?.nexwork?.some((item) => item.id === "nexwork.dashboard"),
