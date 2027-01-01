@@ -212,6 +212,12 @@ function Dashboard(): ReactElement {
         return counts;
       }, {})).sort(([a], [b]) => a.localeCompare(b))
     : [];
+  const pathDirectories = environmentInventory?.pathDirectories ?? [];
+  const pathConflicts = environmentInventory?.pathConflicts ?? [];
+  const pathExecutableCount = environmentInventory?.observations.filter((item) => item.source === "executable").length ?? 0;
+  const unhealthyPathDirectories = pathDirectories.filter((item) =>
+    item.status !== "scanned" || item.brokenSymlinks > 0 || item.truncated
+  );
   const actionGroups = plan
     ? groupSetupActions(plan.actions)
     : { changes: [], checks: [], excluded: [] };
@@ -391,13 +397,73 @@ function Dashboard(): ReactElement {
             <section className="panel environment-section" id="dashboard-panel-environment">
               <div className="section-heading">
                 <div>
-                  <h2>Installed environment</h2>
+                  <h2>Environment inventory</h2>
                   <span className="muted-summary">
-                    {environmentInventory.matches.length} recognised tools · {environmentInventory.summary.unrecognizedObservations} unrecognised observations
+                    {environmentInventory.matches.length} recognised catalogue entries · {environmentInventory.summary.unrecognizedObservations} unrecognised observations
                   </span>
                 </div>
               </div>
               <div className="advanced-section-body">
+              <p className="muted-summary">
+                Read-only evidence combines project manifests, PATH executables and environment-variable names. A catalogue match alone does not prove a tool is installed; successful probes confirm the selected executable.
+              </p>
+              <div className="environment-host-summary" aria-label="Host and PATH inventory">
+                <span>Host <strong>{environmentInventory.hostPlatform ?? "unknown"} · {environmentInventory.hostArchitecture ?? "unknown"}</strong></span>
+                <span>PATH directories <strong>{pathDirectories.filter((item) => item.status === "scanned").length}/{pathDirectories.length}</strong></span>
+                <span>Executable candidates <strong>{pathExecutableCount}</strong></span>
+                <span>Shadowing conflicts <strong>{pathConflicts.length}</strong></span>
+              </div>
+              {pathConflicts.length > 0 && (
+                <details className="environment-path-conflicts">
+                  <summary>PATH shadowing detected ({pathConflicts.length})</summary>
+                  <div className="project-cards">
+                    {pathConflicts.slice(0, 100).map((conflict) => (
+                      <article className="project-card" key={conflict.name}>
+                        <strong>{conflict.name}</strong>
+                        <p className="muted-summary">Effective command (earliest PATH/PATHEXT match)</p>
+                        <code>{conflict.effectivePath}</code>
+                        <p className="muted-summary">Shadowed candidates</p>
+                        <ul>
+                          {conflict.shadowedPaths.map((candidate) => <li key={candidate}><code>{candidate}</code></li>)}
+                        </ul>
+                      </article>
+                    ))}
+                  </div>
+                  {pathConflicts.length > 100 && <p className="muted-summary">Showing the first 100 conflicts.</p>}
+                </details>
+              )}
+              {unhealthyPathDirectories.length > 0 && (
+                <details className="environment-path-conflicts">
+                  <summary>PATH locations needing attention ({unhealthyPathDirectories.length})</summary>
+                  <div className="project-cards">
+                    {unhealthyPathDirectories.slice(0, 100).map((directory) => (
+                      <article className="project-card" key={directory.path}>
+                        <strong>PATH #{directory.order + 1} · {directory.status}</strong>
+                        <code>{directory.path}</code>
+                        <p className="muted-summary">
+                          Scope hint: {directory.installationScope} · {directory.scannedFiles} files inspected · {directory.executablesFound} executable candidates · {directory.brokenSymlinks} broken symlink targets
+                        </p>
+                        {directory.error && <p className="stale-warning">{directory.error}</p>}
+                        {directory.truncated && <p className="stale-warning">This location reached its scan limit.</p>}
+                      </article>
+                    ))}
+                  </div>
+                </details>
+              )}
+              <details className="environment-path-conflicts">
+                <summary>PATH directories scanned ({pathDirectories.length})</summary>
+                <div className="project-cards">
+                  {pathDirectories.map((directory) => (
+                    <article className="project-card" key={directory.path}>
+                      <strong>PATH #{directory.order + 1} · {directory.status}</strong>
+                      <code>{directory.path}</code>
+                      <p className="muted-summary">
+                        Scope hint: {directory.installationScope} · {directory.scannedFiles} files inspected · {directory.executablesFound} executable candidates
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              </details>
               <div className="stats" aria-label="Environment inventory summary">
                 <article><span>Observed names</span><strong>{environmentInventory.summary.observedNames}</strong></article>
                 <article><span>Recognised observations</span><strong>{environmentInventory.summary.recognizedObservations}</strong></article>
@@ -449,7 +515,7 @@ function Dashboard(): ReactElement {
                       <span className="badge">{match.category}</span>
                     </div>
                     <p className="muted-summary">
-                      {match.lifecycle} · {match.observations.length} evidence {match.observations.length === 1 ? "item" : "items"}
+                      Support level: {match.lifecycle} · {match.observations.length} evidence {match.observations.length === 1 ? "item" : "items"}
                     </p>
                     {match.guide && (
                       <details>
@@ -477,6 +543,7 @@ function Dashboard(): ReactElement {
                         <span key={`${match.entryId}-${observation.source}-${observation.name}-${index}`}
                           title={observation.location ?? observation.source}>
                           {observation.name} · {observation.source}
+                          {observation.installationScope ? ` · ${observation.installationScope}` : ""}
                         </span>
                       ))}
                       {match.observations.length > 8 && (

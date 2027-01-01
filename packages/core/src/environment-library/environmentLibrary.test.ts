@@ -198,6 +198,78 @@ describe("EnvironmentLibrary", () => {
     expect(result.warnings.some((warning) => warning.includes("entry limit"))).toBe(true);
   });
 
+  it("discovers executable files with suffixes on POSIX instead of only extensionless files and .sh", async () => {
+    if (process.platform === "win32") return;
+    const root = await fixture();
+    const scriptPath = path.join(root, "tool.py");
+    await writeFile(scriptPath, "#!/usr/bin/env python3\\nprint('not executed')\\n");
+    await chmod(scriptPath, 0o755);
+
+    const result = await discoverPathExecutables({
+      environment: { PATH: root },
+      platform: process.platform
+    });
+
+    expect(result.observations.some((item) =>
+      item.name === "tool.py" && item.location === scriptPath
+    )).toBe(true);
+  });
+
+  it("reports PATH precedence, duplicate command candidates and installation-scope hints", async () => {
+    const root = await fixture();
+    const home = path.join(root, "home");
+    const first = path.join(home, "first");
+    const second = path.join(home, "second");
+    await mkdir(first, { recursive: true });
+    await mkdir(second, { recursive: true });
+    const suffix = process.platform === "win32" ? ".exe" : "";
+    const command = "nexwork-shadow" + suffix;
+    for (const directory of [first, second]) {
+      const executable = path.join(directory, command);
+      await writeFile(executable, "not executed");
+      if (process.platform !== "win32") await chmod(executable, 0o755);
+    }
+
+    const result = await discoverPathExecutables({
+      environment: {
+        PATH: [first, second, first].join(path.delimiter),
+        PATHEXT: ".COM;.EXE;.BAT;.CMD",
+        HOME: home,
+        USERPROFILE: home,
+        APPDATA: path.join(home, "AppData", "Roaming"),
+        LOCALAPPDATA: path.join(home, "AppData", "Local")
+      },
+      platform: process.platform
+    });
+
+    expect(result.pathDirectories?.map((item) => item.path)).toEqual([first, second]);
+    expect(result.observations.filter((item) => item.name === "nexwork-shadow")
+      .map((item) => item.pathOrder)).toEqual([0, 1]);
+    expect(result.observations.filter((item) => item.name === "nexwork-shadow")
+      .every((item) => item.installationScope === "user")).toBe(true);
+    expect(result.conflicts).toEqual([
+      expect.objectContaining({
+        name: "nexwork-shadow",
+        effectivePath: path.join(first, command),
+        shadowedPaths: [path.join(second, command)]
+      })
+    ]);
+  });
+
+  it("records missing PATH directories instead of silently skipping them", async () => {
+    const root = await fixture();
+    const missing = path.join(root, "missing-bin");
+    const result = await discoverPathExecutables({
+      environment: { PATH: missing },
+      platform: process.platform
+    });
+
+    expect(result.pathDirectories).toEqual([
+      expect.objectContaining({ path: missing, status: "missing" })
+    ]);
+    expect(result.warnings.some((warning) => warning.includes("missing"))).toBe(true);
+  });
+
   it("collects environment variable names without collecting values", async () => {
     const result = await discoverPathExecutables({
       environment: {

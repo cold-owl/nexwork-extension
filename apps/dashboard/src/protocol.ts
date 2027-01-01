@@ -3,11 +3,44 @@ export interface EnvironmentObservation {
   source: string;
   location?: string;
   version?: string;
+  pathOrder?: number;
+  extensionOrder?: number;
+  installationScope?: "user" | "system" | "unknown";
+}
+
+export interface PathDirectoryObservation {
+  path: string;
+  order: number;
+  status: "scanned" | "missing" | "inaccessible" | "error";
+  installationScope: "user" | "system" | "unknown";
+  scannedFiles: number;
+  executablesFound: number;
+  brokenSymlinks: number;
+  truncated: boolean;
+  error?: string;
+}
+
+export interface PathExecutableCandidate {
+  path: string;
+  pathOrder: number;
+  extensionOrder: number;
+  installationScope: "user" | "system" | "unknown";
+}
+
+export interface PathExecutableConflict {
+  name: string;
+  effectivePath: string;
+  shadowedPaths: string[];
+  candidates: PathExecutableCandidate[];
 }
 
 export interface EnvironmentInventoryReport {
   generatedAt: string;
   workspaceRoot: string;
+  hostPlatform?: string;
+  hostArchitecture?: string;
+  pathDirectories?: PathDirectoryObservation[];
+  pathConflicts?: PathExecutableConflict[];
   observations: EnvironmentObservation[];
   probes: Array<{
     entryId: string;
@@ -508,7 +541,10 @@ function isEnvironmentObservation(value: unknown): value is EnvironmentObservati
     typeof value.name === "string" &&
     typeof value.source === "string" &&
     (value.location === undefined || typeof value.location === "string") &&
-    (value.version === undefined || typeof value.version === "string");
+    (value.version === undefined || typeof value.version === "string") &&
+    (value.pathOrder === undefined || (typeof value.pathOrder === "number" && Number.isInteger(value.pathOrder) && value.pathOrder >= 0)) &&
+    (value.extensionOrder === undefined || (typeof value.extensionOrder === "number" && Number.isInteger(value.extensionOrder) && value.extensionOrder >= 0)) &&
+    (value.installationScope === undefined || ["user", "system", "unknown"].includes(value.installationScope as string));
 }
 
 
@@ -537,6 +573,33 @@ function isEnvironmentGuide(value: unknown): boolean {
 function isEnvironmentInventoryReport(value: unknown): value is EnvironmentInventoryReport {
   if (!isRecord(value) || typeof value.generatedAt !== "string" ||
       typeof value.workspaceRoot !== "string" ||
+      (value.hostPlatform !== undefined && typeof value.hostPlatform !== "string") ||
+      (value.hostArchitecture !== undefined && typeof value.hostArchitecture !== "string") ||
+      (value.pathDirectories !== undefined && (!Array.isArray(value.pathDirectories) || !value.pathDirectories.every((item) =>
+        isRecord(item) &&
+        typeof item.path === "string" &&
+        typeof item.order === "number" && Number.isInteger(item.order) && item.order >= 0 &&
+        ["scanned", "missing", "inaccessible", "error"].includes(item.status as string) &&
+        ["user", "system", "unknown"].includes(item.installationScope as string) &&
+        typeof item.scannedFiles === "number" && Number.isFinite(item.scannedFiles) && item.scannedFiles >= 0 &&
+        typeof item.executablesFound === "number" && Number.isFinite(item.executablesFound) && item.executablesFound >= 0 &&
+        typeof item.brokenSymlinks === "number" && Number.isFinite(item.brokenSymlinks) && item.brokenSymlinks >= 0 &&
+        typeof item.truncated === "boolean" &&
+        (item.error === undefined || typeof item.error === "string")
+      ))) ||
+      (value.pathConflicts !== undefined && (!Array.isArray(value.pathConflicts) || !value.pathConflicts.every((item) =>
+        isRecord(item) &&
+        typeof item.name === "string" &&
+        typeof item.effectivePath === "string" &&
+        isStringArray(item.shadowedPaths) &&
+        Array.isArray(item.candidates) && item.candidates.every((candidate) =>
+          isRecord(candidate) &&
+          typeof candidate.path === "string" &&
+          typeof candidate.pathOrder === "number" && Number.isInteger(candidate.pathOrder) && candidate.pathOrder >= 0 &&
+          typeof candidate.extensionOrder === "number" && Number.isInteger(candidate.extensionOrder) && candidate.extensionOrder >= 0 &&
+          ["user", "system", "unknown"].includes(candidate.installationScope as string)
+        )
+      ))) ||
       !Array.isArray(value.observations) || !value.observations.every(isEnvironmentObservation) ||
       !Array.isArray(value.probes) || !value.probes.every((probe) =>
         isRecord(probe) &&

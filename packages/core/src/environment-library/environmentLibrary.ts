@@ -21,6 +21,9 @@ import type {
   EnvironmentProbeResult,
   NativeDevelopmentEvidence,
   PathExecutableInventory,
+  PathDirectoryObservation,
+  PathExecutableConflict,
+  ExecutableInstallationScope,
   ResolvedEnvironmentGuide,
   ResolvedGuideStep
 } from "./types.js";
@@ -270,69 +273,174 @@ export interface PathInventoryOptions {
   signal?: AbortSignal;
 }
 
+type PathApi = typeof path.posix | typeof path.win32;
+
+function pathApiFor(platform: NodeJS.Platform): PathApi {
+  return platform === "win32" ? path.win32 : path.posix;
+}
+
+function pathIsWithin(candidate: string, root: string, pathApi: PathApi): boolean {
+  const relative = pathApi.relative(pathApi.resolve(root), pathApi.resolve(candidate));
+  return relative === "" ||
+    (relative !== ".." && !relative.startsWith(`..${pathApi.sep}`) && !pathApi.isAbsolute(relative));
+}
+
+/** Directory-based scope hint only; it never grants executable trust. */
+function classifyExecutableScope(
+  directory: string,
+  environment: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform
+): ExecutableInstallationScope {
+  const pathApi = pathApiFor(platform);
+  const candidate = pathApi.resolve(directory);
+  const userRoots = platform === "win32"
+    ? [environment.USERPROFILE, environment.APPDATA, environment.LOCALAPPDATA]
+    : [environment.HOME];
+  if (userRoots.some((root) => root && pathIsWithin(candidate, root, pathApi))) return "user";
+
+  const systemRoots = platform === "win32"
+    ? [
+        environment.SystemRoot,
+        environment.WINDIR,
+        environment.ProgramFiles,
+        environment["ProgramFiles(x86)"],
+        environment.ProgramData
+      ]
+    : [
+        "/usr/bin", "/usr/sbin", "/bin", "/sbin",
+        "/usr/local/bin", "/usr/local/sbin",
+        "/opt/homebrew/bin", "/opt/local/bin", "/snap/bin"
+      ];
+  if (systemRoots.some((root) => root && pathIsWithin(candidate, root, pathApi))) return "system";
+  return "unknown";
+}
+
+function pathErrorStatus(error: unknown): "missing" | "inaccessible" | "error" {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = (error as { code?: unknown }).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return "missing";
+    if (code === "EACCES" || code === "EPERM") return "inaccessible";
+  }
+  return "error";
+}
+
+function pathErrorMessage(error: unknown): string {
+  if (error && typeof error === "object" && "message" in error &&
+      typeof (error as { message?: unknown }).message === "string") {
+    return (error as { message: string }).message;
+  }
+  return "The directory could not be inspected.";
+}
+
 export async function discoverPathExecutables(
   options: PathInventoryOptions = {}
 ): Promise<PathExecutableInventory> {
   const environment = options.environment ?? process.env;
   const platform = options.platform ?? process.platform;
+  const pathApi = pathApiFor(platform);
   const pathValue = environment.PATH ?? environment.Path ?? "";
-  const directories = [...new Set(pathValue.split(platform === "win32" ? ";" : ":")
+  const rawDirectories = pathValue.split(platform === "win32" ? ";" : ":")
     .map((directory) => directory.trim().replace(/^"(.*)"$/u, "$1"))
-    .filter(Boolean))];
+    .filter(Boolean);
+
+  // PATH is ordered. De-duplicate equivalent entries without changing the
+  // first occurrence, because that order determines command resolution.
+  const directories: string[] = [];
+  const seenDirectories = new Set<string>();
+  for (const directory of rawDirectories) {
+    const resolved = pathApi.resolve(directory);
+    const identity = platform === "win32" ? resolved.toLowerCase() : resolved;
+    if (seenDirectories.has(identity)) continue;
+    seenDirectories.add(identity);
+    directories.push(resolved);
+  }
+
   const budget = getPerformanceBudget(options.profile ?? "balanced");
-  const maxDirectories = options.maxDirectories ?? budget.maxPathDirectories;
-  const maxFilesPerDirectory = options.maxFilesPerDirectory ?? budget.maxPathFilesPerDirectory;
-  const maxExecutables = options.maxExecutables ?? budget.maxExecutables;
-  const windowsExtensions = (environment.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
-    .split(";").map((extension) => extension.toLowerCase());
+  const maxDirectories = Number.isSafeInteger(options.maxDirectories) && options.maxDirectories! >= 0
+    ? options.maxDirectories!
+    : budget.maxPathDirectories;
+  const maxFilesPerDirectory = Number.isSafeInteger(options.maxFilesPerDirectory) && options.maxFilesPerDirectory! > 0
+    ? options.maxFilesPerDirectory!
+    : budget.maxPathFilesPerDirectory;
+  const maxExecutables = Number.isSafeInteger(options.maxExecutables) && options.maxExecutables! >= 0
+    ? options.maxExecutables!
+    : budget.maxExecutables;
+  const windowsExtensions = [...new Set((environment.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
+    .split(";").map((extension) => extension.trim().toLowerCase()).filter(Boolean))];
+  const extensionOrder = new Map(windowsExtensions.map((extension, index) => [extension, index]));
   const observations: EnvironmentObservation[] = [];
+  const pathDirectories: PathDirectoryObservation[] = [];
   const warnings: string[] = [];
   let scannedDirectories = 0;
   let scannedFiles = 0;
   let truncated = directories.length > maxDirectories;
   const seen = new Set<string>();
 
-  for (const directory of directories.slice(0, maxDirectories)) {
+  if (truncated) {
+    warnings.push(`PATH directory limit reached: inspected ${maxDirectories} of ${directories.length} unique directories.`);
+  }
+
+  for (const [pathOrder, directory] of directories.slice(0, maxDirectories).entries()) {
     throwIfAborted(options.signal, "PATH discovery cancelled.");
     scannedDirectories += 1;
+    const scope = classifyExecutableScope(directory, environment, platform);
+    const directoryResult: PathDirectoryObservation = {
+      path: directory,
+      order: pathOrder,
+      status: "scanned",
+      installationScope: scope,
+      scannedFiles: 0,
+      executablesFound: 0,
+      brokenSymlinks: 0,
+      truncated: false
+    };
+    pathDirectories.push(directoryResult);
+
     let entries;
     try {
       const result = await readDirectoryEntriesBounded(directory, maxFilesPerDirectory, options.signal);
       entries = result.entries;
       if (result.truncated) {
         truncated = true;
+        directoryResult.truncated = true;
         warnings.push(`PATH directory entry limit reached for ${directory} (${maxFilesPerDirectory}).`);
       }
     } catch (error) {
       if (options.signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
-      warnings.push(`Unable to inspect PATH directory ${directory}: ${error instanceof Error ? error.message : "access failed"}`);
+      directoryResult.status = pathErrorStatus(error);
+      directoryResult.error = pathErrorMessage(error);
+      warnings.push(`PATH directory ${directory} is ${directoryResult.status}: ${directoryResult.error}`);
       continue;
     }
-    let directoryFiles = 0;
+
     for (const item of entries) {
       throwIfAborted(options.signal, "PATH discovery cancelled.");
       if (item.isDirectory()) continue;
-      directoryFiles += 1;
+      directoryResult.scannedFiles += 1;
       scannedFiles += 1;
-      if (directoryFiles > maxFilesPerDirectory || observations.length >= maxExecutables) {
+      if (observations.length >= maxExecutables) {
         truncated = true;
+        directoryResult.truncated = true;
         break;
       }
-      const fullPath = path.join(directory, item.name);
+
+      const fullPath = pathApi.join(directory, item.name);
       let isFile = item.isFile();
       if (!isFile && item.isSymbolicLink()) {
         try {
           isFile = (await stat(fullPath)).isFile();
         } catch {
+          directoryResult.brokenSymlinks += 1;
           continue;
         }
       }
       if (!isFile) continue;
-      const extension = path.extname(item.name).toLowerCase();
-      const executable = platform === "win32"
-        ? windowsExtensions.includes(extension)
-        : extension === "" || extension === ".sh";
-      if (!executable) continue;
+
+      const extension = pathApi.extname(item.name).toLowerCase();
+      const candidateExtensionOrder = platform === "win32" ? extensionOrder.get(extension) : 0;
+      // Windows command lookup follows PATHEXT. On POSIX, execute permission,
+      // not the filename suffix, determines whether a file is a command.
+      if (candidateExtensionOrder === undefined) continue;
       if (platform !== "win32") {
         try {
           await access(fullPath, constants.X_OK);
@@ -340,17 +448,85 @@ export async function discoverPathExecutables(
           continue;
         }
       }
+
+      // Preserve POSIX command names exactly (e.g. python3.12 or tool.py).
       const name = platform === "win32" && extension
         ? item.name.slice(0, -extension.length)
-        : path.basename(item.name, extension);
-      const resolvedPath = path.resolve(fullPath);
+        : item.name;
+      const resolvedPath = pathApi.resolve(fullPath);
+      const identityName = platform === "win32" ? name.toLowerCase() : name;
       const identityPath = platform === "win32" ? resolvedPath.toLowerCase() : resolvedPath;
-      const identity = `${name.toLowerCase()}\0${identityPath}`;
+      const identity = `${identityName}\\0${identityPath}`;
       if (seen.has(identity)) continue;
       seen.add(identity);
-      observations.push({ name, source: "executable", location: fullPath });
+      directoryResult.executablesFound += 1;
+      observations.push({
+        name,
+        source: "executable",
+        location: resolvedPath,
+        pathOrder,
+        extensionOrder: candidateExtensionOrder,
+        installationScope: scope
+      });
     }
-    if (truncated && observations.length >= maxExecutables) break;
+
+    if (directoryResult.brokenSymlinks > 0) {
+      warnings.push(
+        `PATH directory ${directory} contains ${directoryResult.brokenSymlinks} broken or inaccessible symbolic-link target(s).`
+      );
+    }
+    if (observations.length >= maxExecutables && pathOrder < directories.length - 1) {
+      truncated = true;
+      break;
+    }
+  }
+
+  // Report duplicate command names instead of silently hiding shadowed
+  // installations. The first candidate follows PATH then PATHEXT precedence.
+  const groupedCandidates = new Map<string, EnvironmentObservation[]>();
+  for (const observation of observations) {
+    const key = platform === "win32" ? observation.name.toLowerCase() : observation.name;
+    const group = groupedCandidates.get(key) ?? [];
+    group.push(observation);
+    groupedCandidates.set(key, group);
+  }
+  const conflicts: PathExecutableConflict[] = [];
+  for (const candidates of groupedCandidates.values()) {
+    const uniquePaths = new Map<string, EnvironmentObservation>();
+    for (const candidate of candidates) {
+      if (!candidate.location) continue;
+      const key = platform === "win32" ? candidate.location.toLowerCase() : candidate.location;
+      uniquePaths.set(key, candidate);
+    }
+    if (uniquePaths.size < 2) continue;
+    const ordered = [...uniquePaths.values()].sort((left, right) =>
+      (left.pathOrder ?? Number.MAX_SAFE_INTEGER) - (right.pathOrder ?? Number.MAX_SAFE_INTEGER) ||
+      (left.extensionOrder ?? Number.MAX_SAFE_INTEGER) - (right.extensionOrder ?? Number.MAX_SAFE_INTEGER) ||
+      (platform === "win32"
+        ? (left.location ?? "").toLowerCase().localeCompare((right.location ?? "").toLowerCase())
+        : (left.location ?? "").localeCompare(right.location ?? ""))
+    );
+    const effective = ordered[0]!;
+    const candidateRecords = ordered.map((item) => ({
+      path: item.location!,
+      pathOrder: item.pathOrder ?? Number.MAX_SAFE_INTEGER,
+      extensionOrder: item.extensionOrder ?? 0,
+      installationScope: item.installationScope ?? "unknown" as const
+    }));
+    conflicts.push({
+      name: effective.name,
+      effectivePath: effective.location!,
+      shadowedPaths: candidateRecords.slice(1).map((candidate) => candidate.path),
+      candidates: candidateRecords
+    });
+  }
+  conflicts.sort((left, right) =>
+    left.name.localeCompare(right.name, undefined, { sensitivity: "base" })
+  );
+  for (const conflict of conflicts) {
+    warnings.push(
+      `PATH shadowing for ${conflict.name}: ${conflict.effectivePath} takes precedence over ${conflict.shadowedPaths.length} other candidate(s).`
+    );
   }
 
   return {
@@ -362,6 +538,8 @@ export async function discoverPathExecutables(
       name,
       source: "environment-variable" as const
     })),
+    pathDirectories,
+    conflicts,
     warnings
   };
 }
@@ -448,6 +626,10 @@ export function buildEnvironmentInventory(
     workspaceRoot: scanReport.workspaceRoot,
     observations,
     probes: [],
+    hostPlatform: resolveEnvironmentPlatform(),
+    hostArchitecture: process.arch,
+    pathDirectories: pathInventory?.pathDirectories ?? [],
+    pathConflicts: pathInventory?.conflicts ?? [],
     matches: result.matches.map((match) => ({
       ...match,
       guide: library.resolveGuide(match.entryId, resolveEnvironmentPlatform())!

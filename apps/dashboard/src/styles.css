@@ -496,3 +496,33 @@ button:focus-visible { outline-color: var(--vscode-focusBorder, #8fe9ff); }
 @media (max-width: 540px) {
   .dashboard-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+
+/* Phase 2: expose host and PATH provenance without adding another dashboard view. */
+.environment-host-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 10px 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--vscode-panel-border, #273140);
+  border-radius: 7px;
+  color: var(--vscode-descriptionForeground, #9aa8b8);
+  font-size: 12px;
+}
+.environment-host-summary strong {
+  color: var(--vscode-foreground, #dce5ee);
+  font-weight: 600;
+}
+.environment-path-conflicts {
+  margin: 10px 0;
+  border: 1px solid var(--vscode-editorWarning-foreground, #c58b35);
+  border-radius: 7px;
+  padding: 10px 12px;
+}
+.environment-path-conflicts > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--vscode-editorWarning-foreground, #d6a44f);
+}
+.environment-path-conflicts .project-cards { margin-top: 10px; }

@@ -27,11 +27,48 @@ export type EnvironmentObservationSource =
   | "package-manager"
   | "environment-variable";
 
+export type ExecutableInstallationScope = "user" | "system" | "unknown";
+export type PathDirectoryStatus = "scanned" | "missing" | "inaccessible" | "error";
+
 export interface EnvironmentObservation {
   name: string;
   source: EnvironmentObservationSource;
   location?: string;
   version?: string;
+  /** Zero-based precedence in the de-duplicated PATH directory list. */
+  pathOrder?: number;
+  /** PATHEXT priority within one Windows PATH directory. */
+  extensionOrder?: number;
+  /** Best-effort classification of the executable's parent directory. */
+  installationScope?: ExecutableInstallationScope;
+}
+
+export interface PathDirectoryObservation {
+  path: string;
+  order: number;
+  status: PathDirectoryStatus;
+  installationScope: ExecutableInstallationScope;
+  scannedFiles: number;
+  executablesFound: number;
+  brokenSymlinks: number;
+  truncated: boolean;
+  error?: string;
+}
+
+export interface PathExecutableCandidate {
+  path: string;
+  pathOrder: number;
+  extensionOrder: number;
+  installationScope: ExecutableInstallationScope;
+}
+
+export interface PathExecutableConflict {
+  name: string;
+  /** First candidate according to PATH order and, on Windows, PATHEXT order. */
+  effectivePath: string;
+  /** Other candidates with the same command name that are shadowed by the first. */
+  shadowedPaths: string[];
+  candidates: PathExecutableCandidate[];
 }
 
 export type ExistingOperationKind =
@@ -96,6 +133,8 @@ export interface PathExecutableInventory {
   truncated: boolean;
   observations: EnvironmentObservation[];
   environmentVariables?: EnvironmentObservation[];
+  pathDirectories?: PathDirectoryObservation[];
+  conflicts?: PathExecutableConflict[];
   warnings: string[];
 }
 
@@ -152,9 +191,13 @@ export interface NativeDevelopmentEvidence {
 export interface EnvironmentInventoryReport {
   generatedAt: string;
   workspaceRoot: string;
+  hostPlatform?: EnvironmentPlatform;
+  hostArchitecture?: string;
   observations: EnvironmentObservation[];
   probes: EnvironmentProbeResult[];
   nativeEvidence?: NativeDevelopmentEvidence[];
+  pathDirectories?: PathDirectoryObservation[];
+  pathConflicts?: PathExecutableConflict[];
   matches: EnvironmentMatchGroup[];
   unmatched: EnvironmentObservation[];
   ambiguous: AmbiguousEnvironmentMatch[];
