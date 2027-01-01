@@ -306,6 +306,13 @@ export type RepairResolvedManagedRuntimeInfo =
       tool: "node";
       version: string;
       versionManagerVersion?: string;
+    }
+  | {
+      entryId: "runtime.python";
+      manager: "uv";
+      tool: "python";
+      version: string;
+      versionManagerVersion?: string;
     };
 
 export interface RepairResolvedRequirement {
@@ -954,7 +961,8 @@ function isProposedOperation(value: unknown): value is ProposedOperation {
       /^(?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)$/u.test(value.version) &&
       typeof value.cwd === "string" &&
       ((value.entryId === "runtime.rust" && value.manager === "rustup" && value.tool === "rust") ||
-       (value.entryId === "runtime.node" && value.manager === "fnm" && value.tool === "node"));
+       (value.entryId === "runtime.node" && value.manager === "fnm" && value.tool === "node") ||
+       (value.entryId === "runtime.python" && value.manager === "uv" && value.tool === "python"));
   }
   if (value.kind === "environment-provision") {
     return typeof value.entryId === "string" &&
@@ -1214,7 +1222,8 @@ function isRepairResolvedManagedRuntime(value: unknown): boolean {
     typeof value.version === "string" &&
     /^(?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)$/u.test(value.version) &&
     ((value.entryId === "runtime.rust" && value.manager === "rustup" && value.tool === "rust") ||
-     (value.entryId === "runtime.node" && value.manager === "fnm" && value.tool === "node")) &&
+     (value.entryId === "runtime.node" && value.manager === "fnm" && value.tool === "node") ||
+     (value.entryId === "runtime.python" && value.manager === "uv" && value.tool === "python")) &&
     (value.versionManagerVersion === undefined || typeof value.versionManagerVersion === "string");
 }
 
