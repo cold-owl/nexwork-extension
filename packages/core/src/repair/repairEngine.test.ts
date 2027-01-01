@@ -1140,6 +1140,87 @@ describe("requirement extraction", () => {
     ]));
   });
 
+  it("extracts expanded language, build-system and package-manager requirements from manifests", async () => {
+    const root = await makeTempDir();
+    const manifestNames = [
+      "build.zig",
+      "dune-project",
+      "project.opam",
+      "sample.nimble",
+      "deps.edn",
+      "project.clj",
+      "rebar.config",
+      "rebar.lock",
+      "Project.toml",
+      "Manifest.toml"
+    ];
+    const kinds = [
+      "zig-build",
+      "ocaml-dune",
+      "ocaml-opam",
+      "nimble",
+      "clojure-deps",
+      "leiningen",
+      "erlang-rebar",
+      "erlang-rebar",
+      "julia-project",
+      "julia-manifest"
+    ] as const;
+    const manifests = manifestNames.map((name, index) => ({
+      kind: kinds[index]!,
+      path: path.join(root, name)
+    }));
+    const scan = makeScanReport(root, {
+      projects: [{
+        root,
+        languages: ["zig", "nim", "ocaml", "clojure", "erlang", "julia", "scala", "elixir", "haskell"],
+        manifests,
+        frameworks: [],
+        packageManagers: []
+      }]
+    });
+
+    const extracted = await extractEnvironmentRequirements(scan, undefined, {
+      readFile: async () => undefined
+    });
+    const byId = new Map(extracted.map((requirement) => [requirement.entryId, requirement]));
+
+    for (const entryId of [
+      "build.zig",
+      "build.dune",
+      "package-manager.nimble",
+      "package-manager.opam",
+      "package-manager.clojure-cli",
+      "package-manager.leiningen",
+      "package-manager.rebar3",
+      "package-manager.julia",
+      "language.zig",
+      "language.nim",
+      "language.ocaml",
+      "language.clojure",
+      "language.julia",
+      "language.scala",
+      "language.elixir",
+      "language.haskell"
+    ]) {
+      expect(byId.has(entryId), entryId).toBe(true);
+    }
+
+    expect(byId.get("package-manager.nimble")?.provenance).toEqual([
+      expect.objectContaining({ manifestKind: "nimble", location: path.join(root, "sample.nimble") })
+    ]);
+    expect(byId.get("package-manager.opam")?.provenance).toEqual([
+      expect.objectContaining({ manifestKind: "ocaml-opam", location: path.join(root, "project.opam") })
+    ]);
+    expect(byId.get("package-manager.rebar3")?.provenance).toEqual(expect.arrayContaining([
+      expect.objectContaining({ manifestKind: "erlang-rebar", location: path.join(root, "rebar.config") }),
+      expect.objectContaining({ manifestKind: "erlang-rebar", location: path.join(root, "rebar.lock") })
+    ]));
+    expect(byId.get("build.zig")?.category).toBe("build-system");
+    expect(byId.get("build.dune")?.category).toBe("build-system");
+    expect(byId.get("language.zig")?.optional).toBe(true);
+  });
+
   it("extracts literal tool pins from mise.toml [tools] but ignores tasks and env sections", async () => {
     const root = await makeTempDir();
     const file = path.join(root, "mise.toml");
