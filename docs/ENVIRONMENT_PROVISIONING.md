@@ -54,6 +54,10 @@ A successful package-manager exit is not treated as proof that the environment i
 
 Execution results and verification statuses are persisted in `FileOperationJournal`, and the VS Code command triggers a fresh workspace scan afterward. Provisioning does not silently modify PATH, shell startup files, SDK workloads, drivers, services, or project files.
 
+## Environment configuration templates
+
+The scanner records names and locations of static environment-variable references and key names from explicitly recognised example/sample/template files. It never reads values from real `.env` files. When the scan is complete, references are missing from all recognised templates, and the workspace root has no `.env.example`, the setup plan can propose creating one. The generated file contains only deduplicated variable names with blank values; it does not copy source literals, secrets, or existing `.env` contents. Creating it requires explicit approval, and an existing root `.env.example` is never overwritten. Real `.env` files and other real environment files remain blocked from automated writes.
+
 ## Deliberate limitations
 
 This is a controlled first adapter layer, not universal machine provisioning. Read-only native-artifact evidence currently covers OpenSSL, Boost, Eigen, Qt, SDL, CUDA Toolkit and Windows SDK, but it does not compile/link against them or prove ABI compatibility. Automated provisioning does not
