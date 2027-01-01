@@ -665,7 +665,7 @@ describe("OperationRegistry", () => {
       kind: "file-change",
       operation: "create",
       path: path.join(root, ".env.example"),
-      content: "API_URL=\nDATABASE_URL=\n"
+      content: "API_URL=\nDATABASE_URL=\nprivateKey=\n"
     });
     valid.type = "create-environment-template";
 
@@ -674,7 +674,7 @@ describe("OperationRegistry", () => {
       registryContext(root, processRunner, valid)
     );
     expect(validResult.status).toBe("succeeded");
-    expect(await readFile(path.join(root, ".env.example"), "utf8")).toBe("API_URL=\nDATABASE_URL=\n");
+    expect(await readFile(path.join(root, ".env.example"), "utf8")).toBe("API_URL=\nDATABASE_URL=\nprivateKey=\n");
 
     const secretValue = action(root, {
       kind: "file-change",
@@ -692,6 +692,14 @@ describe("OperationRegistry", () => {
     });
     nestedPath.type = "create-environment-template";
 
+    const duplicateNames = action(root, {
+      kind: "file-change",
+      operation: "create",
+      path: path.join(root, ".env.example"),
+      content: "API_URL=\napi_url=\n"
+    });
+    duplicateNames.type = "create-environment-template";
+
     const overwrite = action(root, {
       kind: "file-change",
       operation: "update",
@@ -701,7 +709,7 @@ describe("OperationRegistry", () => {
     overwrite.type = "create-environment-template";
 
     const invalidResults = await Promise.all(
-      [secretValue, nestedPath, overwrite].map((candidate) =>
+      [secretValue, nestedPath, overwrite, duplicateNames].map((candidate) =>
         new OperationRegistry().execute(
           candidate.operation,
           registryContext(root, processRunner, candidate)
