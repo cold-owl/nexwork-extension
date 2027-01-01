@@ -206,7 +206,8 @@ describe("ValidationEngine", () => {
         };
       }
     }
-    const report = await new ValidationEngine(new OneCompilerRunner()).validate({
+    const runner = new OneCompilerRunner();
+    const report = await new ValidationEngine(runner).validate({
       kind: "compiler-detection",
       workspaceRoot: root,
       projectRoot: root
