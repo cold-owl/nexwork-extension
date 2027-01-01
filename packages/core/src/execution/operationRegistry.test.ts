@@ -175,7 +175,7 @@ describe("OperationRegistry", () => {
     expect(result.verificationStatus).toBe("failed");
   });
 
-  it("rejects provisioning verification probes that do not match the trusted catalogue entry", async () => {  it("rejects provisioning verification probes that do not match the trusted catalogue entry", async () => {
+  it("rejects provisioning verification probes that do not match the trusted catalogue entry", async () => {
     const root = await fixture();
     const setupAction = action(root, {
       kind: "environment-provision",
