@@ -269,7 +269,7 @@ export async function extractEnvironmentRequirements(
       const runtimeEntryId = LANGUAGE_RUNTIME_REQUIREMENTS[language];
       if (runtimeEntryId) {
         add(runtimeEntryId, {
-          source: "manifest",
+          source: "language",
           location: project.root,
           projectRoot: project.root,
           detail: `Detected ${language} source files; verify the required runtime or SDK.`
@@ -282,7 +282,7 @@ export async function extractEnvironmentRequirements(
       const languageEntryId = LANGUAGE_TOOL_REQUIREMENTS[language];
       if (!languageEntryId) continue;
       add(languageEntryId, {
-        source: "manifest",
+        source: "language",
         location: project.root,
         projectRoot: project.root,
         detail: `Detected ${language} source files or project metadata; verify the matching compiler/runtime.`
