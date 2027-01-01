@@ -724,7 +724,7 @@ function addEnvironmentTemplateAction(
     "",
     ...variableNames.map((name) => `${name}=`),
     ""
-  ].join("\\n");
+  ].join("\n");
   const missingSummary = missingNames.length === 1
     ? "1 referenced variable is not present in scanned safe environment templates."
     : `${missingNames.length} referenced variables are not present in scanned safe environment templates.`;
