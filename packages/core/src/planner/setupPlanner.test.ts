@@ -156,6 +156,9 @@ describe("SetupPlanner", () => {
     expect(templateAction.operation.content).toContain("PUBLIC_REGION=\n");
     expect(templateAction.operation.content).not.toContain("private-secret-value");
     expect(templateAction.operation.content).not.toContain("source-secret-value");
+    expect(templateAction.operation.content?.split(/\\r?\\n/u).filter(Boolean).every((line) =>
+      /^[A-Za-z_][A-Za-z0-9_]*=$/u.test(line)
+    )).toBe(true);
     expect(templateAction.affectedFiles).toEqual([path.join(root, ".env.example")]);
   });
 
