@@ -1359,7 +1359,7 @@ const managedRuntimeInstallDefinition: OperationDefinition = {
     const listingArgs = operation.manager === "rustup"
       ? ["toolchain", "list"]
       : operation.manager === "uv"
-        ? ["python", "list", "--only-installed", "--output-format", "json"]
+        ? ["python", "list", "--only-installed", "--managed-python", "--output-format", "json"]
         : ["list"];
     const listing = await processRunner.run({
       executable: operation.manager,
