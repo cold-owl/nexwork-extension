@@ -572,6 +572,48 @@ describe("dashboard messaging protocol", () => {
     } })).toBe(false);
   });
 
+  it("accepts a fixed uv Python runtime operation and rejects mismatched manager mappings", () => {
+    const action = {
+      id: "managed-python-runtime",
+      type: "provision-environment",
+      title: "Install Python 3.12.8 with uv",
+      explanation: "The pinned runtime is missing.",
+      targetWorkspace: "C:\\workspace",
+      targetProject: "C:\\workspace",
+      ecosystem: "python",
+      risk: "high",
+      approval: "explicit",
+      prerequisites: [],
+      expectedOutcome: "Python 3.12.8 will be installed without creating PATH shims or syncing dependencies.",
+      securityDisclosure: "Uses the existing uv manager and network after approval.",
+      operation: {
+        kind: "managed-runtime-install",
+        entryId: "runtime.python",
+        manager: "uv",
+        tool: "python",
+        version: "3.12.8",
+        cwd: "C:\\workspace"
+      },
+      affectedFiles: [],
+      reversibility: "partially-reversible",
+      rollbackStrategy: "Manual uv python uninstall.",
+      diagnostic: { status: "confirmed", evidence: [".python-version pins 3.12.8"], source: "scan" },
+      excludable: true,
+      optional: false,
+      excluded: false,
+      blockedBy: []
+    };
+    expect(isIncomingMessage({ type: "plan-updated", plan: { ...plan, actions: [action] } })).toBe(true);
+    expect(isIncomingMessage({ type: "plan-updated", plan: {
+      ...plan,
+      actions: [{ ...action, operation: { ...action.operation, manager: "fnm" } }]
+    } })).toBe(false);
+    expect(isIncomingMessage({ type: "plan-updated", plan: {
+      ...plan,
+      actions: [{ ...action, operation: { ...action.operation, version: "3.12" } }]
+    } })).toBe(false);
+  });
+
   it("accepts an approval plan containing a fixed rustup exact-version operation", () => {
     const action = {
       id: "managed-rust-toolchain",
