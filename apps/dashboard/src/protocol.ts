@@ -111,6 +111,7 @@ export interface WorkspaceMetadata {
   documentationDirs: string[];
   environmentVariableNames?: string[];
   environmentVariableReferences?: Array<{ name: string; location: string }>;
+  environmentTemplatePaths?: string[];
   environmentMarkers?: string[];
 }
 
