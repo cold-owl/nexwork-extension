@@ -18,7 +18,7 @@ export interface ManagedRuntimeInstallCommand {
 }
 
 export interface ManagedRuntimeVerificationCommand {
-  executable: "rustup" | "fnm";
+  executable: "rustup" | "fnm" | "uv";
   args: string[];
 }
 
