@@ -236,7 +236,7 @@ export class EnvironmentLibrary {
 function isVersionedExecutableName(observed: string, knownExecutable: string): boolean {
   if (!observed.startsWith(knownExecutable) || observed.length === knownExecutable.length) return false;
   const suffix = observed.slice(knownExecutable.length);
-  return /^[-.]?v?\\d+(?:[.-]\\d+)*$/u.test(suffix);
+  return /^[-.]?v?\d+(?:[.-]\d+)*$/u.test(suffix);
 }
 
 function entryMatchesObservation(
