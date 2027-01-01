@@ -338,6 +338,16 @@ const fileChangeDefinition: OperationDefinition = {
       };
     }
     const target = await resolveContainedPath(workspaceRoot, operation.path);
+    if (action.type === "create-environment-template") {
+      const expectedTemplatePath = path.resolve(workspaceRoot, ".env.example");
+      if (operation.operation !== "create" ||
+          path.resolve(target) !== expectedTemplatePath ||
+          !isBlankEnvironmentTemplateContent(operation.content)) {
+        return blockedResult(
+          "Environment-template actions may only create the root .env.example file with unique variable names and blank values."
+        );
+      }
+    }
     if (isRealEnvironmentFile(target)) {
       return blockedResult("Creating or updating a real environment file is blocked.");
     }
@@ -1264,6 +1274,13 @@ async function pathExists(target: string): Promise<boolean> {
 function isWithinRoot(root: string, candidate: string): boolean {
   const relative = path.relative(path.resolve(root), path.resolve(candidate));
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+}
+
+function isBlankEnvironmentTemplateContent(content: string): boolean {
+  const lines = content.split(/\r?\n/u).filter((line) => line.length > 0);
+  return lines.length > 0 &&
+    lines.every((line) => /^[A-Z_][A-Z0-9_]*=$/u.test(line)) &&
+    new Set(lines).size === lines.length;
 }
 
 function isRealEnvironmentFile(target: string): boolean {
