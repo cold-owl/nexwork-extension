@@ -1209,9 +1209,10 @@ describe("requirement extraction", () => {
     expect(byId.get("package-manager.nimble")?.provenance).toEqual([
       expect.objectContaining({ manifestKind: "nimble", location: path.join(root, "sample.nimble") })
     ]);
-    expect(byId.get("package-manager.opam")?.provenance).toEqual([
+    expect(byId.get("package-manager.opam")?.provenance).toEqual(expect.arrayContaining([
+      expect.objectContaining({ manifestKind: "ocaml-dune", location: path.join(root, "dune-project") }),
       expect.objectContaining({ manifestKind: "ocaml-opam", location: path.join(root, "project.opam") })
-    ]);
+    ]));
     expect(byId.get("package-manager.rebar3")?.provenance).toEqual(expect.arrayContaining([
       expect.objectContaining({ manifestKind: "erlang-rebar", location: path.join(root, "rebar.config") }),
       expect.objectContaining({ manifestKind: "erlang-rebar", location: path.join(root, "rebar.lock") })
