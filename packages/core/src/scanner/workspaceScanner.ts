@@ -625,49 +625,49 @@ function extractEnvironmentVariableReferences(content: string, extension: string
 
   const isJavaScript = [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"].includes(extension);
   if (isJavaScript) {
-    collect(/\bprocess\s*\.\s*env\s*(?:\?\.|\.)\s*([A-Z_][A-Z0-9_]*)\b/gu);
-    collect(/\bprocess\s*\.\s*env\s*\[\s*["']([A-Z_][A-Z0-9_]*)["']\s*\]/gu);
-    collect(/\bimport\s*\.\s*meta\s*\.\s*env\s*(?:\?\.|\.)\s*([A-Z_][A-Z0-9_]*)\b/gu);
-    collect(/\bimport\s*\.\s*meta\s*\.\s*env\s*\[\s*["']([A-Z_][A-Z0-9_]*)["']\s*\]/gu);
+    collect(/\bprocess\s*\.\s*env\s*(?:\?\.|\.)\s*([A-Za-z_][A-Za-z0-9_]*)\b/gu);
+    collect(/\bprocess\s*\.\s*env\s*\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\]/gu);
+    collect(/\bimport\s*\.\s*meta\s*\.\s*env\s*(?:\?\.|\.)\s*([A-Za-z_][A-Za-z0-9_]*)\b/gu);
+    collect(/\bimport\s*\.\s*meta\s*\.\s*env\s*\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\]/gu);
   }
   if (extension === ".py") {
-    collect(/\bos\s*\.\s*getenv\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
-    collect(/\bos\s*\.\s*environ\s*(?:\.\s*get\s*\()?\s*\[\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
-    collect(/\bos\s*\.\s*environ\s*\.\s*get\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+    collect(/\bos\s*\.\s*getenv\s*\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gu);
+    collect(/\bos\s*\.\s*environ\s*(?:\.\s*get\s*\()?\s*\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gu);
+    collect(/\bos\s*\.\s*environ\s*\.\s*get\s*\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gu);
   }
-  if (extension === ".go") collect(/\bos\s*\.\s*Getenv\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+  if (extension === ".go") collect(/\bos\s*\.\s*Getenv\s*\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gu);
   if (extension === ".rs") {
-    collect(/\b(?:std\s*::\s*)?env\s*::\s*var\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
-    collect(/\b(?:option_)?env!\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+    collect(/\b(?:std\s*::\s*)?env\s*::\s*var\s*\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gu);
+    collect(/\b(?:option_)?env!\s*\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gu);
   }
-  if (extension === ".rb") collect(/\bENV\s*\[\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+  if (extension === ".rb") collect(/\bENV\s*\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gu);
   if (extension === ".php" || [".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".lua"].includes(extension)) {
-    collect(/\bgetenv\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+    collect(/\bgetenv\s*\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gu);
   }
   if (extension === ".java" || extension === ".kt" || extension === ".kts") {
-    collect(/\bSystem\s*\.\s*getenv\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+    collect(/\bSystem\s*\.\s*getenv\s*\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gu);
   }
   if (extension === ".cs") {
-    collect(/\bEnvironment\s*\.\s*GetEnvironmentVariable\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+    collect(/\bEnvironment\s*\.\s*GetEnvironmentVariable\s*\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gu);
   }
   if (extension === ".dart") {
-    collect(/\bPlatform\s*\.\s*environment\s*\[\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+    collect(/\bPlatform\s*\.\s*environment\s*\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gu);
   }
   if (extension === ".swift") {
-    collect(/\bProcessInfo\s*\.\s*processInfo\s*\.\s*environment\s*\[\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+    collect(/\bProcessInfo\s*\.\s*processInfo\s*\.\s*environment\s*\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gu);
   }
-  if (extension === ".pl" || extension === ".pm") collect(/\$ENV\s*\{\s*([A-Z_][A-Z0-9_]*)\s*\}/gu);
-  if (extension === ".r") collect(/\bSys\s*\.\s*getenv\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+  if (extension === ".pl" || extension === ".pm") collect(/\$ENV\s*\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}/gu);
+  if (extension === ".r") collect(/\bSys\s*\.\s*getenv\s*\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gu);
   if ([".sh", ".bash", ".zsh"].includes(extension)) {
-    collect(/\$([A-Z_][A-Z0-9_]*)\b/gu);
-    collect(/\$\{\s*([A-Z_][A-Z0-9_]*)(?:[^}]*)\}/gu);
+    collect(/\$([A-Za-z_][A-Za-z0-9_]*)\b/gu);
+    collect(/\$\{\s*([A-Za-z_][A-Za-z0-9_]*)(?:[^}]*)\}/gu);
   }
   if (extension === ".ps1" || extension === ".psm1") {
-    collect(/\$env:([A-Z_][A-Z0-9_]*)\b/giu);
+    collect(/\$env:([A-Za-z_][A-Za-z0-9_]*)\b/giu);
   }
   if ([".yaml", ".yml", ".toml", ".tf"].includes(extension)) {
-    collect(/\$\{\s*([A-Z_][A-Z0-9_]*)(?:[^}]*)\}/gu);
-    collect(/\$\{\{\s*(?:secrets|vars|env)\.([A-Z_][A-Z0-9_]*)\s*\}\}/giu);
+    collect(/\$\{\s*([A-Za-z_][A-Za-z0-9_]*)(?:[^}]*)\}/gu);
+    collect(/\$\{\{\s*(?:secrets|vars|env)\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/giu);
   }
   return [...names].sort();
 }
