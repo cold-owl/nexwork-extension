@@ -284,11 +284,23 @@ export function createSetupPlan(
         );
         const prerequisites = req.dependsOn.map((depId) => provisionActionIds.get(depId))
           .filter((id): id is string => Boolean(id));
-        const operation: SetupPlanAction["operation"] = {
-          kind: "managed-runtime-install", entryId: managed.entryId,
-          manager: managed.manager, tool: managed.tool,
-          version: managed.version, cwd: input.scanReport.workspaceRoot
-        };
+        const operation: SetupPlanAction["operation"] = managed.entryId === "runtime.node"
+          ? {
+              kind: "managed-runtime-install",
+              entryId: "runtime.node",
+              manager: "fnm",
+              tool: "node",
+              version: managed.version,
+              cwd: input.scanReport.workspaceRoot
+            }
+          : {
+              kind: "managed-runtime-install",
+              entryId: "runtime.rust",
+              manager: "rustup",
+              tool: "rust",
+              version: managed.version,
+              cwd: input.scanReport.workspaceRoot
+            };
         if (!actions.some((candidate) => candidate.id === actionId)) {
           actions.push(createAction({
             id: actionId, type: "provision-environment",
