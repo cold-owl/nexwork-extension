@@ -21,7 +21,10 @@ const RUNTIME_MANIFEST_KINDS: Readonly<Record<string, readonly string[]>> = {
   "runtime.rust": ["rust-toolchain", "cargo", "tool-versions", "mise-config"],
   "runtime.go": ["go-mod", "go-work", "go-version", "tool-versions", "mise-config"],
   "runtime.dotnet": ["global-json", "dotnet-project", "mise-config"],
-  "runtime.java": ["maven", "gradle", "java-version", "tool-versions", "mise-config"],
+  "runtime.java": [
+    "maven", "gradle", "java-version", "tool-versions", "mise-config",
+    "sbt", "clojure-deps", "leiningen"
+  ],
   "runtime.ruby": ["ruby-version", "gemfile", "tool-versions", "mise-config"],
   "runtime.php": ["php-version", "composer", "mise-config"],
   "runtime.dart": ["dart-version", "pubspec", "tool-versions", "mise-config"],
