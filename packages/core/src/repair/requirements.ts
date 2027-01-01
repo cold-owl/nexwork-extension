@@ -268,12 +268,15 @@ export async function extractEnvironmentRequirements(
     for (const language of allLanguages) {
       const runtimeEntryId = LANGUAGE_RUNTIME_REQUIREMENTS[language];
       if (runtimeEntryId) {
+        const confirmed = project.languages.includes(language as typeof project.languages[number]);
         add(runtimeEntryId, {
           source: "language",
           location: project.root,
           projectRoot: project.root,
-          detail: `Detected ${language} source files; verify the required runtime or SDK.`
-        });
+          detail: confirmed
+            ? `Detected ${language} source files; verify the required runtime or SDK.`
+            : `Inferred ${language} from project metadata; verify whether its runtime or SDK is required.`
+        }, { optional: !confirmed });
       }
     }
 
