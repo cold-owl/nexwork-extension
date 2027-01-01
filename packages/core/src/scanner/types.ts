@@ -45,6 +45,7 @@ export interface ProjectManifest {
     | "java-version"
     | "go-version"
     | "tool-versions"
+    | "mise-config"
     | "node-version"
     | "cmake-user-presets"
     | "dockerfile"

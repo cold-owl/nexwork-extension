@@ -16,17 +16,18 @@ export interface RequirementExtractionOptions {
 }
 
 const RUNTIME_MANIFEST_KINDS: Readonly<Record<string, readonly string[]>> = {
-  "runtime.node": ["node-version", "package-json", "tool-versions"],
-  "runtime.python": ["python-version", "pyproject", "tool-versions"],
-  "runtime.rust": ["rust-toolchain", "cargo", "tool-versions"],
-  "runtime.go": ["go-mod", "go-work", "go-version", "tool-versions"],
-  "runtime.dotnet": ["global-json", "dotnet-project"],
-  "runtime.java": ["maven", "gradle", "java-version", "tool-versions"],
-  "runtime.ruby": ["ruby-version", "gemfile", "tool-versions"],
-  "runtime.php": ["php-version", "composer"],
-  "runtime.dart": ["dart-version", "pubspec", "tool-versions"],
-  "runtime.swift": ["swift-version", "swift-package", "tool-versions"],
-  "runtime.deno": ["deno-version", "tool-versions"],
+  "runtime.node": ["node-version", "package-json", "tool-versions", "mise-config"],
+  "runtime.python": ["python-version", "pyproject", "tool-versions", "mise-config"],
+  "runtime.rust": ["rust-toolchain", "cargo", "tool-versions", "mise-config"],
+  "runtime.go": ["go-mod", "go-work", "go-version", "tool-versions", "mise-config"],
+  "runtime.dotnet": ["global-json", "dotnet-project", "mise-config"],
+  "runtime.java": ["maven", "gradle", "java-version", "tool-versions", "mise-config"],
+  "runtime.ruby": ["ruby-version", "gemfile", "tool-versions", "mise-config"],
+  "runtime.php": ["php-version", "composer", "mise-config"],
+  "runtime.dart": ["dart-version", "pubspec", "tool-versions", "mise-config"],
+  "runtime.swift": ["swift-version", "swift-package", "tool-versions", "mise-config"],
+  "runtime.deno": ["deno-version", "tool-versions", "mise-config"],
+  "runtime.bun": ["tool-versions", "mise-config"],
   "build.bazel": ["bazel-version"]
 };
 
@@ -134,7 +135,7 @@ export async function extractEnvironmentRequirements(
       for (const manifest of matchedManifests) {
         throwIfAborted(signal, cancellationMessage);
         const version = await extractVersionFromManifest(project.root, manifest.path, manifest.kind, entryId, boundedReadFile);
-        const source = manifest.kind.endsWith("-version") ? "version-file" : "manifest";
+        const source = manifest.kind.endsWith("-version") || manifest.kind === "tool-versions" || manifest.kind === "mise-config" ? "version-file" : "manifest";
         add(
           entryId,
           {
@@ -364,6 +365,31 @@ async function extractVersionFromManifest(
       if (name && version && acceptedNames.has(name.toLowerCase())) {
         return version.trim();
       }
+    }
+    return undefined;
+  }
+  if (manifestKind === "mise-config") {
+    const acceptedTools: Readonly<Record<string, readonly string[]>> = {
+      "runtime.node": ["node", "nodejs"], "runtime.python": ["python"],
+      "runtime.rust": ["rust"], "runtime.go": ["go", "golang"], "runtime.dotnet": ["dotnet"],
+      "runtime.java": ["java"], "runtime.ruby": ["ruby"], "runtime.php": ["php"],
+      "runtime.dart": ["dart"], "runtime.swift": ["swift"], "runtime.deno": ["deno"], "runtime.bun": ["bun"]
+    };
+    const accepted = new Set(acceptedTools[entryId] ?? []);
+    let inTools = false;
+    for (const line of content.split(/\r?\n/u)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const section = /^\[([^\]]+)\]$/u.exec(trimmed);
+      if (section) { inTools = section[1]?.trim() === "tools"; continue; }
+      if (!inTools) continue;
+      const assignment = /^([A-Za-z0-9_.-]+)\s*=\s*(.+?)\s*(?:#.*)?$/u.exec(trimmed);
+      if (!assignment || !accepted.has(assignment[1]!.toLowerCase())) continue;
+      const raw = assignment[2]!.trim();
+      const direct = /^["']([^"']+)["']$/u.exec(raw)?.[1];
+      const inline = /^\{\s*version\s*=\s*["']([^"']+)["'][^}]*\}$/u.exec(raw)?.[1];
+      const version = (direct ?? inline)?.trim();
+      if (version && /^[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}$/u.test(version)) return version;
     }
     return undefined;
   }
