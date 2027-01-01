@@ -437,6 +437,7 @@ describe("EnvironmentProvisioner", () => {
     for (const provider of PROVISIONING_CATALOG) {
       const entry = ENVIRONMENT_CATALOG.find((candidate) => candidate.id === provider.entryId);
       expect(entry, provider.entryId).toBeDefined();
+      expect(entry?.lifecycle, provider.entryId).not.toBe("catalog-only");
       expect(entry?.probeIds?.length, provider.entryId).toBeGreaterThan(0);
       for (const probeId of entry?.probeIds ?? []) {
         expect(TOOLCHAIN_DEFINITIONS[probeId], `${provider.entryId}: ${probeId}`).toBeDefined();
