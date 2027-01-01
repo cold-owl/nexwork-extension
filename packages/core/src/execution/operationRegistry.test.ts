@@ -157,6 +157,29 @@ describe("OperationRegistry", () => {
     })).toBe(false);
   });
 
+  it("blocks machine-scope WinGet installs unless the VS Code host is already elevated", async () => {
+    const root = await fixture();
+    const setupAction = action(root, {
+      kind: "environment-provision",
+      entryId: "runtime.php",
+      displayName: "PHP 8.4 runtime",
+      platform: "windows",
+      manager: "winget",
+      packageId: "PHP.PHP.8.4",
+      requiresElevation: true,
+      probeIds: ["php"],
+      cwd: root
+    });
+    const result = await new OperationRegistry().execute(
+      setupAction.operation,
+      registryContext(root, runner(root, "", []), setupAction)
+    );
+
+    expect(result.status).toBe("blocked");
+    expect(result.error).toContain("will not invoke sudo, UAC, or an elevation prompt");
+    expect(result.commandCompleted).toBe(false);
+  });
+
   it("rejects a package provider that is not an allowed alternative for the logical requirement", () => {
     const registry = new OperationRegistry();
     const operation = {
