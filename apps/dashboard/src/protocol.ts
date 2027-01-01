@@ -577,7 +577,7 @@ function isEnvironmentInventoryReport(value: unknown): value is EnvironmentInven
   if (!isRecord(value) || typeof value.generatedAt !== "string" ||
       typeof value.workspaceRoot !== "string" ||
       (value.hostPlatform !== undefined && typeof value.hostPlatform !== "string") ||
-      (value.hostArchitecture !== undefined && typeof value.hostArchitecture !== "string") ||
+      (value.runtimeArchitecture !== undefined && typeof value.runtimeArchitecture !== "string") ||
       (value.pathDirectories !== undefined && (!Array.isArray(value.pathDirectories) || !value.pathDirectories.every((item) =>
         isRecord(item) &&
         typeof item.path === "string" &&
