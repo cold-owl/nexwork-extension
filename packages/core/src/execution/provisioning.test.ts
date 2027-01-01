@@ -32,7 +32,7 @@ describe("EnvironmentProvisioner", () => {
     expect(graph.valid).toBe(false);
     expect(graph.unresolved.map((item) => item.entryId)).toEqual([
       "runtime.not-real",
-      "runtime.bun"
+      "runtime.swift"
     ]);
   });
 
