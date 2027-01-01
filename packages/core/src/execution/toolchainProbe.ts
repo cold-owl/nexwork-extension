@@ -94,6 +94,16 @@ export const TOOLCHAIN_DEFINITIONS: Readonly<Record<string, ToolchainDefinition>
   mix: { tool: "mix", executable: "mix", args: ["--version"] },
   stack: { tool: "stack", executable: "stack", args: ["--version"] },
   wsl: { tool: "wsl", executable: "wsl", args: ["--version"] },
+  zig: { tool: "zig", executable: "zig", args: ["version"] },
+  nim: { tool: "nim", executable: "nim", args: ["--version"] },
+  nimble: { tool: "nimble", executable: "nimble", args: ["--version"] },
+  ocamlc: { tool: "ocamlc", executable: "ocamlc", args: ["-version"] },
+  opam: { tool: "opam", executable: "opam", args: ["--version"] },
+  dune: { tool: "dune", executable: "dune", args: ["--version"] },
+  clojure: { tool: "clojure", executable: "clojure", args: ["--version"] },
+  lein: { tool: "lein", executable: "lein", args: ["version"] },
+  rebar3: { tool: "rebar3", executable: "rebar3", args: ["version"] },
+  julia: { tool: "julia", executable: "julia", args: ["--version"] },
   sqlite3: { tool: "sqlite3", executable: "sqlite3", args: ["--version"] }
 };
 
@@ -220,7 +230,7 @@ export class ToolchainProbe {
 }
 
 const STRICT_VERSION_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
-  "java", "javac", "go", "php", "ruby", "dart", "flutter", "deno", "swift", "kubectl"
+  "java", "javac", "go", "php", "ruby", "dart", "flutter", "deno", "swift", "kubectl", "zig", "nim", "nimble", "ocamlc", "opam", "dune", "clojure", "lein", "rebar3", "julia"
 ]);
 
 export function parseVersionOutput(tool: string, output: string): string | undefined {
@@ -266,6 +276,15 @@ export function parseVersionOutput(tool: string, output: string): string | undef
     psql: /\(PostgreSQL\)\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/iu,
     composer: /^Composer version\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/imu,
     bundle: /^Bundler version\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/imu
+    nim: /Nim Compiler Version\s+([0-9]+(?:\.[0-9]+)+)/iu,
+    nimble: /Nimble\s+v?([0-9]+(?:\.[0-9]+)+)/iu,
+    ocamlc: /^([0-9]+(?:\.[0-9]+)+)$/mu,
+    opam: /^([0-9]+(?:\.[0-9]+)+)$/mu,
+    dune: /^([0-9]+(?:\.[0-9]+)+)$/mu,
+    clojure: /Clojure CLI version\s+([0-9]+(?:\.[0-9]+)+)/iu,
+    lein: /Leiningen\s+([0-9]+(?:\.[0-9]+)+)/iu,
+    rebar3: /rebar\s+([0-9]+(?:\.[0-9]+)+)/iu,
+    julia: /^julia version\s+([0-9]+(?:\.[0-9]+)+)/imu,
   };
   const match = patterns[tool]?.exec(output);
   if (match?.[1]) {

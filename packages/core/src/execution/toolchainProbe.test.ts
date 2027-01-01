@@ -185,6 +185,16 @@ describe("ToolchainProbe", () => {
     expect(parseVersionOutput("php", "PHP 8.3.6 (cli) (built: Dec 2024)")).toBe("8.3.6");
     expect(parseVersionOutput("ruby", "ruby 3.3.6 (2024-11-05 revision abc) [x64-mingw-ucrt]"))
       .toBe("3.3.6");
+    expect(parseVersionOutput("zig", "0.14.0-dev.2145+abc123")).toBe("0.14.0-dev.2145+abc123");
+    expect(parseVersionOutput("nim", "Nim Compiler Version 2.2.4 [Windows: amd64]")).toBe("2.2.4");
+    expect(parseVersionOutput("nimble", "nimble v0.13.1")).toBe("0.13.1");
+    expect(parseVersionOutput("ocamlc", "5.2.0")).toBe("5.2.0");
+    expect(parseVersionOutput("opam", "2.3.0")).toBe("2.3.0");
+    expect(parseVersionOutput("dune", "3.19.1")).toBe("3.19.1");
+    expect(parseVersionOutput("clojure", "Clojure CLI version 1.12.0.1530")).toBe("1.12.0.1530");
+    expect(parseVersionOutput("lein", "Leiningen 2.11.2 on Java 21.0.5")).toBe("2.11.2");
+    expect(parseVersionOutput("rebar3", "rebar 3.25.0 on Erlang/OTP 27 Erts 15.2.5")).toBe("3.25.0");
+    expect(parseVersionOutput("julia", "julia version 1.11.3")).toBe("1.11.3");
   });
 
   it("does not mistake the Swift driver version for the Swift language version", () => {

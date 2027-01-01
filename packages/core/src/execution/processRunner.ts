@@ -104,7 +104,18 @@ const DEFAULT_EXECUTABLE_NAMES = [
   "mix",
   "stack",
   "wsl",
-  "sqlite3"
+  "sqlite3",
+  "zig",
+  "nim",
+  "nimble",
+  "ocamlc",
+  "opam",
+  "dune",
+  "clojure",
+  "clj",
+  "lein",
+  "rebar3",
+  "julia"
 ] as const;
 
 const DEFAULT_ENV_ALLOWLIST = [
