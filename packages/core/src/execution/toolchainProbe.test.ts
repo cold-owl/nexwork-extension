@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ProcessRunner } from "./processRunner.js";
 import {
   parseVersionOutput,
-  ToolchainProbe
+  ToolchainProbe,
+  TOOLCHAIN_DEFINITIONS
 } from "./toolchainProbe.js";
 
 const temporaryDirectories: string[] = [];
