@@ -77,7 +77,7 @@ The core includes a deterministic, bundled catalogue covering more than 100 entr
 
 ## Unsupported
 
-- Global package or toolchain installation.
+- Global package or toolchain installation, except the narrow exact Rust version install through an already-present rustup manager described above.
 - PATH modification.
 - Real `.env` creation/update.
 - Arbitrary shell commands.
@@ -105,7 +105,7 @@ These mappings install executable toolchains, not project dependencies or runnin
 
 ## Version-manager evidence
 
-The Environment inventory recognises mise, asdf, fnm, pyenv, Volta, rustup and uv when their executables are found on PATH. Their installed/selected version listings use fixed read-only arguments and registered probes; asdf selections are kept distinct from confirmed installed versions. `mise.toml` and `.mise.toml` are scanned as project markers, and only literal supported runtime pins from `[tools]` become requirements. Tasks, environment assignments, plugins and shell hooks are not evaluated. Manager-driven installation, activation and switching are not implemented.
+The Environment inventory recognises mise, asdf, fnm, pyenv, Volta, rustup and uv when their executables are found on PATH. Their installed/selected version listings use fixed read-only arguments and registered probes; asdf selections are kept distinct from confirmed installed versions. `mise.toml` and `.mise.toml` are scanned as project markers, and only literal supported runtime pins from `[tools]` become requirements. Tasks, environment assignments, plugins and shell hooks are not evaluated. Exact stable Rust pins may be installed through an already-detected rustup manager with explicit approval, fixed arguments and post-install verification. The operation never changes the global default toolchain. Other managers remain inventory-only; their installs, activation and switching are not implemented.
 
 Native artifact evidence remains unverified presence data. Nexwork does not yet compile or link test programs against OpenSSL, Boost, Eigen, Qt, SDL, CUDA or SDKs.
 
