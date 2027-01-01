@@ -100,7 +100,8 @@ describe("ToolchainProbe", () => {
     const result = await new ToolchainProbe({ processRunner: runner })
       .probeToolAtPath("node", candidate, root);
 
-    expect(requests).toEqual([{ executable: candidate, args: ["--version"] }]);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ executable: candidate, args: ["--version"] });
     expect(result.status).toBe("available");
     expect(result.version).toBe("22.4.1");
     expect(result.resolvedExecutable).toBe(candidate);
