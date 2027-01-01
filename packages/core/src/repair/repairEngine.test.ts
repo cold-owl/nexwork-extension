@@ -1221,6 +1221,40 @@ describe("requirement extraction", () => {
     expect(byId.get("language.zig")?.optional).toBe(true);
   });
 
+  it("infers required runtimes from source-only project languages", async () => {
+    const root = await makeTempDir();
+    const scan = makeScanReport(root, {
+      projects: [{
+        root,
+        languages: [
+          "javascript", "typescript", "python", "java", "rust", "go",
+          "csharp", "fsharp", "php", "ruby", "dart", "swift",
+          "scala", "kotlin", "clojure"
+        ],
+        manifests: [],
+        frameworks: [],
+        packageManagers: []
+      }]
+    });
+
+    const extracted = await extractEnvironmentRequirements(scan);
+    const byId = new Map(extracted.map((requirement) => [requirement.entryId, requirement]));
+
+    for (const entryId of [
+      "runtime.node", "runtime.python", "runtime.java", "runtime.rust",
+      "runtime.go", "runtime.dotnet", "runtime.php", "runtime.ruby",
+      "runtime.dart", "runtime.swift"
+    ]) {
+      expect(byId.has(entryId), entryId).toBe(true);
+      expect(byId.get(entryId)?.optional).toBe(false);
+      expect(byId.get(entryId)?.provenance).toEqual(expect.arrayContaining([
+        expect.objectContaining({ source: "language", projectRoot: root })
+      ]));
+    }
+    expect(extracted.filter((requirement) => requirement.entryId === "runtime.java")).toHaveLength(1);
+    expect(extracted.filter((requirement) => requirement.entryId === "runtime.dotnet")).toHaveLength(1);
+  });
+
   it("extracts literal tool pins from mise.toml [tools] but ignores tasks and env sections", async () => {
     const root = await makeTempDir();
     const file = path.join(root, "mise.toml");
