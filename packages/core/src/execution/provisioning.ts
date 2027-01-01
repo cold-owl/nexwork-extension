@@ -23,6 +23,8 @@ export interface ProvisioningPackageTarget {
   additionalPackageIds?: readonly string[];
   /** True when the package manager requires an already-elevated host process. */
   requiresElevation?: boolean;
+  /** WinGet installer scope. Omitted mappings default to user scope. */
+  scope?: "user" | "machine";
   /** Exact-version installation syntax supported by this specific mapping. */
   versionStrategy?: "winget-exact" | "apt-exact" | "dnf-exact" | "zypper-exact";
   /** Optional package-family major version. Prevents a pinned SDK/JDK from crossing majors. */
@@ -262,6 +264,7 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
       manager: "winget",
       packageId: "PHP.PHP.8.4",
       requiresElevation: true,
+      scope: "machine",
       versionStrategy: "winget-exact",
       versionMajorMinor: "8.4"
     },
@@ -285,7 +288,7 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     ]
   } },
   { entryId: "developer-tool.git", displayName: "Git", packages: {
-    windows: { manager: "winget", packageId: "Git.Git", requiresElevation: true },
+    windows: { manager: "winget", packageId: "Git.Git", requiresElevation: true, scope: "machine" },
     linux: { manager: "apt-get", packageId: "git", requiresElevation: true },
     macos: { manager: "brew", packageId: "git" }
   }, alternativePackages: {
@@ -648,7 +651,7 @@ export function buildPackageCommand(
   switch (action.manager) {
     case "winget":
       if (action.platform !== "windows") throw new Error("winget is Windows-only.");
-      return { executable: "winget", args: ["install", "--id", action.packageId, "--exact", ...(pinnedVersion ? ["--version", pinnedVersion] : []), "--silent", "--scope", "user", "--accept-package-agreements", "--accept-source-agreements"] };
+      return { executable: "winget", args: ["install", "--id", action.packageId, "--exact", ...(pinnedVersion ? ["--version", pinnedVersion] : []), "--silent", "--scope", target.scope ?? "user", "--accept-package-agreements", "--accept-source-agreements"] };
     case "brew":
       if (action.platform !== "macos") throw new Error("Homebrew is macOS-only.");
       return { executable: "brew", args: ["install", action.packageId] };
@@ -691,7 +694,11 @@ export function validateProvisioningCatalog(catalog: readonly ProvisioningPackag
           new Set(packageIds).size !== packageIds.length) {
         throw new Error(`Provisioning entry ${item.entryId} has an unsafe package mapping.`);
       }
-      if (target.manager === "winget" && platform !== "windows" ||
+      if (target.scope !== undefined &&
+            (target.manager !== "winget" || platform !== "windows" ||
+             !["user", "machine"].includes(target.scope)) ||
+          target.scope === "machine" && !(target.requiresElevation ?? false) ||
+          target.manager === "winget" && platform !== "windows" ||
           target.manager === "brew" && platform !== "macos" ||
           ["apt-get", "dnf", "pacman", "zypper", "apk"].includes(target.manager) && platform !== "linux" ||
           target.versionStrategy !== undefined && !(

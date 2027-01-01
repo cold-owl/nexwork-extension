@@ -430,6 +430,7 @@ describe("EnvironmentProvisioner", () => {
       const scopeIndex = command.args.indexOf("--scope");
       expect(scopeIndex).toBeGreaterThanOrEqual(0);
       expect(command.args[scopeIndex + 1]).toBe("machine");
+      expect(graph.actions[0]?.requiresElevation).toBe(true);
     }
   });
 
