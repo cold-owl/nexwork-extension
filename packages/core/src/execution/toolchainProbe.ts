@@ -103,7 +103,7 @@ export const TOOLCHAIN_DEFINITIONS: Readonly<Record<string, ToolchainDefinition>
   clojure: { tool: "clojure", executable: "clojure", args: ["--version"] },
   lein: { tool: "lein", executable: "lein", args: ["version"] },
   rebar3: { tool: "rebar3", executable: "rebar3", args: ["version"] },
-  julia: { tool: "julia", executable: "julia", args: ["--version"] },
+  julia: { tool: "julia", executable: "julia", args: ["--startup-file=no", "--version"] },
   sqlite3: { tool: "sqlite3", executable: "sqlite3", args: ["--version"] }
 };
 
@@ -276,7 +276,7 @@ export function parseVersionOutput(tool: string, output: string): string | undef
     psql: /\(PostgreSQL\)\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/iu,
     composer: /^Composer version\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/imu,
     bundle: /^Bundler version\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/imu,
-    zig: /^([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)/imu,
+    zig: /^([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)/imu,
     nim: /Nim Compiler Version\s+([0-9]+(?:\.[0-9]+)+)/iu,
     nimble: /Nimble\s+v?([0-9]+(?:\.[0-9]+)+)/iu,
     ocamlc: /^([0-9]+(?:\.[0-9]+)+)$/mu,

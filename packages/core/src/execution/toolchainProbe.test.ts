@@ -195,6 +195,30 @@ describe("ToolchainProbe", () => {
     expect(parseVersionOutput("lein", "Leiningen 2.11.2 on Java 21.0.5")).toBe("2.11.2");
     expect(parseVersionOutput("rebar3", "rebar 3.25.0 on Erlang/OTP 27 Erts 15.2.5")).toBe("3.25.0");
     expect(parseVersionOutput("julia", "julia version 1.11.3")).toBe("1.11.3");
+    expect(parseVersionOutput("zig", "0.14.0-dev.2145+abc123")).toBe("0.14.0-dev.2145+abc123");
+    expect(parseVersionOutput("zig", "0.14.0-dev.2145")).toBe("0.14.0-dev.2145");
+    expect(parseVersionOutput("zig", "not a compiler version")).toBeUndefined();
+  });
+
+  it("uses fixed, read-only version arguments for expanded toolchain probes", () => {
+    const expected: Record<string, { executable: string; args: string[] }> = {
+      zig: { executable: "zig", args: ["version"] },
+      nim: { executable: "nim", args: ["--version"] },
+      nimble: { executable: "nimble", args: ["--version"] },
+      ocamlc: { executable: "ocamlc", args: ["-version"] },
+      opam: { executable: "opam", args: ["--version"] },
+      dune: { executable: "dune", args: ["--version"] },
+      clojure: { executable: "clojure", args: ["--version"] },
+      lein: { executable: "lein", args: ["version"] },
+      rebar3: { executable: "rebar3", args: ["version"] },
+      julia: { executable: "julia", args: ["--startup-file=no", "--version"] }
+    };
+    for (const [id, value] of Object.entries(expected)) {
+      expect(TOOLCHAIN_DEFINITIONS[id]).toMatchObject(value);
+      expect(TOOLCHAIN_DEFINITIONS[id]?.args.some((arg) =>
+        /install|update|upgrade|build|compile|run|eval|exec|task/iu.test(arg)
+      )).toBe(false);
+    }
   });
 
   it("does not mistake the Swift driver version for the Swift language version", () => {
