@@ -260,7 +260,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     this.scanController?.abort();
   }
 
-  private enqueueWebviewMessage(message: unknown, source: vscode.Webview): void {  private enqueueWebviewMessage(message: unknown, source: vscode.Webview): void {
+  private enqueueWebviewMessage(message: unknown, source: vscode.Webview): void {
     // A scan or execution occupies the serialized request queue until it
     // finishes. Cancellation must bypass that queue or it cannot stop the
     // operation currently holding it.
