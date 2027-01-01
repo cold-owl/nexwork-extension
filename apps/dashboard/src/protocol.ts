@@ -54,6 +54,17 @@ export interface EnvironmentInventoryReport {
     isShadowed?: boolean;
     error?: string;
   }>;
+  versionManagers?: Array<{
+    id: string;
+    name: string;
+    probeId: string;
+    status: string;
+    version?: string;
+    resolvedExecutable?: string;
+    managedVersions: Array<{ tool: string; version: string; state: "installed" | "selected" }>;
+    summary: string;
+    error?: string;
+  }>;
   matches: Array<{
     entryId: string;
     name: string;
@@ -601,6 +612,23 @@ function isEnvironmentInventoryReport(value: unknown): value is EnvironmentInven
           typeof candidate.pathOrder === "number" && Number.isInteger(candidate.pathOrder) && candidate.pathOrder >= 0 &&
           typeof candidate.extensionOrder === "number" && Number.isInteger(candidate.extensionOrder) && candidate.extensionOrder >= 0 &&
           ["user", "system", "unknown"].includes(candidate.installationScope as string)
+        )
+      ))) ||
+      (value.versionManagers !== undefined && (!Array.isArray(value.versionManagers) || !value.versionManagers.every((manager) =>
+        isRecord(manager) &&
+        typeof manager.id === "string" &&
+        typeof manager.name === "string" &&
+        typeof manager.probeId === "string" &&
+        typeof manager.status === "string" &&
+        (manager.version === undefined || typeof manager.version === "string") &&
+        (manager.resolvedExecutable === undefined || typeof manager.resolvedExecutable === "string") &&
+        typeof manager.summary === "string" &&
+        (manager.error === undefined || typeof manager.error === "string") &&
+        Array.isArray(manager.managedVersions) && manager.managedVersions.every((item) =>
+          isRecord(item) &&
+          typeof item.tool === "string" &&
+          typeof item.version === "string" &&
+          ["installed", "selected"].includes(item.state as string)
         )
       ))) ||
       !Array.isArray(value.observations) || !value.observations.every(isEnvironmentObservation) ||

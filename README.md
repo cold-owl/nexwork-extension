@@ -18,6 +18,7 @@ Nexwork is a VS Code extension for preparing and maintaining the tools a project
 - Host platform and extension-runtime architecture reporting, with selected toolchain versions and exact executable paths
 - Bounded extra version probes for shadowed PATH candidates, using only registered read-only commands and normal executable trust checks
 - Bounded native-development artifact evidence for OpenSSL, Boost, Eigen, Qt, SDL, CUDA and Windows SDK headers, libraries and package metadata; evidence is explicitly unverified and never substitutes for compile/link checks
+- Read-only version-manager inventory for mise, asdf, fnm, pyenv, Volta, rustup and uv; selected versions are distinguished from installed versions, and only literal mise [tools] pins feed project requirements
 - Alias, executable, project-marker, dependency, language, framework and environment-variable matching with explicit unknown and ambiguous observations
 - Per-platform structured setup guides with typed read-only probe references and existing Nexwork operation references; no arbitrary guide shell commands
 - Package manager detection from package manager metadata and lockfiles
@@ -127,3 +128,6 @@ A process exit code is not treated as project readiness. Setup completion and ve
 
 
 Global environment provisioning now also includes curated providers for Bun, Deno, PHP 8.4, Ruby, Git, Terraform, kubectl and Protocol Buffers. Each provider is selected from detected package managers, uses fixed package IDs and arguments, requires explicit approval, and must pass registered read-only post-install probes. Services, drivers and native SDK/library completeness remain manual where a CLI probe cannot establish readiness.
+
+
+Version-manager inventory is read-only: Nexwork does not execute mise tasks or manager install, use, activation, plugin or shell-hook commands. Native header/library evidence remains presence-only until approved compile/link checks are implemented.

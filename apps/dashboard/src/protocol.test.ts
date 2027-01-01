@@ -84,6 +84,59 @@ describe("dashboard messaging protocol", () => {
     })).toBe(true);
   });
 
+  it("accepts version-manager inventory and distinguishes selected from installed versions", () => {
+    const environmentInventory = {
+      generatedAt: "2027-01-01T00:00:00Z",
+      workspaceRoot: "C:\\workspace",
+      observations: [],
+      probes: [],
+      versionManagers: [{
+        id: "asdf",
+        name: "asdf",
+        probeId: "asdf",
+        status: "available",
+        version: "0.16.5",
+        managedVersions: [
+          { tool: "node", version: "22.14.0", state: "selected" },
+          { tool: "python", version: "3.13.1", state: "installed" }
+        ],
+        summary: "asdf reports two managed versions."
+      }],
+      matches: [],
+      unmatched: [],
+      ambiguous: [],
+      warnings: [],
+      truncated: false,
+      summary: {
+        observedNames: 0,
+        recognizedObservations: 0,
+        unrecognizedObservations: 0,
+        ambiguousObservations: 0,
+        matchedEntries: 0
+      }
+    };
+    expect(isIncomingMessage({
+      type: "scan-result",
+      report,
+      dependencies,
+      plan,
+      environmentInventory
+    })).toBe(true);
+    expect(isIncomingMessage({
+      type: "scan-result",
+      report,
+      dependencies,
+      plan,
+      environmentInventory: {
+        ...environmentInventory,
+        versionManagers: [{
+          ...environmentInventory.versionManagers[0],
+          managedVersions: [{ tool: "node", version: "22.14.0", state: "unknown" }]
+        }]
+      }
+    })).toBe(false);
+  });
+
   it("accepts a plan update", () => {
     expect(isIncomingMessage({ type: "plan-updated", plan })).toBe(true);
   });

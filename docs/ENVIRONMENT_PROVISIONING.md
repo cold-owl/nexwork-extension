@@ -36,7 +36,7 @@ The initial curated adapter set is intentionally small:
 
 | Platform | Adapter | Scope |
 |---|---|---|
-| Windows | `winget` | User scope only |
+| Windows | `winget` | User scope by default; curated PHP/Git machine-scope mappings require an already-elevated host |
 | macOS | `brew` | Homebrew-managed installation |
 | Linux | `apt-get`, `dnf`, `pacman`, `zypper`, or `apk` | The manager must be detected on PATH; the extension host must already be running with administrator/root privileges |
 
@@ -73,3 +73,12 @@ Windows machine-scope packages run only when the extension host is already eleva
 The curated package allowlist now includes Bun (WinGet/Homebrew), Deno (WinGet/Homebrew), PHP (WinGet PHP 8.4, APT, DNF, Pacman and Homebrew), Ruby (APT, DNF, Pacman, Zypper, apk and Homebrew), Git (WinGet, APT, DNF, Pacman, Zypper, apk and Homebrew), Terraform (WinGet), kubectl (WinGet and Homebrew), and the Protocol Buffers compiler (APT, DNF, Pacman, apk and Homebrew). Linux package-manager selection remains strict: only an explicitly detected, unique matching manager is selected, and system package changes still require an already-elevated host.
 
 These are executable/toolchain installs, not service orchestration. Nexwork does not start databases, container daemons, Kubernetes clusters, or infrastructure changes. It does not claim native library or SDK readiness from a CLI probe; OpenSSL development files, Boost, Eigen, Qt, SDL, CUDA and Windows SDK remain outside automated provisioning until header/library, workload and ABI verification exists. The Windows PHP package mapping is deliberately restricted to the PHP 8.4 family; other requested minor versions are unresolved rather than silently substituted. Windows PHP and Git mappings select machine scope and therefore require the VS Code host to be started elevated. Alpine's Protocol Buffers compiler mapping targets its `protoc` package rather than the separate generic library package.
+
+
+## Version-manager inventory (read-only)
+
+Environment scans also inspect version managers when their executable is observed on PATH: mise, asdf, fnm, pyenv, Volta, rustup and uv. Nexwork runs only the fixed, bundled read-only version/list commands in `versionManagers.ts`, through the ordinary executable trust checks, timeout and cancellation path. Managed versions are shown separately from the selected tool version; asdf's `current` output is labelled selected and is not treated as proof that a version is installed. Manager output is parsed with bounded, allowlisted tool/version tokens; interpreter paths and arbitrary output are not copied into the inventory.
+
+The scanner recognises `mise.toml` and `.mise.toml`. Requirement extraction reads only literal versions for supported runtimes from the `[tools]` section, including simple strings and inline `{ version = "..." }` values. It ignores `[env]`, `[tasks]` and other sections. Nexwork does not run `mise install`, `mise use`, plugin hooks, shell activation, manager-provided tasks or other project-defined commands. Version-manager inventory is evidence only; installing, switching, activating or uninstalling a managed runtime remains outside this read-only integration.
+
+Native-library and SDK artifact discovery is still presence-only. A discovered header, library or package-config file is not a successful compiler/linker check; actual compile/link verification remains planned and must be a separately approved operation, never an automatic scan step.

@@ -480,6 +480,36 @@ function Dashboard(): ReactElement {
                   </div>
                 </div>
               )}
+              {(environmentInventory.versionManagers?.length ?? 0) > 0 && (
+                <details>
+                  <summary>Version managers ({environmentInventory.versionManagers?.length ?? 0})</summary>
+                  <div className="project-cards">
+                    {environmentInventory.versionManagers?.map((manager) => (
+                      <article className="project-card" key={manager.id}>
+                        <div className="workspace-overview-heading">
+                          <strong>{manager.name}</strong>
+                          <span className="badge">{manager.status}</span>
+                        </div>
+                        <p className="muted-summary">
+                          {manager.probeId}{manager.version ? ` · version ${manager.version}` : ""} · {manager.summary}
+                        </p>
+                        {manager.resolvedExecutable && <code>{manager.resolvedExecutable}</code>}
+                        {manager.managedVersions.length > 0 && (
+                          <ul>
+                            {manager.managedVersions.map((managed, index) => (
+                              <li key={`${managed.tool}-${managed.version}-${managed.state}-${index}`}>
+                                <strong>{managed.tool}</strong> {managed.version}
+                                <span className="muted-summary"> · {managed.state}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {manager.error && <p className="muted-summary">{manager.error}</p>}
+                      </article>
+                    ))}
+                  </div>
+                </details>
+              )}
               {environmentInventory.probes.length > 0 && (
                 <details>
                   <summary>Read-only tool checks ({environmentInventory.probes.length})</summary>

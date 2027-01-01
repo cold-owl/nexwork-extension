@@ -101,3 +101,10 @@ Version-suffixed command names (for example `python3.12`, `gcc-14` or `clang-18`
 Curated global tool mappings now include Bun, Deno, PHP, Ruby, Git, Terraform, kubectl and the Protocol Buffers compiler across selected WinGet, Homebrew and Linux package-manager combinations. Every provisionable entry has a registered read-only probe; package IDs and installer arguments remain fixed in the bundled catalogue. Exact pins remain provider-specific; mappings without an exact selector reject pinned requests instead of installing an unpinned latest version.
 
 These mappings install executable toolchains, not project dependencies or running services. A version probe verifies a CLI only; it does not initialize databases, start container daemons, configure Kubernetes clusters, install optional SDK workloads, or prove native headers and linker libraries are usable.
+
+
+## Version-manager evidence
+
+The Environment inventory recognises mise, asdf, fnm, pyenv, Volta, rustup and uv when their executables are found on PATH. Their installed/selected version listings use fixed read-only arguments and registered probes; asdf selections are kept distinct from confirmed installed versions. `mise.toml` and `.mise.toml` are scanned as project markers, and only literal supported runtime pins from `[tools]` become requirements. Tasks, environment assignments, plugins and shell hooks are not evaluated. Manager-driven installation, activation and switching are not implemented.
+
+Native artifact evidence remains unverified presence data. Nexwork does not yet compile or link test programs against OpenSSL, Boost, Eigen, Qt, SDL, CUDA or SDKs.
