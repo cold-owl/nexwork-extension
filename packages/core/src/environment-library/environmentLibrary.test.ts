@@ -347,6 +347,47 @@ describe("EnvironmentLibrary", () => {
       .toEqual(expect.arrayContaining(["runtime.rust", "package-manager.cargo"]));
   });
 
+  it("inspects only PATH-detected version managers with fixed read-only commands", async () => {
+    const root = await fixture();
+    const scan = await new WorkspaceScanner().scan(root);
+    const inventory = buildEnvironmentInventory(scan, undefined, {
+      scannedDirectories: 1, scannedFiles: 2, truncated: false,
+      observations: [
+        { name: "mise", source: "executable", location: "/usr/bin/mise" },
+        { name: "rustup", source: "executable", location: "/usr/bin/rustup" }
+      ], warnings: []
+    });
+    const calls: Array<{executable:string;args:readonly string[]}> = [];
+    const fake = { run: async (request:{executable:string;args:readonly string[]}) => {
+      calls.push(request);
+      const stdout = request.args[0] === "--version"
+        ? (request.executable === "mise" ? "mise 2025.12.0" : "rustup 1.28.2")
+        : (request.executable === "mise"
+          ? JSON.stringify({node:[{version:"22.14.0"}],python:[{version:"3.13.1"}]})
+          : "stable-x86_64-unknown-linux-gnu (default)");
+      return {
+        status:"succeeded" as const, exitCode:0, stdout, stderr:"",
+        resolvedExecutable:request.executable==="mise"?"/usr/bin/mise":"/usr/bin/rustup",
+        durationMs:1, startedAt:new Date(0).toISOString(), finishedAt:new Date(1).toISOString(),
+        timedOut:false, cancelled:false, stdoutTruncated:false, stderrTruncated:false
+      };
+    }} as unknown as ProcessRunner;
+    const report = await probeEnvironmentInventory(inventory,new EnvironmentLibrary(),new ToolchainProbe({processRunner:fake}),"linux");
+    expect(report.versionManagers).toEqual(expect.arrayContaining([
+      expect.objectContaining({id:"mise",status:"available",version:"2025.12.0",managedVersions:expect.arrayContaining([
+        {tool:"node",version:"22.14.0",state:"installed"},{tool:"python",version:"3.13.1",state:"installed"}
+      ])}),
+      expect.objectContaining({id:"rustup",status:"available",managedVersions:[
+        {tool:"rust",version:"stable-x86_64-unknown-linux-gnu",state:"installed"}
+      ]})
+    ]));
+    expect(calls).toEqual(expect.arrayContaining([
+      expect.objectContaining({executable:"mise",args:["ls","--installed","--json"]}),
+      expect.objectContaining({executable:"rustup",args:["toolchain","list"]})
+    ]));
+    expect(calls.some(call=>call.args.includes("install")||call.args.includes("use"))).toBe(false);
+  });
+
   it("recognises and probes version-suffixed Python executables at their exact paths", async () => {
     const root = await fixture();
     await writeFile(path.join(root, "main.py"), "print('fixture')\\n");

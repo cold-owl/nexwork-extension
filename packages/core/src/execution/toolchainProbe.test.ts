@@ -140,6 +140,12 @@ describe("ToolchainProbe", () => {
     expect(parseVersionOutput("make", "GNU Make 4.4.1")).toBe("4.4.1");
     expect(parseVersionOutput("zypper", "zypper 1.14.72")).toBe("1.14.72");
     expect(parseVersionOutput("apk", "apk-tools 2.14.4")).toBe("2.14.4");
+    expect(parseVersionOutput("mise", "mise 2025.12.0")).toBe("2025.12.0");
+    expect(parseVersionOutput("asdf", "v0.16.5")).toBe("0.16.5");
+    expect(parseVersionOutput("fnm", "fnm 1.38.1")).toBe("1.38.1");
+    expect(parseVersionOutput("pyenv", "pyenv 2.5.3")).toBe("2.5.3");
+    expect(parseVersionOutput("volta", "2.0.2")).toBe("2.0.2");
+    expect(parseVersionOutput("rustup", "rustup 1.28.2 (e4f3ad6f8 2025-04-28)")).toBe("1.28.2");
     expect(parseVersionOutput("kubectl", [
       "clientVersion:",
       "  major: \"1\"",

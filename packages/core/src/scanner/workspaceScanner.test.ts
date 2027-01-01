@@ -392,13 +392,14 @@ describe("WorkspaceScanner", () => {
   it("recognises standard version-manager manifest files", async () => {
     const root = await fixture();
     await writeFile(path.join(root, ".tool-versions"), "nodejs 22.13.1\npython 3.12.3\nruby 3.3.6\n");
+    await writeFile(path.join(root, "mise.toml"), '[tools]\nnode = "22.14.0"\npython = "3.13.1"\n');
     await writeFile(path.join(root, ".java-version"), "21.0.2\n");
     await writeFile(path.join(root, ".go-version"), "1.23.4\n");
 
     const report = await new WorkspaceScanner().scan(root);
     const manifests = report.projects[0]?.manifests ?? [];
     expect(manifests.map((manifest) => manifest.kind)).toEqual(expect.arrayContaining([
-      "tool-versions", "java-version", "go-version"
+      "tool-versions", "mise-config", "java-version", "go-version"
     ]));
     expect(report.inferredLanguages).toEqual(expect.arrayContaining(["java", "go"]));
   });

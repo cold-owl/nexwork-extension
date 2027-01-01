@@ -933,6 +933,26 @@ describe("requirement extraction", () => {
     ]));
   });
 
+  it("extracts literal tool pins from mise.toml [tools] but ignores tasks and env sections", async () => {
+    const root = await makeTempDir();
+    const file = path.join(root, "mise.toml");
+    const contents = new Map<string,string>([[file, [
+      "[tools]", 'node = "22.14.0"', 'python = { version = "3.13.1" }', 'rust = "1.85.0"',
+      "[env]", 'RUNTIME_VERSION = "99.0.0"', "[tasks]", 'build = "node --version"'
+    ].join("\n")]]);
+    const scan = makeScanReport(root, { projects: [{
+      root, languages: ["javascript", "python", "rust"],
+      manifests: [{ kind: "mise-config", path: file }], frameworks: [], packageManagers: []
+    }]});
+    const extracted = await extractEnvironmentRequirements(scan, undefined, { readFile: async p => contents.get(p) });
+    const byId = new Map(extracted.map(item => [item.entryId,item]));
+    expect(byId.get("runtime.node")?.versionConstraint).toBe("22.14.0");
+    expect(byId.get("runtime.python")?.versionConstraint).toBe("3.13.1");
+    expect(byId.get("runtime.rust")?.versionConstraint).toBe("1.85.0");
+    expect(JSON.stringify(extracted)).not.toContain("99.0.0");
+    expect(JSON.stringify(extracted)).not.toContain("node --version");
+  });
+
   it("extracts PHP runtime pins and Composer platform constraints", async () => {
     const root = await makeTempDir();
     const phpVersion = path.join(root, ".php-version");
