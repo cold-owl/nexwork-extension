@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -218,7 +218,7 @@ describe("ValidationEngine", () => {
     expect(report.checks.find((item) => item.id === "compiler-link-gcc")?.status).toBe("passed");
     expect(report.checks.find((item) => item.id === "compiler-clang")?.status).toBe("not-applicable");
     expect(runner.smokeSources).toHaveLength(1);
-    expect(await fs.stat(runner.smokeSources[0]!).then(() => true, () => false)).toBe(false);
+    expect(await stat(runner.smokeSources[0]!).then(() => true, () => false)).toBe(false);
   });
 
   it("distinguishes verified CMake build artifacts from empty metadata-only build dirs", async () => {
