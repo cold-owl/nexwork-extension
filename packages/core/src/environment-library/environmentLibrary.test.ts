@@ -40,6 +40,14 @@ describe("EnvironmentLibrary", () => {
     expect(ENVIRONMENT_CATALOG.some((entry) => entry.id === "package-manager.apk")).toBe(true);
     expect(ENVIRONMENT_CATALOG.some((entry) => entry.id === "runtime.dart")).toBe(true);
     expect(ENVIRONMENT_CATALOG.some((entry) => entry.id === "runtime.swift")).toBe(true);
+    for (const id of [
+      "language.zig", "language.nim", "language.ocaml", "language.clojure",
+      "language.erlang", "language.fsharp", "language.julia", "package-manager.nimble",
+      "package-manager.opam", "package-manager.clojure-cli", "package-manager.leiningen",
+      "package-manager.rebar3", "package-manager.julia", "build.dune", "build.zig"
+    ]) {
+      expect(ENVIRONMENT_CATALOG.some((entry) => entry.id === id)).toBe(true);
+    }
     expect(new Set(ENVIRONMENT_CATALOG.map((entry) => entry.id)).size)
       .toBe(ENVIRONMENT_CATALOG.length);
   });

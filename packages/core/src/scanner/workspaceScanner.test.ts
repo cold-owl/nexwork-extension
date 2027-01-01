@@ -474,7 +474,7 @@ describe("WorkspaceScanner", () => {
     ]));
     const managers = report.projects.flatMap((project) => project.packageManagers);
     expect(managers).toEqual(expect.arrayContaining([
-      "zig", "nimble", "dune", "clojure", "rebar3", "julia"
+      "nimble", "clojure", "rebar3", "julia"
     ]));
   });
 
