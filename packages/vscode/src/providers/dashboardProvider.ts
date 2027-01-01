@@ -635,7 +635,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
           targets.push({
             entryId,
             entryName: catalogEntry?.name ?? (operation.kind === "managed-runtime-install"
-              ? operation.tool === "rust" ? "Rust" : "Node.js"
+              ? operation.tool === "rust" ? "Rust" : operation.tool === "node" ? "Node.js" : "Python"
               : operation.displayName)
           });
         }
