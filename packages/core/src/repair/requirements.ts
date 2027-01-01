@@ -85,6 +85,7 @@ const LANGUAGE_TOOL_REQUIREMENTS: Readonly<Record<string, string>> = {
 };
 
 const MAX_MANIFEST_READS = 500;
+const MAX_MANIFEST_FILE_BYTES = 256 * 1024;
 const MAX_REQUIREMENTS = 200;
 
 /**
@@ -110,9 +111,11 @@ export async function extractEnvironmentRequirements(
     manifestReads += 1;
     const content = await readFile(filePath);
     // Custom readers (including VS Code's workspace.fs adapter) may not be
-    // natively cancellable. Check again before consuming their result.
+    // natively cancellable; apply the same size ceiling before parsing their result.
     throwIfAborted(signal, cancellationMessage);
-    return content;
+    return content && Buffer.byteLength(content, "utf8") <= MAX_MANIFEST_FILE_BYTES
+      ? content
+      : undefined;
   };
 
   const add = (
@@ -389,7 +392,7 @@ export async function detectRuntimeVersionConstraint(
     const content = await readFile(filePath);
     // Keep custom filesystem adapters under the same byte ceiling as the default reader.
     throwIfAborted(signal, cancellationMessage);
-    return content && Buffer.byteLength(content, "utf8") <= 256 * 1024 ? content : undefined;
+    return content && Buffer.byteLength(content, "utf8") <= MAX_MANIFEST_FILE_BYTES ? content : undefined;
   };
   for (const project of scanReport.projects) {
     throwIfAborted(signal, cancellationMessage);
@@ -610,7 +613,7 @@ function normalizeRubyVersionConstraint(value: string): string {
 
 async function defaultSafeReadFile(filePath: string): Promise<string | undefined> {
   try {
-    return await readUtf8FileBounded(filePath, 256 * 1024);
+    return await readUtf8FileBounded(filePath, MAX_MANIFEST_FILE_BYTES);
   } catch {
     return undefined;
   }
