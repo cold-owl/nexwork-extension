@@ -7,6 +7,8 @@ import type {
   SetupPlanAction
 } from "../planner/types.js";
 import { buildPackageCommand, normalizePinnedVersion, PROVISIONING_CATALOG } from "./provisioning.js";
+import { parseManagedToolVersions } from "../environment-library/versionManagers.js";
+import { buildManagedRuntimeInstallCommand, isExactManagedRuntimeVersion } from "./managedRuntime.js";
 import { ProcessRunner, redactSecrets } from "./processRunner.js";
 import { writeFileSafely } from "./safeFile.js";
 import { ValidationEngine } from "./validation.js";
@@ -96,6 +98,7 @@ export class OperationRegistry {
     this.register(compilerDetectionDefinition);
     this.register(pythonValidationDefinition);
     this.register(environmentProvisionDefinition);
+    this.register(managedRuntimeInstallDefinition);
   }
 
   register(definition: OperationDefinition): void {
@@ -1282,6 +1285,81 @@ function isErrorCode(error: unknown, code: string): boolean {
   return typeof error === "object" && error !== null &&
     "code" in error && error.code === code;
 }
+
+const managedRuntimeInstallDefinition: OperationDefinition = {
+  identifier: "managed-runtime-install",
+  inputSchema: "manager=rustup, tool=rust, exact version, cwd",
+  validate: (operation) => operation.kind === "managed-runtime-install" &&
+    operation.manager === "rustup" && operation.tool === "rust" &&
+    typeof operation.cwd === "string" && isExactManagedRuntimeVersion(operation.version),
+  requiredPermissions: ["network", "process-execution"],
+  riskClassification: "high",
+  preconditions: ["rustup executable is trusted", "exact stable version is pinned", "explicit approval covers this target"],
+  execute: async ({ action, workspaceRoot, processRunner, signal }) => {
+    const operation = action.operation;
+    if (operation.kind !== "managed-runtime-install") return blockedResult("Managed runtime input was invalid.");
+    let command: ReturnType<typeof buildManagedRuntimeInstallCommand>;
+    try { command = buildManagedRuntimeInstallCommand(operation); }
+    catch (error) { return blockedResult(error instanceof Error ? error.message : "Managed runtime target rejected."); }
+    const install = await processRunner.run({
+      executable: command.executable, args: command.args, cwd: operation.cwd, workspaceRoot,
+      timeoutMs: 15 * 60 * 1000, ...(signal ? { signal } : {})
+    });
+    const installStdout = redactSecrets(install.stdout), installStderr = redactSecrets(install.stderr);
+    if (install.status !== "succeeded") return {
+      status: install.status === "cancelled" ? "cancelled" : install.status === "blocked-by-policy" ? "blocked" : "failed",
+      commandCompleted: false, setupOperationCompleted: false, verificationStatus: "unavailable",
+      verificationDetails: "Rustup did not complete the requested install; verification was not attempted.",
+      ...(install.exitCode !== undefined ? { exitCode: install.exitCode } : {}),
+      durationMs: install.durationMs, stdout: installStdout, stderr: installStderr,
+      error: install.error ?? installStderr ?? `rustup exited with status ${install.status}.`, affectedFiles: []
+    };
+    const listing = await processRunner.run({
+      executable: "rustup", args: ["toolchain", "list"], cwd: operation.cwd, workspaceRoot,
+      timeoutMs: 15_000, ...(signal ? { signal } : {})
+    });
+    const listed = listing.status === "succeeded"
+      ? parseManagedToolVersions("rustup", listing.stdout + "\n" + listing.stderr) : [];
+    const installed = listed.some((entry) => entry.tool === "rust" && entry.state === "installed" &&
+      (entry.version === operation.version || entry.version.startsWith(`${operation.version}-`)));
+    if (listing.status !== "succeeded" || !installed) return {
+      status: listing.status === "cancelled" ? "cancelled" : "failed",
+      commandCompleted: true, setupOperationCompleted: false, verificationStatus: "failed",
+      verificationDetails: `rustup completed, but its installed-toolchain inventory did not confirm Rust ${operation.version}.`,
+      ...(install.exitCode !== undefined ? { exitCode: install.exitCode } : {}),
+      durationMs: install.durationMs + listing.durationMs,
+      stdout: [installStdout, redactSecrets(listing.stdout)].filter(Boolean).join("\n"),
+      stderr: [installStderr, redactSecrets(listing.stderr)].filter(Boolean).join("\n"),
+      error: listing.error ?? "Installed Rust toolchain could not be confirmed.", affectedFiles: []
+    };
+    const compiler = await processRunner.run({
+      executable: "rustup", args: ["run", operation.version, "rustc", "--version"],
+      cwd: operation.cwd, workspaceRoot, timeoutMs: 30_000, ...(signal ? { signal } : {})
+    });
+    const actualVersion = /rustc ([0-9]+[.][0-9]+[.][0-9]+)/u.exec(compiler.stdout + "\n" + compiler.stderr)?.[1];
+    const verified = compiler.status === "succeeded" && actualVersion === operation.version;
+    return {
+      status: verified ? "succeeded" : compiler.status === "cancelled" ? "cancelled" : "failed",
+      commandCompleted: true, setupOperationCompleted: verified,
+      verificationStatus: verified ? "verified" : "failed",
+      verificationDetails: verified
+        ? `rustup confirms Rust ${operation.version}; rustup run executed rustc at that exact version. The global default toolchain was not changed.`
+        : `rustup listed Rust ${operation.version}, but exact compiler verification failed (reported ${actualVersion ?? "no parseable version"}).`,
+      ...(install.exitCode !== undefined ? { exitCode: install.exitCode } : {}),
+      durationMs: install.durationMs + listing.durationMs + compiler.durationMs,
+      stdout: [installStdout, redactSecrets(listing.stdout), redactSecrets(compiler.stdout)].filter(Boolean).join("\n"),
+      stderr: [installStderr, redactSecrets(listing.stderr), redactSecrets(compiler.stderr)].filter(Boolean).join("\n"),
+      ...(!verified ? { error: compiler.error ?? "Rust compiler verification did not match the requested version." } : {}),
+      affectedFiles: []
+    };
+  },
+  expectedOutcomes: ["The exact Rust toolchain is installed in rustup and its compiler is executable at that version."],
+  postconditions: ["rustup toolchain list includes the exact toolchain.", "rustup run executes rustc at the exact requested version.", "The global default toolchain remains unchanged."],
+  timeoutMs: 15 * 60 * 1000,
+  cancellationBehavior: "Terminate rustup and preserve truthful partial-install state.",
+  recoveryStrategy: "No automatic rollback; uninstall the exact toolchain manually if required.",
+  resultSchema: "status, commandCompleted, setupOperationCompleted, verificationStatus, verificationDetails"
+};
 
 const environmentProvisionDefinition: OperationDefinition = {
   identifier: "environment-provision",

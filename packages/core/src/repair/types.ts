@@ -72,6 +72,13 @@ export interface ResolvedProviderInfo {
   version?: string;
 }
 
+export interface ResolvedManagedRuntimeProviderInfo {
+  manager: "rustup";
+  tool: "rust";
+  version: string;
+  versionManagerVersion?: string;
+}
+
 export interface ResolvedEnvironmentRequirement {
   id: string;
   entryId: string;
@@ -84,6 +91,7 @@ export interface ResolvedEnvironmentRequirement {
   installedVersion?: string;
   resolvedExecutable?: string;
   resolvedProvider?: ResolvedProviderInfo;
+  resolvedManagedRuntime?: ResolvedManagedRuntimeProviderInfo;
   alternatives: string[];
   dependsOn: string[];
   provenance: RequirementProvenance[];

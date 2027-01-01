@@ -5,6 +5,7 @@ import type {
   EnvironmentInventoryReport,
   EnvironmentPlatform
 } from "../environment-library/types.js";
+import { isExactManagedRuntimeVersion } from "../execution/managedRuntime.js";
 import {
   PROVISIONING_CATALOG,
   canPinExactVersion,
@@ -168,6 +169,19 @@ export function resolveRepairDependencies(
   for (const item of [...merged.values()].sort((a, b) => a.entryId.localeCompare(b.entryId))) {
     const constraintMerge = mergeVersionConstraints(item.constraints);
     const requestedExactVersion = resolveExactVersionConstraint(item.constraints);
+    const rustup = item.entryId === "runtime.rust"
+      ? input.inventory?.versionManagers?.find((manager) => manager.id === "rustup" && manager.status === "available")
+      : undefined;
+    const rustupHasRequestedVersion = Boolean(
+      rustup && requestedExactVersion && isExactManagedRuntimeVersion(requestedExactVersion) &&
+      rustup.managedVersions.some((managed) => managed.tool === "rust" && managed.state === "installed" &&
+        (managed.version === requestedExactVersion || managed.version.startsWith(`${requestedExactVersion}-`)))
+    );
+    const managedRuntime = rustup && requestedExactVersion &&
+      isExactManagedRuntimeVersion(requestedExactVersion) && !rustupHasRequestedVersion
+      ? { manager: "rustup" as const, tool: "rust" as const, version: requestedExactVersion,
+          ...(rustup.version ? { versionManagerVersion: rustup.version } : {}) }
+      : undefined;
     const probes = probesByEntry.get(item.entryId) ?? [];
     const nativeEvidence = input.inventory?.nativeEvidence?.find((evidence) => evidence.entryId === item.entryId);
     const providerCandidates = item.preferredProviderEntryId
@@ -190,7 +204,7 @@ export function resolveRepairDependencies(
           .filter((observation) => observation.source === "executable")
           .map((observation) => observation.name.toLowerCase())
       : undefined;
-    const providerEntryId = providerCandidates.find((entryId) => {
+    const providerEntryId = managedRuntime ? undefined : providerCandidates.find((entryId) => {
       const definition = provisioningMap.get(entryId);
       return Boolean(definition &&
         selectProvisioningPackageTarget(definition, input.platform, availableManagers));
@@ -262,6 +276,10 @@ export function resolveRepairDependencies(
         message: constraintMerge.reason,
         constraints: item.constraints
       });
+    } else if (managedRuntime && !(effectiveProbe && installedVersion &&
+      versionSatisfiesAllConstraints(installedVersion, item.constraints))) {
+      status = "missing";
+      reason = `Rust ${managedRuntime.version} is pinned but is not installed in rustup. Nexwork can install this exact toolchain without changing the global default toolchain.`;
     } else if (effectiveProbe && item.evidenceCaveat) {
       // Never claim a full SDK/native library is satisfied from a single executable on PATH.
       status = "manual";
@@ -389,6 +407,7 @@ export function resolveRepairDependencies(
       ...(installedVersion ? { installedVersion } : {}),
       ...(resolvedExecutable ? { resolvedExecutable } : {}),
       ...(resolvedProvider ? { resolvedProvider } : {}),
+      ...(managedRuntime ? { resolvedManagedRuntime: managedRuntime } : {}),
       alternatives: item.alternatives,
       dependsOn: item.dependsOn,
       provenance: item.provenance,
@@ -428,7 +447,7 @@ export function resolveRepairDependencies(
   for (const req of requirements) {
     actionInventoryFingerprints[req.id] = computeActionInventoryFingerprint(
       req.entryId,
-      req.resolvedProvider?.manager,
+      req.resolvedManagedRuntime?.manager ?? req.resolvedProvider?.manager,
       input.inventory,
       input.platform,
       architecture,
@@ -503,7 +522,7 @@ function blockUnresolvableDependents(
         .find(({ dependency }) =>
           !dependency ||
           (dependency.status !== "satisfied" &&
-            !(dependency.status === "missing" && dependency.resolvedProvider))
+            !(dependency.status === "missing" && (dependency.resolvedProvider || dependency.resolvedManagedRuntime)))
         );
       if (!blockingDependency) continue;
 
@@ -992,14 +1011,14 @@ export function computeActionInventoryFingerprint(
   const managerAvailable = manager
     ? relevantExecutables.some((obs) => obs.name === manager.toLowerCase())
     : null;
+  const versionManager = inventory?.versionManagers?.find((entry) => entry.id === manager);
+  const managedVersions = (versionManager?.managedVersions ?? [])
+    .map((entry) => ({ tool: entry.tool, version: entry.version, state: entry.state }))
+    .sort((a, b) => a.tool.localeCompare(b.tool) || a.version.localeCompare(b.version) || a.state.localeCompare(b.state));
   return createHash("sha256").update(JSON.stringify({
-    platform,
-    architecture,
-    entryId,
-    manager: manager ?? null,
-    managerAvailable,
-    relevantExecutables,
-    probes: relevantProbes
+    platform, architecture, entryId, manager: manager ?? null, managerAvailable,
+    versionManager: versionManager ? { status: versionManager.status, version: versionManager.version ?? null, managedVersions } : null,
+    relevantExecutables, probes: relevantProbes
   })).digest("hex");
 }
 
@@ -1021,7 +1040,13 @@ function computeInventoryFingerprint(
         version: p.version ?? null,
         resolvedExecutable: p.resolvedExecutable ?? null
       }))
-      .sort((a, b) => a.entryId.localeCompare(b.entryId) || a.probeId.localeCompare(b.probeId))
+      .sort((a, b) => a.entryId.localeCompare(b.entryId) || a.probeId.localeCompare(b.probeId)),
+    versionManagers: (inventory?.versionManagers ?? [])
+      .map((manager) => ({
+        id: manager.id, status: manager.status, version: manager.version ?? null,
+        managedVersions: manager.managedVersions.map((entry) => ({ tool: entry.tool, version: entry.version, state: entry.state }))
+          .sort((a, b) => a.tool.localeCompare(b.tool) || a.version.localeCompare(b.version) || a.state.localeCompare(b.state))
+      })).sort((a, b) => a.id.localeCompare(b.id))
   };
   return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
 }

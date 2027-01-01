@@ -156,6 +156,13 @@ export type ProposedOperation =
       probeIds: string[];
       cwd: string;
       version?: string;
+    }
+  | {
+      kind: "managed-runtime-install";
+      manager: "rustup";
+      tool: "rust";
+      version: string;
+      cwd: string;
     };
 
 export interface SetupDiagnostic {

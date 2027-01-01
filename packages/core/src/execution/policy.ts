@@ -135,7 +135,14 @@ export class ExecutionPolicy {
           networkAccess: "none",
           reason: "Manual review actions are not executable operations."
         };
-      case "environment-provision":
+      case "managed-runtime-install":
+        return {
+          allowed: true, category: "global-system-change", approvalRequirement: "explicit",
+          requiresNetwork: true, executesRepositoryCode: false, executesThirdPartyCode: true,
+          networkAccess: "required",
+          reason: `Installs exact Rust ${operation.version} through the already-installed rustup manager. It does not run project code, install plugins, change the global default, or edit PATH. Explicit approval and verification are required.`
+        };
+      case "environment-provision":      case "environment-provision":
         return {
           allowed: true,
           category: "global-system-change",

@@ -25,6 +25,7 @@ import type {
 import { throwIfAborted } from "../performance.js";
 import { randomBytes } from "node:crypto";
 import { buildPackageCommand, PROVISIONING_CATALOG } from "./provisioning.js";
+import { buildManagedRuntimeInstallCommand } from "./managedRuntime.js";
 import { assertRepairStateTransition } from "../repair/stateMachine.js";
 import type { RepairActionState } from "../repair/types.js";
 
@@ -212,7 +213,8 @@ export class ExecutionCoordinator {
         if (candidate?.operation.kind === "read-only-check" ||
             candidate?.operation.kind === "compiler-detection") {
           preflightActions.push(actionId);
-        } else if (candidate?.operation.kind === "environment-provision") {
+        } else if (candidate?.operation.kind === "environment-provision" ||
+            candidate?.operation.kind === "managed-runtime-install") {
           serialActions.push(actionId);
         } else {
           parallelActions.push(actionId);
@@ -504,7 +506,8 @@ export class ExecutionCoordinator {
 
     // Revalidate only this installer and its provider immediately before execution.
     // The complete workspace and dependency graph were already checked once at run entry.
-    if (action.operation.kind === "environment-provision") {
+    if (action.operation.kind === "environment-provision" ||
+        action.operation.kind === "managed-runtime-install") {
       const provisionStateIsCurrent = this.provisionActionStateValidator
         ? await this.provisionActionStateValidator(request.plan, action, signal)
         : this.planStateValidator
@@ -526,7 +529,7 @@ export class ExecutionCoordinator {
         });
         return result;
       }
-      if (action.operation.requiresElevation) {
+      if (action.operation.kind === "environment-provision" && action.operation.requiresElevation) {
         const hostElevated = this.options.isHostElevated
           ? this.options.isHostElevated()
           : (typeof process.getuid === "function" && process.getuid() === 0);
@@ -726,11 +729,15 @@ function createJournalRecord(
       provisionCommand = undefined;
     }
   }
+  const managedRuntimeCommand = operation.kind === "managed-runtime-install"
+    ? buildManagedRuntimeInstallCommand(operation) : undefined;
   const executable = operation.kind === "script-run"
     ? operation.packageManager
     : operation.kind === "environment-provision"
       ? (provisionCommand?.executable ?? operation.manager)
-      : operation.kind === "read-only-check" ||
+      : operation.kind === "managed-runtime-install"
+        ? managedRuntimeCommand?.executable
+        : operation.kind === "read-only-check" ||
           operation.kind === "build-validation" ||
           operation.kind === "python-validation"
         ? operation.executable
@@ -739,7 +746,9 @@ function createJournalRecord(
     ? ["run", operation.script]
     : operation.kind === "environment-provision"
       ? (provisionCommand?.args ?? [])
-      : operation.kind === "read-only-check" ||
+      : operation.kind === "managed-runtime-install"
+        ? (managedRuntimeCommand?.args ?? [])
+        : operation.kind === "read-only-check" ||
           operation.kind === "dependency-install" ||
           operation.kind === "build-validation" ||
           operation.kind === "python-validation"
@@ -751,7 +760,8 @@ function createJournalRecord(
     operation.kind === "script-run" ||
     operation.kind === "build-validation" ||
     operation.kind === "python-validation" ||
-    operation.kind === "environment-provision"
+    operation.kind === "environment-provision" ||
+    operation.kind === "managed-runtime-install"
     ? operation.cwd
     : action.targetProject;
   return {

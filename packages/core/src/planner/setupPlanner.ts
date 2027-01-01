@@ -19,7 +19,7 @@ import type {
 } from "../environment-library/types.js";
 import { findCatalogEntry } from "../environment-library/catalog.js";
 import { resolveEnvironmentPlatform } from "../environment-library/environmentLibrary.js";
-import { resolveRepairDependencies } from "../repair/resolver.js";
+import { computeActionInventoryFingerprint, resolveRepairDependencies } from "../repair/resolver.js";
 import { assertRepairStateTransition } from "../repair/stateMachine.js";
 import type {
   ExtractedEnvironmentRequirement,
@@ -257,20 +257,15 @@ export function createSetupPlan(
     });
     const provisionActionIds = new Map<string, string>();
     for (const req of resolution.requirements) {
-      if (req.status === "missing" && req.resolvedProvider) {
+      if (req.status === "missing" && (req.resolvedProvider || req.resolvedManagedRuntime)) {
         const actionId = createStableActionId(
           input.scanReport.workspaceRoot,
           input.scanReport.workspaceRoot,
           "provision-environment",
-          JSON.stringify([
-            req.entryId,
-            req.resolvedProvider.catalogEntryId,
-            platform,
-            req.resolvedProvider.manager,
-            req.resolvedProvider.packageId,
-            req.resolvedProvider.additionalPackageIds ?? [],
-            req.resolvedProvider.version ?? null
-          ])
+          JSON.stringify(req.resolvedManagedRuntime
+            ? [req.entryId, req.resolvedManagedRuntime.manager, req.resolvedManagedRuntime.tool, req.resolvedManagedRuntime.version]
+            : [req.entryId, req.resolvedProvider!.catalogEntryId, platform, req.resolvedProvider!.manager,
+                req.resolvedProvider!.packageId, req.resolvedProvider!.additionalPackageIds ?? [], req.resolvedProvider!.version ?? null])
         );
         provisionActionIds.set(req.entryId, actionId);
       }
@@ -281,7 +276,35 @@ export function createSetupPlan(
     };
     for (const req of resolution.requirements) {
       const actionId = provisionActionIds.get(req.entryId);
-      if (req.status === "missing" && req.resolvedProvider && actionId) {
+      if (req.status === "missing" && req.resolvedManagedRuntime && actionId) {
+        const managed = req.resolvedManagedRuntime;
+        actionInventoryFingerprints[actionId] = computeActionInventoryFingerprint(
+          req.entryId, managed.manager, input.environmentInventory, platform, architecture,
+          resolution.pathFingerprint, req.alternatives
+        );
+        const prerequisites = req.dependsOn.map((depId) => provisionActionIds.get(depId))
+          .filter((id): id is string => Boolean(id));
+        const operation: SetupPlanAction["operation"] = {
+          kind: "managed-runtime-install", manager: managed.manager, tool: managed.tool,
+          version: managed.version, cwd: input.scanReport.workspaceRoot
+        };
+        if (!actions.some((candidate) => candidate.id === actionId)) {
+          actions.push(createAction({
+            id: actionId, type: "provision-environment",
+            title: `Install Rust ${managed.version} with rustup`,
+            explanation: req.reason,
+            targetWorkspace: input.scanReport.workspaceRoot,
+            targetProject: input.scanReport.workspaceRoot,
+            ecosystem: "rust", risk: "high", approval: "explicit", prerequisites,
+            expectedOutcome: `Rust ${managed.version} will be installed into rustup and verified. The global default toolchain and PATH will not be changed.`,
+            operation, affectedFiles: [], reversibility: "partially-reversible",
+            rollbackStrategy: `No automatic rollback. To remove this exact toolchain later, use rustup toolchain uninstall ${managed.version}; Nexwork does not change the global default.`,
+            diagnostic: { status: "confirmed", evidence: req.provenance.map((item) => item.detail), source: "scan" },
+            excludable: true, optional: req.optional
+          }));
+        }
+        actionStates[actionId] = "planned";
+      } else if (req.status === "missing" && req.resolvedProvider && actionId) {
         const reqFp = resolution.actionInventoryFingerprints[req.id];
         if (reqFp) {
           actionInventoryFingerprints[actionId] = reqFp;
