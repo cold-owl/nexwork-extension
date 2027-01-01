@@ -1546,6 +1546,8 @@ function describeOperation(operation: SetupPlanAction["operation"]): string {
       return "Writes only the exact approved project-local file content after hash verification.";
     case "manual-review":
       return "No executable operation is performed.";
+    case "managed-runtime-install":
+      return `Installs the exact Rust ${operation.version} toolchain through the already-detected rustup manager after explicit approval. The fixed command does not run project code, install plugins, change the default toolchain, or edit PATH. Post-install verification is required.`;
     case "environment-provision": {
       const packageIds = [operation.packageId, ...(operation.additionalPackageIds ?? [])].join(", ");
       return operation.requiresElevation
