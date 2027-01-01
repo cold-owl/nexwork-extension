@@ -111,3 +111,6 @@ Native artifact evidence remains unverified presence data. Nexwork does not yet 
 
 
 The C/C++ compiler preflight also attempts to compile and link a fixed generated smoke program in an OS temporary directory, then removes the temporary files. This verifies that a compiler can produce a linked executable; it does not verify linkage against project-specific libraries such as OpenSSL, Qt, Boost, SDL or CUDA.
+
+
+C/C++ compiler validation now distinguishes version detection from a successful generated compiler/linker smoke build. It does not validate native library linkage or ABI compatibility; those remain future work.

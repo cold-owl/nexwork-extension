@@ -86,3 +86,6 @@ Native-library and SDK artifact discovery is still presence-only. A discovered h
 
 
 C/C++ compiler validation now goes beyond `--version`: it compiles and links a fixed, generated one-function smoke program in an OS temporary directory and removes the temporary source/output afterward. No project source, CMake scripts, headers or project build commands are executed by this check. This validates the compiler/linker toolchain only; it does not prove that a separately discovered native library or SDK can be included, linked, or used by a project.
+
+
+C/C++ toolchain preflight is implemented separately from native-library verification. The generated smoke test proves that an allowlisted compiler can produce a linked executable; it does not include or link OpenSSL, Boost, Eigen, Qt, SDL, CUDA or platform SDKs. Header/library discovery remains presence-only, and library/SDK-specific compile/link and ABI tests remain future work.
