@@ -238,6 +238,75 @@ describe("managed Node.js runtime repair planning", () => {
   });
 });
 
+describe("managed Python runtime repair planning", () => {
+  it("plans an explicitly approved exact Python install through an available uv manager", () => {
+    const root = "/workspace/python-app";
+    const inventory = {
+      ...makeInventory(root, [
+        { entryId: "runtime.python", entryName: "Python", probeId: "python", status: "unavailable" },
+        { entryId: "runtime.python", entryName: "Python", probeId: "python3", status: "unavailable" }
+      ]),
+      observations: [{ name: "uv", source: "executable" as const, location: "/home/user/.local/bin/uv" }],
+      versionManagers: [{
+        id: "uv", name: "uv", probeId: "uv", status: "available" as const,
+        version: "0.9.5", resolvedExecutable: "/home/user/.local/bin/uv",
+        managedVersions: [], summary: "No uv-managed Python versions found."
+      }]
+    };
+    const plan = new SetupPlanner().generateUnifiedPlan({
+      scanReport: makeScanReport(root), dependencyAnalysis: makeDeps(), environmentInventory: inventory,
+      requirements: [makeReq("runtime.python", "Python", {
+        versionConstraint: "3.12.8",
+        provenance: [{
+          source: "version-file", location: ".python-version", versionConstraint: "3.12.8",
+          detail: "Project pins Python 3.12.8."
+        }]
+      })],
+      platform: "linux", architecture: "x64"
+    });
+    const action = plan.actions.find((candidate) => candidate.operation.kind === "managed-runtime-install");
+    expect(action?.approval).toBe("explicit");
+    expect(action?.risk).toBe("high");
+    expect(action?.operation).toMatchObject({
+      kind: "managed-runtime-install", entryId: "runtime.python",
+      manager: "uv", tool: "python", version: "3.12.8", cwd: root
+    });
+    expect(plan.actions.some((candidate) => candidate.operation.kind === "environment-provision")).toBe(false);
+    expect(plan.repair?.requirements.find((candidate) => candidate.entryId === "runtime.python")?.resolvedManagedRuntime)
+      .toMatchObject({ entryId: "runtime.python", manager: "uv", tool: "python", version: "3.12.8" });
+  });
+
+  it("does not reinstall a Python version already managed by uv when it is not active on PATH", () => {
+    const root = "/workspace/python-app";
+    const inventory = {
+      ...makeInventory(root, [
+        { entryId: "runtime.python", entryName: "Python", probeId: "python", status: "unavailable" },
+        { entryId: "runtime.python", entryName: "Python", probeId: "python3", status: "unavailable" }
+      ]),
+      observations: [{ name: "uv", source: "executable" as const, location: "/home/user/.local/bin/uv" }],
+      versionManagers: [{
+        id: "uv", name: "uv", probeId: "uv", status: "available" as const,
+        version: "0.9.5", resolvedExecutable: "/home/user/.local/bin/uv",
+        managedVersions: [{ tool: "python", version: "3.12.8", state: "installed" as const }],
+        summary: "One uv-managed Python version."
+      }]
+    };
+    const result = resolveRepairDependencies({
+      platform: "linux",
+      inventory,
+      requirements: [makeReq("runtime.python", "Python", {
+        versionConstraint: "3.12.8",
+        provenance: [{
+          source: "version-file", location: ".python-version", versionConstraint: "3.12.8",
+          detail: "Project pins Python 3.12.8."
+        }]
+      })]
+    });
+    expect(result.requirements[0]?.status).toBe("manual");
+    expect(result.requirements[0]?.resolvedManagedRuntime).toBeUndefined();
+  });
+});
+
 describe("repair state machine", () => {
   it("allows valid lifecycle transitions and rejects invalid terminal regressions", () => {
     expect(canTransitionRepairState("planned", "approved")).toBe(true);
