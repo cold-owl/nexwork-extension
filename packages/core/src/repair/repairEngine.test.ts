@@ -1047,6 +1047,35 @@ describe("requirement extraction", () => {
     expect(readCount).toBe(500);
   });
 
+  it("rejects oversized manifest text returned by custom filesystem adapters", async () => {
+    const root = await makeTempDir();
+    const manifest = path.join(root, "package.json");
+    const oversized = JSON.stringify({ engines: { node: "22.14.0" } })
+      .padEnd(256 * 1024 + 1, " ");
+    const scan = makeScanReport(root, {
+      projects: [{
+        root,
+        languages: [],
+        manifests: [{ kind: "package-json", path: manifest }],
+        frameworks: [],
+        packageManagers: []
+      }]
+    });
+
+    const extracted = await extractEnvironmentRequirements(scan, undefined, {
+      readFile: async () => oversized
+    });
+    const runtime = extracted.find((requirement) => requirement.entryId === "runtime.node");
+    const targetedVersion = await detectRuntimeVersionConstraint(scan, "runtime.node", {
+      readFile: async () => oversized
+    });
+
+    expect(runtime).toBeDefined();
+    expect(runtime?.versionConstraint).toBeUndefined();
+    expect(runtime?.provenance.every((item) => !item.versionConstraint)).toBe(true);
+    expect(targetedVersion).toBeUndefined();
+  });
+
   it("requires a C++ compiler rather than accepting a C-only GCC installation", async () => {
     const root = await makeTempDir();
     const scan = makeScanReport(root, {
