@@ -129,7 +129,7 @@ describe("managed runtime install command", () => {
       entryId: "runtime.python", manager: "uv", tool: "python", version: "3.12.8"
     })).toEqual({
       executable: "uv",
-      args: ["run", "--no-project", "--no-sync", "--no-python-downloads", "--no-config", "--python", "3.12.8", "--", "python", "--version"]
+      args: ["run", "--no-project", "--no-sync", "--no-python-downloads", "--no-config", "--no-env-file", "--managed-python", "--python", "3.12.8", "--", "python", "--version"]
     });
     expect(() => buildManagedRuntimeInstallCommand({
       entryId: "runtime.rust", manager: "rustup", tool: "rust", version: "stable"
@@ -251,7 +251,7 @@ describe("OperationRegistry", () => {
         process.stdout.write("installed");
       } else if (args.join(" ") === "python list --only-installed --managed-python --no-config --output-format json") {
         process.stdout.write(JSON.stringify([{ implementation: "cpython", version: "3.12.8" }]));
-      } else if (args.join(" ") === "run --no-project --no-sync --no-python-downloads --no-config --python 3.12.8 -- python --version") {
+      } else if (args.join(" ") === "run --no-project --no-sync --no-python-downloads --no-config --no-env-file --managed-python --python 3.12.8 -- python --version") {
         process.stdout.write("Python 3.12.8");
       } else {
         process.exit(9);
