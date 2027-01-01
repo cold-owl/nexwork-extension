@@ -1215,6 +1215,7 @@ describe("requirement extraction", () => {
     const byId = new Map(extracted.map((requirement) => [requirement.entryId, requirement]));
 
     for (const entryId of [
+      "runtime.java",
       "build.zig",
       "build.dune",
       "package-manager.nimble",
@@ -1245,6 +1246,11 @@ describe("requirement extraction", () => {
     expect(byId.get("package-manager.rebar3")?.provenance).toEqual(expect.arrayContaining([
       expect.objectContaining({ manifestKind: "erlang-rebar", location: path.join(root, "rebar.config") }),
       expect.objectContaining({ manifestKind: "erlang-rebar", location: path.join(root, "rebar.lock") })
+    ]));
+    expect(byId.get("runtime.java")?.optional).toBe(false);
+    expect(byId.get("runtime.java")?.provenance).toEqual(expect.arrayContaining([
+      expect.objectContaining({ manifestKind: "clojure-deps" }),
+      expect.objectContaining({ manifestKind: "leiningen" })
     ]));
     expect(byId.get("build.zig")?.category).toBe("build-system");
     expect(byId.get("build.dune")?.category).toBe("build-system");
