@@ -207,6 +207,29 @@ describe("ProcessRunner", () => {
     expect(redacted).not.toContain("secret");
   });
 
+  it("passes the user's normal home directory but still filters unrelated environment variables", async () => {
+    const root = await fixture();
+    const scriptPath = await script(
+      root,
+      "process.stdout.write(JSON.stringify({home: process.env.HOME ?? process.env.USERPROFILE ?? 'none', secret: process.env.NEXWORK_TEST_SECRET ?? 'none'}))"
+    );
+    process.env.NEXWORK_TEST_SECRET = "do-not-inherit";
+    try {
+      const result = await runner().run({
+        executable: process.execPath,
+        args: [scriptPath],
+        cwd: root,
+        workspaceRoot: root
+      });
+      expect(JSON.parse(result.stdout)).toEqual({
+        home: process.env.HOME ?? process.env.USERPROFILE ?? "none",
+        secret: "none"
+      });
+    } finally {
+      delete process.env.NEXWORK_TEST_SECRET;
+    }
+  });
+
   it("does not inherit unallowlisted environment variables", async () => {
     const root = await fixture();
     const scriptPath = await script(

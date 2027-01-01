@@ -115,6 +115,8 @@ const DEFAULT_ENV_ALLOWLIST = [
   "PATHEXT",
   "TEMP",
   "TMP",
+  "HOME",
+  "USERPROFILE",
   "LANG",
   "LC_ALL",
   "INCLUDE",
