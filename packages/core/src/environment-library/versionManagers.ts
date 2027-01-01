@@ -12,7 +12,7 @@ export const VERSION_MANAGER_DEFINITIONS: readonly VersionManagerDefinition[] = 
   { id: "pyenv", name: "pyenv", probeId: "pyenv", executable: "pyenv", listArgs: ["versions", "--bare"], platforms: ["linux", "macos"], description: "Installed Python versions managed by pyenv." },
   { id: "volta", name: "Volta", probeId: "volta", executable: "volta", listArgs: ["list", "all", "--format", "plain"], description: "Toolchain versions managed by Volta." },
   { id: "rustup", name: "rustup", probeId: "rustup", executable: "rustup", listArgs: ["toolchain", "list"], description: "Installed Rust toolchains managed by rustup." },
-  { id: "uv", name: "uv", probeId: "uv", executable: "uv", listArgs: ["python", "list", "--only-installed", "--managed-python", "--output-format", "json"], description: "Python versions installed and managed by uv, excluding system interpreters." }
+  { id: "uv", name: "uv", probeId: "uv", executable: "uv", listArgs: ["python", "list", "--only-installed", "--managed-python", "--no-config", "--output-format", "json"], description: "Python versions installed and managed by uv, excluding system interpreters." }
 ] as const;
 
 const TOOL_KEYS: Readonly<Record<string,string>> = {
