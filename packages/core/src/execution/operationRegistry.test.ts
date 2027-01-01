@@ -122,6 +122,15 @@ describe("managed runtime install command", () => {
     expect(buildManagedRuntimeVerificationCommand({
       entryId: "runtime.node", manager: "fnm", tool: "node", version: "22.14.0"
     })).toEqual({ executable: "fnm", args: ["exec", "--using", "22.14.0", "node", "--version"] });
+    expect(buildManagedRuntimeInstallCommand({
+      entryId: "runtime.python", manager: "uv", tool: "python", version: "3.12.8"
+    })).toEqual({ executable: "uv", args: ["python", "install", "3.12.8", "--no-bin", "--no-progress"] });
+    expect(buildManagedRuntimeVerificationCommand({
+      entryId: "runtime.python", manager: "uv", tool: "python", version: "3.12.8"
+    })).toEqual({
+      executable: "uv",
+      args: ["run", "--no-project", "--no-sync", "--no-python-downloads", "--python", "3.12.8", "--", "python", "--version"]
+    });
     expect(() => buildManagedRuntimeInstallCommand({
       entryId: "runtime.rust", manager: "rustup", tool: "rust", version: "stable"
     })).toThrow(/exact stable semantic version/);
@@ -230,6 +239,40 @@ describe("OperationRegistry", () => {
       if (previousCorepack === undefined) delete process.env.FNM_COREPACK_ENABLED;
       else process.env.FNM_COREPACK_ENABLED = previousCorepack;
     }
+  });
+
+  it("installs and independently verifies an exact uv-managed Python runtime without PATH changes", async () => {
+    const root = await fixture();
+    const commands = await commandDirectory(root);
+    await fakeCommand(commands, "uv", `
+      const args = process.argv.slice(2);
+      if (args[0] === "python" && args[1] === "install" && args[2] === "3.12.8" &&
+          args.includes("--no-bin") && args.includes("--no-progress")) {
+        process.stdout.write("installed");
+      } else if (args.join(" ") === "python list --only-installed --managed-python --output-format json") {
+        process.stdout.write(JSON.stringify([{ implementation: "cpython", version: "3.12.8" }]));
+      } else if (args.join(" ") === "run --no-project --no-sync --no-python-downloads --python 3.12.8 -- python --version") {
+        process.stdout.write("Python 3.12.8");
+      } else {
+        process.exit(9);
+      }
+    `);
+    const setupAction = action(root, {
+      kind: "managed-runtime-install",
+      entryId: "runtime.python",
+      manager: "uv",
+      tool: "python",
+      version: "3.12.8",
+      cwd: root
+    });
+    const result = await new OperationRegistry().execute(
+      setupAction.operation,
+      registryContext(root, runner(root, commands, ["uv"]), setupAction)
+    );
+    expect(result.status).toBe("succeeded");
+    expect(result.commandCompleted).toBe(true);
+    expect(result.verificationStatus).toBe("verified");
+    expect(result.verificationDetails).toContain("no global Python alias or PATH entry was created");
   });
 
   it("fails Node.js verification if fnm executes a different runtime version", async () => {
