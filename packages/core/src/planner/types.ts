@@ -164,6 +164,14 @@ export type ProposedOperation =
       tool: "rust";
       version: string;
       cwd: string;
+    }
+  | {
+      kind: "managed-runtime-install";
+      entryId: "runtime.node";
+      manager: "fnm";
+      tool: "node";
+      version: string;
+      cwd: string;
     };
 
 export interface SetupDiagnostic {
