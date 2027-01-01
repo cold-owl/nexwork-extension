@@ -178,6 +178,10 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     windows: { manager: "winget", packageId: "DenoLand.Deno", versionStrategy: "winget-exact" },
     macos: { manager: "brew", packageId: "deno" }
   } },
+  { entryId: "runtime.dart", displayName: "Dart SDK", packages: {
+    windows: { manager: "winget", packageId: "Google.DartSDK", versionStrategy: "winget-exact" },
+    macos: { manager: "brew", packageId: "dart-sdk" }
+  } },
   { entryId: "build.cmake", displayName: "CMake", packages: {
     windows: { manager: "winget", packageId: "Kitware.CMake", versionStrategy: "winget-exact" },
     linux: { manager: "apt-get", packageId: "cmake", requiresElevation: true, versionStrategy: "apt-exact" },
