@@ -700,7 +700,11 @@ function addEnvironmentTemplateAction(
   scanReport: ScanReport
 ): void {
   const references = scanReport.metadata?.environmentVariableReferences ?? [];
-  if (references.length === 0) return;
+  if (references.length === 0 ||
+      scanReport.truncated ||
+      scanReport.warnings.some((warning) =>
+        warning.message.toLowerCase().includes("environment-variable reference inspection")
+      )) return;
 
   const variableNames = [...new Set(references.map((reference) => reference.name))].sort();
   const existingTemplateNames = new Set(
