@@ -43,7 +43,7 @@ Add a catalogue entry when Nexwork can identify the thing by deterministic evide
 
 PATH discovery inspects a bounded number of PATH directories and entries. It records executable filenames and paths; it does not execute files while discovering them. On POSIX, executable permissions are checked. File symlink targets may be resolved for executable discovery; workspace tree symlinks remain excluded from the workspace scanner.
 
-Environment inventory records variable names only. It never records values, contents of `.env` files, credentials or private keys. A variable name can be evidence for a toolchain (for example `JAVA_HOME` or `ANDROID_SDK_ROOT`), but it is not proof that the corresponding SDK is complete or usable.
+Environment inventory records variable names only. It never records values, contents of `.env` files, credentials or private keys. The workspace scanner also detects a bounded set of static environment-variable references in supported source/configuration files (for example `process.env.NAME`, `os.getenv("NAME")` and `${NAME}`); it stores only the variable name and source-file location. This heuristic does not execute code, read `.env` values, or claim a reference is mandatory. A variable name can be evidence for a toolchain (for example `JAVA_HOME` or `ANDROID_SDK_ROOT`), but it is not proof that the corresponding SDK is complete or usable.
 
 ## Read-only probes
 

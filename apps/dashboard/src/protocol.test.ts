@@ -74,7 +74,7 @@ const dependencies = {
 };
 
 describe("dashboard messaging protocol", () => {
-  it("accepts a valid scan result with dependency analysis", () => {
+  it("accepts a valid scan result with dependency analysis and bounded environment references", () => {
     expect(isIncomingMessage({ type: "scan-result", report, dependencies, plan })).toBe(true);
     expect(isIncomingMessage({
       type: "scan-result",
@@ -82,6 +82,30 @@ describe("dashboard messaging protocol", () => {
       dependencies,
       plan
     })).toBe(true);
+    expect(isIncomingMessage({
+      type: "scan-result",
+      report: {
+        ...report,
+        metadata: {
+          typescriptConfigs: [], ciWorkflows: [], documentationDirs: [],
+          environmentVariableReferences: [{ name: "DATABASE_URL", location: "/workspace/src/server.ts" }]
+        }
+      },
+      dependencies,
+      plan
+    })).toBe(true);
+    expect(isIncomingMessage({
+      type: "scan-result",
+      report: {
+        ...report,
+        metadata: {
+          typescriptConfigs: [], ciWorkflows: [], documentationDirs: [],
+          environmentVariableReferences: [{ name: "DATABASE_URL" }]
+        }
+      },
+      dependencies,
+      plan
+    })).toBe(false);
   });
 
   it("accepts version-manager inventory and distinguishes selected from installed versions", () => {

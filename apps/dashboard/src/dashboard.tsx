@@ -405,7 +405,7 @@ function Dashboard(): ReactElement {
               </div>
               <div className="advanced-section-body">
               <p className="muted-summary">
-                Read-only evidence combines project manifests, PATH executables and environment-variable names. A catalogue match alone does not prove a tool is installed; successful probes confirm the selected executable.
+                Read-only evidence combines project manifests, PATH executables, environment-template keys and static environment-variable references in source/configuration files. These references are hints, not proof that a variable is required or configured; successful probes confirm the selected executable.
               </p>
               <div className="environment-host-summary" aria-label="Host and PATH inventory">
                 <span>Extension runtime <strong>{environmentInventory.hostPlatform ?? "unknown"} · {environmentInventory.runtimeArchitecture ?? "unknown"}</strong></span>
@@ -620,7 +620,7 @@ function Dashboard(): ReactElement {
                 </details>
               )}
               <p className="muted-summary">
-                Discovery reads executable names and environment-variable names only. It never records environment-variable values or runs unknown executables. Catalogue-only entries provide guidance; OS-wide installation is not yet supported.
+                Discovery records executable names, environment-variable names and static source/configuration references only. It never reads `.env` values, records secrets, evaluates project code or runs unknown executables. Static references are bounded and may be incomplete.
               </p>
               </div>
             </section>

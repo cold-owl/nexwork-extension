@@ -15,6 +15,7 @@ Nexwork is a VS Code extension for preparing and maintaining the tools a project
 - Source and manifest detection for JavaScript/TypeScript, Python, C/C++, Java, Rust, Go, C#, PHP, Ruby, Dart, Kotlin, Swift, Scala, Elixir, Haskell, Lua, Perl, R, SQL, shell and PowerShell
 - Deterministic Environment Knowledge Library with 100+ catalogue entries across runtimes, package managers, compilers, build systems, SDKs, libraries, frameworks, databases, services and developer tools
 - Bounded, read-only PATH inventory with executable suffix handling, version-suffixed toolchain matching (for example Python 3.x and versioned compiler binaries), PATH precedence/shadowing conflicts, missing/inaccessible directory reporting, best-effort user/system scope hints, and environment-variable-name inventory (values are never persisted)
+- Bounded static environment-variable reference discovery across supported source/configuration files; stores only referenced variable names and file locations, never values, using low-resource-aware file/byte limits
 - Host platform and extension-runtime architecture reporting, with selected toolchain versions and exact executable paths
 - Bounded extra version probes for shadowed PATH candidates, using only registered read-only commands and normal executable trust checks
 - Bounded native-development artifact evidence for OpenSSL, Boost, Eigen, Qt, SDL, CUDA and Windows SDK headers, libraries and package metadata; evidence is explicitly unverified and never substitutes for compile/link checks

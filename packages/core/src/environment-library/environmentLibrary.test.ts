@@ -270,6 +270,18 @@ describe("EnvironmentLibrary", () => {
     expect(result.warnings.some((warning) => warning.includes("missing"))).toBe(true);
   });
 
+  it("includes static source environment-variable references without retaining source values", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "server.ts"), "const connection = process.env.DATABASE_URL;\\n");
+    const scan = await new WorkspaceScanner().scan(root);
+    const inventory = buildEnvironmentInventory(scan);
+    const reference = inventory.observations.find((item) =>
+      item.name === "DATABASE_URL" && item.source === "environment-variable"
+    );
+    expect(reference?.location).toBe(path.join(root, "server.ts"));
+    expect(JSON.stringify(inventory)).not.toContain("private-database-password");
+  });
+
   it("collects environment variable names without collecting values", async () => {
     const result = await discoverPathExecutables({
       environment: {

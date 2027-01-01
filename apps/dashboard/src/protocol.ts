@@ -110,6 +110,7 @@ export interface WorkspaceMetadata {
   ciWorkflows: string[];
   documentationDirs: string[];
   environmentVariableNames?: string[];
+  environmentVariableReferences?: Array<{ name: string; location: string }>;
   environmentMarkers?: string[];
 }
 
@@ -728,6 +729,10 @@ function isWorkspaceMetadata(value: unknown): value is WorkspaceMetadata {
     isStringArray(value.ciWorkflows) &&
     isStringArray(value.documentationDirs) &&
     (value.environmentVariableNames === undefined || isStringArray(value.environmentVariableNames)) &&
+    (value.environmentVariableReferences === undefined ||
+      (Array.isArray(value.environmentVariableReferences) && value.environmentVariableReferences.every((reference) =>
+        isRecord(reference) && typeof reference.name === "string" && typeof reference.location === "string"
+      ))) &&
     (value.environmentMarkers === undefined || isStringArray(value.environmentMarkers));
 }
 

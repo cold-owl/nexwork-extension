@@ -586,6 +586,13 @@ export function createProjectEnvironmentObservations(
       location: scanReport.workspaceRoot
     });
   }
+  for (const reference of scanReport.metadata?.environmentVariableReferences ?? []) {
+    observations.push({
+      name: reference.name,
+      source: "environment-variable",
+      location: reference.location
+    });
+  }
   for (const project of dependencyAnalysis?.projects ?? []) {
     if (project.packageManager !== "unknown" && project.packageManager !== "multiple") {
       observations.push({
