@@ -145,8 +145,12 @@ describe("ToolchainProbe", () => {
       "  major: \"1\"",
       "  minor: \"38\"",
       "  gitVersion: v1.38.0"
-    ].join("\\n"))).toBe("1.38.0");
-    expect(parseVersionOutput("kubectl", "clientVersion:\\n  major: \"1\"\\n  minor: \"38\"")).toBeUndefined();
+    ].join("\n"))).toBe("1.38.0");
+    expect(parseVersionOutput("kubectl", [
+      "clientVersion:",
+      "  major: \"1\"",
+      "  minor: \"38\""
+    ].join("\n"))).toBeUndefined();
   });
 
 
