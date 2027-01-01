@@ -285,24 +285,21 @@ export function createSetupPlan(
         const prerequisites = req.dependsOn.map((depId) => provisionActionIds.get(depId))
           .filter((id): id is string => Boolean(id));
         const operation: SetupPlanAction["operation"] = {
-          kind: "managed-runtime-install", entryId: managed.entryId,
+          kind: "managed-runtime-install", entryId: "runtime.rust",
           manager: managed.manager, tool: managed.tool,
           version: managed.version, cwd: input.scanReport.workspaceRoot
         };
         if (!actions.some((candidate) => candidate.id === actionId)) {
           actions.push(createAction({
             id: actionId, type: "provision-environment",
-            title: `Install ${managed.tool === "rust" ? "Rust" : "Node.js"} ${managed.version} with ${managed.manager}`,
+            title: `Install Rust ${managed.version} with rustup`,
             explanation: req.reason,
             targetWorkspace: input.scanReport.workspaceRoot,
             targetProject: input.scanReport.workspaceRoot,
-            ecosystem: managed.tool === "rust" ? "rust" : "javascript",
-            risk: "high", approval: "explicit", prerequisites,
-            expectedOutcome: `${managed.tool === "rust" ? "Rust" : "Node.js"} ${managed.version} will be installed into ${managed.manager} and verified without changing the active toolchain or PATH.`,
+            ecosystem: "rust", risk: "high", approval: "explicit", prerequisites,
+            expectedOutcome: `Rust ${managed.version} will be installed into rustup and verified. The global default toolchain and PATH will not be changed.`,
             operation, affectedFiles: [], reversibility: "partially-reversible",
-            rollbackStrategy: managed.manager === "rustup"
-              ? `No automatic rollback. To remove this exact toolchain later, use rustup toolchain uninstall ${managed.version}.`
-              : `No automatic rollback. To remove this exact runtime later, use fnm uninstall ${managed.version}.`,
+            rollbackStrategy: `No automatic rollback. To remove this exact toolchain later, use rustup toolchain uninstall ${managed.version}; Nexwork does not change the global default.`,
             diagnostic: { status: "confirmed", evidence: req.provenance.map((item) => item.detail), source: "scan" },
             excludable: true, optional: req.optional
           }));
@@ -1551,9 +1548,7 @@ function describeOperation(operation: SetupPlanAction["operation"]): string {
     case "manual-review":
       return "No executable operation is performed.";
     case "managed-runtime-install":
-      return operation.manager === "rustup"
-        ? `Installs the exact Rust ${operation.version} toolchain through the already-detected rustup manager after explicit approval. The fixed command does not run project code, install plugins, change the default toolchain, or edit PATH. Post-install verification is required.`
-        : `Installs the exact Node.js ${operation.version} runtime through the already-detected fnm manager after explicit approval. The fixed command does not switch the active version, enable Corepack, modify shell configuration or edit PATH. Verification runs only node --version inside fnm exec.`;
+      return `Installs the exact Rust ${operation.version} toolchain through the already-detected rustup manager after explicit approval. The fixed command does not run project code, install plugins, change the default toolchain, or edit PATH. Post-install verification is required.`;
     case "environment-provision": {
       const packageIds = [operation.packageId, ...(operation.additionalPackageIds ?? [])].join(", ");
       return operation.requiresElevation

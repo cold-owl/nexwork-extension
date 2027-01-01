@@ -140,9 +140,7 @@ export class ExecutionPolicy {
           allowed: true, category: "global-system-change", approvalRequirement: "explicit",
           requiresNetwork: true, executesRepositoryCode: false, executesThirdPartyCode: true,
           networkAccess: "required",
-          reason: operation.manager === "rustup"
-            ? `Installs exact Rust ${operation.version} through the already-installed rustup manager. It does not run project code, install plugins, change the global default, or edit PATH. Explicit approval and verification are required.`
-            : `Installs exact Node.js ${operation.version} through the already-installed fnm manager. It does not run project code, enable Corepack, change the active version, or edit PATH. Explicit approval and verification are required.`
+          reason: `Installs exact Rust ${operation.version} through the already-installed rustup manager. It does not run project code, install plugins, change the global default, or edit PATH. Explicit approval and verification are required.`
         };
       case "environment-provision":
         return {
