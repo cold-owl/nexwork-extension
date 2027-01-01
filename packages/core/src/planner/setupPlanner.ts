@@ -285,7 +285,8 @@ export function createSetupPlan(
         const prerequisites = req.dependsOn.map((depId) => provisionActionIds.get(depId))
           .filter((id): id is string => Boolean(id));
         const operation: SetupPlanAction["operation"] = {
-          kind: "managed-runtime-install", manager: managed.manager, tool: managed.tool,
+          kind: "managed-runtime-install", entryId: "runtime.rust",
+          manager: managed.manager, tool: managed.tool,
           version: managed.version, cwd: input.scanReport.workspaceRoot
         };
         if (!actions.some((candidate) => candidate.id === actionId)) {

@@ -632,12 +632,14 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
         probeIdsToRun.add(probeId);
         const targets = entryByProbe.get(probeId) ?? [];
         if (!targets.some((item) => item.entryId === entryId)) {
-          targets.push({ entryId, entryName: catalogEntry?.name ?? operation.displayName });
+          targets.push({
+            entryId,
+            entryName: catalogEntry?.name ?? (operation.kind === "managed-runtime-install" ? "Rust" : operation.displayName)
+          });
         }
         entryByProbe.set(probeId, targets);
       }
     }
-    const providerEntryId = operation.catalogEntryId ?? operation.entryId;
     if (operation.kind === "environment-provision") {
       for (const probeId of operation.probeIds) {
         probeIdsToRun.add(probeId);

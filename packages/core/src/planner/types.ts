@@ -159,6 +159,7 @@ export type ProposedOperation =
     }
   | {
       kind: "managed-runtime-install";
+      entryId: "runtime.rust";
       manager: "rustup";
       tool: "rust";
       version: string;

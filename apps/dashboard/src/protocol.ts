@@ -944,9 +944,10 @@ function isProposedOperation(value: unknown): value is ProposedOperation {
     return value.manager === "rustup" && value.tool === "rust" &&
       typeof value.version === "string" &&
       /^(?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)$/u.test(value.version) &&
+      value.entryId === "runtime.rust" &&
       typeof value.cwd === "string";
   }
-  if (value.kind === "environment-provision") {  if (value.kind === "environment-provision") {
+  if (value.kind === "environment-provision") {
     return typeof value.entryId === "string" &&
       typeof value.displayName === "string" &&
       (value.platform === "windows" || value.platform === "linux" || value.platform === "macos") &&
