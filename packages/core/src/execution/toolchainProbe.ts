@@ -256,6 +256,7 @@ export function parseVersionOutput(tool: string, output: string): string | undef
     git: /^git version\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/imu,
     docker: /^Docker version\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/imu,
     terraform: /^Terraform v?([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/imu,
+    kubectl: /(?:gitVersion|Client Version):\s*v?([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/iu,
     psql: /\(PostgreSQL\)\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/iu,
     composer: /^Composer version\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/imu,
     bundle: /^Bundler version\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/imu

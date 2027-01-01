@@ -252,8 +252,7 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
       { manager: "zypper", packageId: "sqlite3", requiresElevation: true },
       { manager: "apk", packageId: "sqlite", requiresElevation: true }
     ]
-  } }
-
+  } },
   { entryId: "runtime.bun", displayName: "Bun", packages: {
     windows: { manager: "winget", packageId: "Oven-sh.Bun", versionStrategy: "winget-exact" },
     macos: { manager: "brew", packageId: "bun" }
