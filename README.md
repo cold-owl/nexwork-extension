@@ -40,7 +40,7 @@ Nexwork is a VS Code extension for preparing and maintaining the tools a project
 - Plan stale detection tied to scanner, dependency, and environment-inventory state fingerprints
 - Secure editor-independent process runner with structured arguments, allowlisted environment, timeouts and cancellation
 - Read-only version probes for supported runtimes, package managers (including Zypper and Alpine apk), compilers, build tools, SDK utilities, databases and developer tools
-- Curated Linux installation adapters for APT, DNF, Pacman, Zypper and Alpine apk for selected runtimes/build tools; exact semantic-version pins use provider-specific selectors on curated WinGet, APT, DNF and Zypper mappings, with post-install verification and no fallback to unpinned latest versions; current WinGet exact-pin mappings include Node.js, Python 3.14.x, Temurin JDK, Go, .NET SDK, CMake, LLVM/Clang, Ninja and Deno
+- Curated Linux installation adapters for APT, DNF, Pacman, Zypper and Alpine apk for selected runtimes/build tools; exact semantic-version pins use provider-specific selectors on curated WinGet, APT, DNF and Zypper mappings, with post-install verification and no fallback to unpinned latest versions; current WinGet exact-pin mappings include Node.js, Python 3.14.x, Temurin JDK, Go, .NET SDK, CMake, LLVM/Clang, Ninja, Deno and Dart
 - Policy-bound approvals, execution coordinator, persistent redacted operation journal, and recovery snapshots
 - Setup Center execution status, preflight, approval, cancellation, and history controls
 - Fixture-based scanner tests
