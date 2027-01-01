@@ -4,6 +4,14 @@ on:
   push:
   pull_request:
 
+# Keep only the newest verification run for a branch or pull request.
+concurrency:
+  group: nexwork-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   verify:
     strategy:
