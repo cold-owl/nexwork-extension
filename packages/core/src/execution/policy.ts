@@ -142,7 +142,9 @@ export class ExecutionPolicy {
           networkAccess: "required",
           reason: operation.manager === "rustup"
             ? `Installs exact Rust ${operation.version} through the already-installed rustup manager. It does not run project code, install plugins, change the global default, or edit PATH. Explicit approval and verification are required.`
-            : `Installs exact Node.js ${operation.version} through the already-installed fnm manager. It does not run project code, enable Corepack, change the active version, or edit PATH. Explicit approval and verification are required.`
+            : operation.manager === "fnm"
+              ? `Installs exact Node.js ${operation.version} through the already-installed fnm manager. It does not run project code, enable Corepack, change the active version, or edit PATH. Explicit approval and verification are required.`
+              : `Installs exact Python ${operation.version} into the existing uv-managed Python directory with --no-bin. It does not create global Python aliases, modify PATH, sync project dependencies, or run project code. Explicit approval and verification are required.`
         };
       case "environment-provision":
         return {
