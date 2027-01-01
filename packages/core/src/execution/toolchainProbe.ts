@@ -18,7 +18,7 @@ export interface ToolchainProbeOptions {
   processRunner?: ProcessRunner;
 }
 
-export export const TOOLCHAIN_DEFINITIONS: Readonly<Record<string, ToolchainDefinition>> = {
+export const TOOLCHAIN_DEFINITIONS: Readonly<Record<string, ToolchainDefinition>> = {
   node: { tool: "node", executable: "node", args: ["--version"] },
   nodejs: { tool: "nodejs", executable: "nodejs", args: ["--version"] },
   python: { tool: "python", executable: "python", args: ["--version"] },
