@@ -35,8 +35,31 @@ const BUILD_TOOL_MANIFESTS: Readonly<Record<string, string>> = {
   cmake: "build.cmake",
   "cmake-presets": "build.cmake",
   makefile: "build.make",
+  "zig-build": "build.zig",
+  "ocaml-dune": "build.dune",
   bazel: "build.bazel",
   "bazel-version": "build.bazel"
+};
+
+const PACKAGE_MANAGER_MANIFEST_ENTRIES: Readonly<Record<string, string>> = {
+  nimble: "package-manager.nimble",
+  "ocaml-opam": "package-manager.opam",
+  "clojure-deps": "package-manager.clojure-cli",
+  leiningen: "package-manager.leiningen",
+  "erlang-rebar": "package-manager.rebar3",
+  "julia-project": "package-manager.julia",
+  "julia-manifest": "package-manager.julia"
+};
+
+const LANGUAGE_TOOL_REQUIREMENTS: Readonly<Record<string, string>> = {
+  zig: "language.zig",
+  nim: "language.nim",
+  ocaml: "language.ocaml",
+  clojure: "language.clojure",
+  julia: "language.julia",
+  scala: "language.scala",
+  elixir: "language.elixir",
+  haskell: "language.haskell"
 };
 
 const MAX_MANIFEST_READS = 500;
@@ -203,6 +226,34 @@ export async function extractEnvironmentRequirements(
           detail: `vcpkg manifest detected at ${path.basename(manifest.path)}.`
         });
       }
+    }
+
+    // Package managers/build frontends detected from explicit project manifests.
+    // These requirements are inventory/probe inputs; unsupported installers remain manual.
+    for (const manifest of project.manifests) {
+      throwIfAborted(signal, cancellationMessage);
+      const packageManagerEntryId = PACKAGE_MANAGER_MANIFEST_ENTRIES[manifest.kind];
+      if (packageManagerEntryId) {
+        add(packageManagerEntryId, {
+          source: "manifest",
+          location: manifest.path,
+          projectRoot: project.root,
+          manifestKind: manifest.kind,
+          detail: `Detected ${path.basename(manifest.path)} for the project toolchain.`
+        });
+      }
+    }
+
+    // Languages with registered read-only probes but no existing runtime mapping.
+    for (const language of allLanguages) {
+      const languageEntryId = LANGUAGE_TOOL_REQUIREMENTS[language];
+      if (!languageEntryId) continue;
+      add(languageEntryId, {
+        source: "manifest",
+        location: project.root,
+        projectRoot: project.root,
+        detail: `Detected ${language} source files or project metadata; verify the matching compiler/runtime.`
+      }, { optional: true });
     }
 
     // Native C/C++ compiler requirement (explicit alternatives, never silently guessed)
