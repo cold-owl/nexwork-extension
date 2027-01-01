@@ -1,5 +1,7 @@
 export { ENVIRONMENT_CATALOG, findCatalogEntry, matchesCatalogProjectFile, matchesProjectFileMarker } from "./catalog.js";
 export { probeNativeDevelopmentEvidence } from "./nativeEvidence.js";
+export { inspectVersionManagers, parseManagedToolVersions, VERSION_MANAGER_DEFINITIONS } from "./versionManagers.js";
+export type { VersionManagerDefinition } from "./versionManagers.js";
 export type { NativeEvidenceProbeOptions } from "./nativeEvidence.js";
 export {
   EnvironmentLibrary,
@@ -34,6 +36,9 @@ export type {
   PathExecutableConflict,
   NativeDevelopmentEvidence,
   NativeDevelopmentEvidenceStatus,
+  ManagedToolVersion,
+  ManagedToolVersionState,
+  VersionManagerInventoryEntry,
   ExistingOperationKind,
   PathExecutableInventory,
   ResolvedEnvironmentGuide,

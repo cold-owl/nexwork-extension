@@ -1,0 +1,103 @@
+import type { EnvironmentInventoryReport, EnvironmentPlatform, ManagedToolVersion, VersionManagerInventoryEntry } from "./types.js";
+import type { ToolchainProbe } from "../execution/toolchainProbe.js";
+
+export interface VersionManagerDefinition {
+  id: string; name: string; probeId: string; executable: string;
+  listArgs: readonly string[]; platforms?: readonly EnvironmentPlatform[]; description: string;
+}
+export const VERSION_MANAGER_DEFINITIONS: readonly VersionManagerDefinition[] = [
+  { id: "mise", name: "mise", probeId: "mise", executable: "mise", listArgs: ["ls", "--installed", "--json"], description: "Installed runtimes and tools managed by mise." },
+  { id: "asdf", name: "asdf", probeId: "asdf", executable: "asdf", listArgs: ["current"], platforms: ["linux", "macos"], description: "Runtime versions selected by asdf." },
+  { id: "fnm", name: "Fast Node Manager", probeId: "fnm", executable: "fnm", listArgs: ["list"], description: "Installed Node.js versions managed by fnm." },
+  { id: "pyenv", name: "pyenv", probeId: "pyenv", executable: "pyenv", listArgs: ["versions", "--bare"], platforms: ["linux", "macos"], description: "Installed Python versions managed by pyenv." },
+  { id: "volta", name: "Volta", probeId: "volta", executable: "volta", listArgs: ["list", "all", "--format", "plain"], description: "Toolchain versions managed by Volta." },
+  { id: "rustup", name: "rustup", probeId: "rustup", executable: "rustup", listArgs: ["toolchain", "list"], description: "Installed Rust toolchains managed by rustup." },
+  { id: "uv", name: "uv", probeId: "uv", executable: "uv", listArgs: ["python", "list", "--only-installed", "--output-format", "json"], description: "Installed Python interpreters visible to uv." }
+] as const;
+
+const TOOL_KEYS: Readonly<Record<string,string>> = {
+  node:"node",nodejs:"node",npm:"npm",pnpm:"pnpm",yarn:"yarn",bun:"bun",
+  python:"python",cpython:"python",pypy:"python",rust:"rust",rustc:"rust",cargo:"rust",
+  golang:"go",go:"go",java:"java",jdk:"java",ruby:"ruby",php:"php",dart:"dart",
+  flutter:"flutter",swift:"swift",deno:"deno",dotnet:"dotnet",".net":"dotnet"
+};
+function isRecord(v:unknown):v is Record<string,unknown>{return typeof v==="object"&&v!==null&&!Array.isArray(v);}
+function version(v:unknown):string|undefined {
+  if(typeof v!=="string")return undefined;
+  const s=v.trim().replace(/^v(?=\d)/u,"");
+  return /^[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}$/u.test(s)?s:undefined;
+}
+function tool(v:unknown):string|undefined{return typeof v==="string"?TOOL_KEYS[v.trim().toLowerCase()]:undefined;}
+function add(out:ManagedToolVersion[],seen:Set<string>,t:string|undefined,v:string|undefined,state:ManagedToolVersion["state"]):void {
+  if(!t||!v)return;const key=t+"\0"+v+"\0"+state;if(!seen.has(key)){seen.add(key);out.push({tool:t,version:v,state});}
+}
+export function parseManagedToolVersions(id:string,output:string):ManagedToolVersion[] {
+  const out:ManagedToolVersion[]=[],seen=new Set<string>();
+  if(id==="mise"||id==="uv"){
+    let data:unknown;try{data=JSON.parse(output);}catch{return out;}
+    if(id==="uv"){
+      const rows=Array.isArray(data)?data:isRecord(data)&&Array.isArray(data.interpreters)?data.interpreters:[];
+      for(const row of rows)if(isRecord(row))add(out,seen,tool(row.implementation)??"python",version(row.version),"installed");
+      return out;
+    }
+    const addRow=(key:unknown,row:unknown)=>{
+      if(typeof row==="string"){add(out,seen,tool(key),version(row),"installed");return;}
+      if(!isRecord(row))return;
+      add(out,seen,tool(key),version(row.version),"installed");
+      if(Array.isArray(row.versions))for(const v of row.versions){if(typeof v==="string")add(out,seen,tool(key),version(v),"installed");else if(isRecord(v))add(out,seen,tool(key),version(v.version),"installed");}
+    };
+    if(Array.isArray(data)){for(const row of data)if(isRecord(row))addRow(row.tool??row.name??row.plugin,row);}
+    else if(isRecord(data))for(const [key,row]of Object.entries(data)){if(Array.isArray(row))row.forEach(v=>addRow(key,v));else addRow(key,row);}
+    return out;
+  }
+  if(id==="asdf"){
+    for(const line of output.split(/\r?\n/u)){const s=line.trim();if(!s||/no version set|not installed/iu.test(s))continue;const cols=s.split(/\s+/u);if(cols.length>1)add(out,seen,tool(cols[0]),version(cols[1]),"selected");}
+    return out;
+  }
+  if(id==="fnm"){
+    for(const line of output.split(/\r?\n/u))for(const v of line.match(/\bv?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\b/gu)??[])add(out,seen,"node",version(v),"installed");
+    return out;
+  }
+  if(id==="pyenv"){
+    for(const line of output.split(/\r?\n/u)){const v=version(line);if(v&&/^\d+(?:\.\d+){1,3}(?:[-+][0-9A-Za-z.-]+)?$/u.test(v))add(out,seen,"python",v,"installed");}
+    return out;
+  }
+  if(id==="volta"){
+    const re=/\b(node|npm|pnpm|yarn|bun|deno)\s*@?\s*v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b/giu;
+    for(const m of output.matchAll(re))add(out,seen,tool(m[1]),version(m[2]),"installed");
+    return out;
+  }
+  if(id==="rustup"){
+    for(const line of output.split(/\r?\n/u)){const v=/^\s*([A-Za-z0-9][A-Za-z0-9._-]*)/u.exec(line)?.[1];if(v&&!/no active toolchain/iu.test(line))add(out,seen,"rust",version(v),"installed");}
+  }
+  return out;
+}
+function normalizedName(name:string,platform:EnvironmentPlatform):string{return(platform==="windows"?name.replace(/\.(?:exe|cmd|bat)$/iu,""):name).trim().toLowerCase();}
+export async function inspectVersionManagers(inventory:EnvironmentInventoryReport,root:string,probe:ToolchainProbe,platform:EnvironmentPlatform,signal?:AbortSignal):Promise<VersionManagerInventoryEntry[]> {
+  const seen=new Set(inventory.observations.filter(x=>x.source==="executable").map(x=>normalizedName(x.name,platform)));
+  const definitions=VERSION_MANAGER_DEFINITIONS.filter(x=>(!x.platforms||x.platforms.includes(platform))&&seen.has(x.executable));
+  const results:VersionManagerInventoryEntry[]=[];
+  for(const def of definitions){
+    if(signal?.aborted){const e=new Error("Version manager inventory cancelled.");e.name="AbortError";throw e;}
+    const managerProbe=await probe.probeTool(def.probeId,root,undefined,signal);
+    const base:VersionManagerInventoryEntry={
+      id:def.id,name:def.name,probeId:def.probeId,status:managerProbe.status,
+      ...(managerProbe.version?{version:managerProbe.version}:{}),
+      ...(managerProbe.resolvedExecutable?{resolvedExecutable:managerProbe.resolvedExecutable}:{}),
+      managedVersions:[],
+      summary:managerProbe.status==="available"?def.description:`${def.name} version probe reported ${managerProbe.status}.`,
+      ...(managerProbe.error?{error:managerProbe.error}:{})
+    };
+    if(managerProbe.status!=="available"){results.push(base);continue;}
+    const listing=await probe.probeOperation({kind:"read-only-check",executable:def.executable,args:[...def.listArgs],cwd:root},root,undefined,signal);
+    if(listing.exitCode!==0||(listing.status!=="available"&&listing.status!=="unknown")){
+      results.push({...base,status:listing.status,summary:`${def.name} version listing failed.`,...(listing.error?{error:listing.error}:{})});
+      continue;
+    }
+    const output=listing.stdout+"\n"+listing.stderr;
+    const managedVersions=parseManagedToolVersions(def.id,output);
+    const unreadable=output.trim().length>0&&managedVersions.length===0;
+    results.push({...base,managedVersions,summary:unreadable?`${def.name} list output was not recognised; no versions were inferred.`:managedVersions.length?`${def.name} reports ${managedVersions.length} managed version(s).`:`${def.name} reported no installed versions.`,...(unreadable?{error:"Manager output was not recognised by the bounded parser."}:{})});
+  }
+  return results;
+}

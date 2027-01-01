@@ -179,6 +179,26 @@ export type NativeDevelopmentEvidenceStatus =
   | "link-metadata-only"
   | "not-found";
 
+export type ManagedToolVersionState = "installed" | "selected";
+
+export interface ManagedToolVersion {
+  tool: string;
+  version: string;
+  state: ManagedToolVersionState;
+}
+
+export interface VersionManagerInventoryEntry {
+  id: string;
+  name: string;
+  probeId: string;
+  status: ToolchainStatus;
+  version?: string;
+  resolvedExecutable?: string;
+  managedVersions: ManagedToolVersion[];
+  summary: string;
+  error?: string;
+}
+
 export interface NativeDevelopmentEvidence {
   entryId: string;
   entryName: string;
@@ -199,6 +219,7 @@ export interface EnvironmentInventoryReport {
   observations: EnvironmentObservation[];
   probes: EnvironmentProbeResult[];
   nativeEvidence?: NativeDevelopmentEvidence[];
+  versionManagers?: VersionManagerInventoryEntry[];
   pathDirectories?: PathDirectoryObservation[];
   pathConflicts?: PathExecutableConflict[];
   matches: EnvironmentMatchGroup[];
