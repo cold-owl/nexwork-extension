@@ -1293,11 +1293,19 @@ function isErrorCode(error: unknown, code: string): boolean {
 const managedRuntimeInstallDefinition: OperationDefinition = {
   identifier: "managed-runtime-install",
   inputSchema: "rustup/rust exact Rust version or fnm/node exact Node.js version, cwd",
-  validate: (operation) => operation.kind === "managed-runtime-install" &&
-    typeof operation.cwd === "string" &&
-    isExactManagedRuntimeVersion(operation.version) &&
-    ((operation.entryId === "runtime.rust" && operation.manager === "rustup" && operation.tool === "rust") ||
-     (operation.entryId === "runtime.node" && operation.manager === "fnm" && operation.tool === "node")),
+  validate: (operation) => {
+    if (operation.kind !== "managed-runtime-install" ||
+        typeof operation.cwd !== "string" ||
+        !isExactManagedRuntimeVersion(operation.version)) return false;
+    switch (operation.entryId) {
+      case "runtime.rust":
+        return operation.manager === "rustup" && operation.tool === "rust";
+      case "runtime.node":
+        return operation.manager === "fnm" && operation.tool === "node";
+      default:
+        return false;
+    }
+  },
   requiredPermissions: ["network", "process-execution"],
   riskClassification: "high",
   preconditions: [

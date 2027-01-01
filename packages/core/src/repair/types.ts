@@ -72,12 +72,9 @@ export interface ResolvedProviderInfo {
   version?: string;
 }
 
-export interface ResolvedManagedRuntimeProviderInfo {
-  manager: "rustup";
-  tool: "rust";
-  version: string;
-  versionManagerVersion?: string;
-}
+export type ResolvedManagedRuntimeProviderInfo =
+  | { entryId: "runtime.rust"; manager: "rustup"; tool: "rust"; version: string; versionManagerVersion?: string }
+  | { entryId: "runtime.node"; manager: "fnm"; tool: "node"; version: string; versionManagerVersion?: string };
 
 export interface ResolvedEnvironmentRequirement {
   id: string;

@@ -31,5 +31,6 @@ export type {
   RequirementProvenance,
   RequirementStatus,
   ResolvedEnvironmentRequirement,
+  ResolvedManagedRuntimeProviderInfo,
   ResolvedProviderInfo
 } from "./types.js";
