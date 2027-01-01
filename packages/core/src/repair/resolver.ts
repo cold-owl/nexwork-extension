@@ -1017,7 +1017,12 @@ export function computeActionInventoryFingerprint(
     .sort((a, b) => a.tool.localeCompare(b.tool) || a.version.localeCompare(b.version) || a.state.localeCompare(b.state));
   return createHash("sha256").update(JSON.stringify({
     platform, architecture, entryId, manager: manager ?? null, managerAvailable,
-    versionManager: versionManager ? { status: versionManager.status, version: versionManager.version ?? null, managedVersions } : null,
+    versionManager: versionManager ? {
+      status: versionManager.status,
+      version: versionManager.version ?? null,
+      resolvedExecutable: versionManager.resolvedExecutable ?? null,
+      managedVersions
+    } : null,
     relevantExecutables, probes: relevantProbes
   })).digest("hex");
 }
@@ -1044,6 +1049,7 @@ function computeInventoryFingerprint(
     versionManagers: (inventory?.versionManagers ?? [])
       .map((manager) => ({
         id: manager.id, status: manager.status, version: manager.version ?? null,
+        resolvedExecutable: manager.resolvedExecutable ?? null,
         managedVersions: manager.managedVersions.map((entry) => ({ tool: entry.tool, version: entry.version, state: entry.state }))
           .sort((a, b) => a.tool.localeCompare(b.tool) || a.version.localeCompare(b.version) || a.state.localeCompare(b.state))
       })).sort((a, b) => a.id.localeCompare(b.id))

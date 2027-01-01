@@ -283,6 +283,41 @@ describe("dependency resolution", () => {
     expect(res.requirements[0]?.status).toBe("unresolved");
   });
 
+  it("invalidates managed-runtime actions when the selected version-manager executable changes", () => {
+    const inventory = {
+      ...makeInventory("/workspace/rust-app", [
+        { entryId: "runtime.rust", entryName: "Rust", probeId: "rustc", status: "unavailable" }
+      ]),
+      observations: [
+        { name: "rustup", source: "executable" as const, location: "/home/user/.cargo/bin/rustup" },
+        { name: "rustup", source: "executable" as const, location: "/usr/bin/rustup" }
+      ],
+      versionManagers: [{
+        id: "rustup",
+        name: "rustup",
+        probeId: "rustup",
+        status: "available" as const,
+        version: "1.28.1",
+        resolvedExecutable: "/home/user/.cargo/bin/rustup",
+        managedVersions: [],
+        summary: "No managed toolchains found."
+      }]
+    };
+    const initial = computeActionInventoryFingerprint(
+      "runtime.rust", "rustup", inventory, "linux", "x64", computePathFingerprint(inventory)
+    );
+    const changedSelection = {
+      ...inventory,
+      versionManagers: [{
+        ...inventory.versionManagers[0]!,
+        resolvedExecutable: "/usr/bin/rustup"
+      }]
+    };
+    expect(computeActionInventoryFingerprint(
+      "runtime.rust", "rustup", changedSelection, "linux", "x64", computePathFingerprint(changedSelection)
+    )).not.toBe(initial);
+  });
+
   it("tracks action-relevant inventory fingerprints separately from unrelated changes", () => {
     const baseInv = {
       ...makeInventory("C:\\workspace", [
