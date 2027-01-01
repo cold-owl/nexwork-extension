@@ -15,6 +15,9 @@ export interface ScannerOptions {
   maxDepth?: number;
   maxDirectoryEntries?: number;
   maxMetadataFileBytes?: number;
+  maxEnvironmentSourceFiles?: number;
+  maxEnvironmentSourceFileBytes?: number;
+  maxEnvironmentSourceBytes?: number;
   maxNestedProjectProbeEntries?: number;
   maxNestedProjectProbeDirectories?: number;
   profile?: PerformanceProfile;
@@ -144,6 +147,14 @@ const PROJECT_MANIFEST_NAMES = new Set([
   ".env.template"
 ]);
 
+const ENVIRONMENT_REFERENCE_EXTENSIONS = new Set([
+  ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts",
+  ".py", ".rs", ".go", ".rb", ".php", ".java", ".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh",
+  ".cs", ".dart", ".swift", ".kt", ".kts", ".scala", ".sc", ".ex", ".exs", ".lua", ".pl", ".pm",
+  ".r", ".sh", ".bash", ".zsh", ".ps1", ".psm1", ".yaml", ".yml", ".toml", ".tf"
+]);
+const MAX_ENVIRONMENT_VARIABLE_REFERENCES = 2_048;
+
 const LANGUAGE_EXTENSIONS: Readonly<Record<string, Language>> = {
   ".js": "javascript",
   ".jsx": "javascript",
@@ -211,6 +222,18 @@ export class WorkspaceScanner {
     const maxDepth = this.options.maxDepth ?? budget.maxScanDepth;
     const maxDirectoryEntries = this.options.maxDirectoryEntries ?? budget.maxDirectoryEntries;
     const maxMetadataFileBytes = this.options.maxMetadataFileBytes ?? budget.maxMetadataFileBytes;
+    const maxEnvironmentSourceFiles = Number.isSafeInteger(this.options.maxEnvironmentSourceFiles) &&
+      (this.options.maxEnvironmentSourceFiles ?? 0) > 0
+      ? this.options.maxEnvironmentSourceFiles!
+      : budget.maxEnvironmentSourceFiles;
+    const maxEnvironmentSourceFileBytes = Number.isSafeInteger(this.options.maxEnvironmentSourceFileBytes) &&
+      (this.options.maxEnvironmentSourceFileBytes ?? 0) > 0
+      ? this.options.maxEnvironmentSourceFileBytes!
+      : budget.maxEnvironmentSourceFileBytes;
+    const maxEnvironmentSourceBytes = Number.isSafeInteger(this.options.maxEnvironmentSourceBytes) &&
+      (this.options.maxEnvironmentSourceBytes ?? 0) > 0
+      ? this.options.maxEnvironmentSourceBytes!
+      : budget.maxEnvironmentSourceBytes;
     const maxNestedProjectProbeEntries = Number.isSafeInteger(this.options.maxNestedProjectProbeEntries) &&
       (this.options.maxNestedProjectProbeEntries ?? 0) > 0
       ? this.options.maxNestedProjectProbeEntries!
@@ -224,7 +247,11 @@ export class WorkspaceScanner {
     const ciWorkflows = new Set<string>();
     const documentationDirs = new Set<string>();
     const environmentVariableNames = new Set<string>();
+    const environmentVariableReferences = new Map<string, { name: string; location: string }>();
     const environmentMarkers = new Set<string>();
+    let environmentSourceFilesScanned = 0;
+    let environmentSourceBytesRead = 0;
+    let environmentReferenceScanTruncated = false;
     let filesScanned = 0;
     let directoriesScanned = 0;
     let directoryLimitReached = false;
@@ -236,6 +263,16 @@ export class WorkspaceScanner {
     let nestedProjectProbeDirectoriesRemaining = maxNestedProjectProbeDirectories;
     let nestedProjectProbeLimitWarningEmitted = false;
     let truncated = false;
+    const markEnvironmentReferenceScanTruncated = (location: string): void => {
+      if (!environmentReferenceScanTruncated) {
+        warnings.push({
+          path: location,
+          message: "Static environment-variable reference inspection reached a resource limit; some source/configuration files may not have been inspected."
+        });
+      }
+      environmentReferenceScanTruncated = true;
+      truncated = true;
+    };
 
     const visit = async (directory: string, depth: number): Promise<void> => {
       throwIfAborted(signal, "Workspace scan cancelled.");
@@ -360,6 +397,35 @@ export class WorkspaceScanner {
           ciWorkflows.add(entryPath);
         }
         const extension = path.extname(entry.name).toLowerCase();
+        if (ENVIRONMENT_REFERENCE_EXTENSIONS.has(extension)) {
+          const remainingBytes = maxEnvironmentSourceBytes - environmentSourceBytesRead;
+          if (environmentSourceFilesScanned >= maxEnvironmentSourceFiles ||
+              remainingBytes <= 0 ||
+              environmentVariableReferences.size >= MAX_ENVIRONMENT_VARIABLE_REFERENCES) {
+            markEnvironmentReferenceScanTruncated(entryPath);
+          } else {
+            environmentSourceFilesScanned += 1;
+            try {
+              const sourceContent = await readUtf8FileBounded(
+                entryPath,
+                Math.min(maxEnvironmentSourceFileBytes, remainingBytes)
+              );
+              environmentSourceBytesRead += Buffer.byteLength(sourceContent, "utf8");
+              for (const name of extractEnvironmentVariableReferences(sourceContent, extension)) {
+                const key = `${entryPath}\\0${name.toLowerCase()}`;
+                if (!environmentVariableReferences.has(key)) {
+                  if (environmentVariableReferences.size >= MAX_ENVIRONMENT_VARIABLE_REFERENCES) {
+                    markEnvironmentReferenceScanTruncated(entryPath);
+                    break;
+                  }
+                  environmentVariableReferences.set(key, { name, location: entryPath });
+                }
+              }
+            } catch {
+              markEnvironmentReferenceScanTruncated(entryPath);
+            }
+          }
+        }
         const language = LANGUAGE_EXTENSIONS[extension];
         if (!language && matchesCatalogProjectFile(lowerFileName)) environmentMarkers.add(entryPath);
         if (language) {
@@ -376,6 +442,8 @@ export class WorkspaceScanner {
     const projectList = mergeNestedProjects(projects);
     const manifestPaths = new Set(projectList.flatMap((project) => project.manifests.map((manifest) => manifest.path)));
     const discoveredEnvironmentMarkers = [...environmentMarkers].filter((markerPath) => !manifestPaths.has(markerPath)).sort();
+    const discoveredEnvironmentVariableReferences = [...environmentVariableReferences.values()]
+      .sort((left, right) => left.location.localeCompare(right.location) || left.name.localeCompare(right.name));
     const confirmedLanguages = [...languages].sort();
     const inferredLanguages = [...new Set(
       projectList.flatMap((project) => project.inferredLanguages ?? [])
@@ -387,7 +455,8 @@ export class WorkspaceScanner {
       confirmedLanguages,
       warnings,
       [...environmentVariableNames].sort(),
-      discoveredEnvironmentMarkers
+      discoveredEnvironmentMarkers,
+      discoveredEnvironmentVariableReferences
     );
 
     return {
@@ -407,6 +476,9 @@ export class WorkspaceScanner {
         ciWorkflows: [...ciWorkflows].sort(),
         documentationDirs: [...documentationDirs].sort(),
         environmentVariableNames: [...environmentVariableNames].sort(),
+        ...(discoveredEnvironmentVariableReferences.length > 0
+          ? { environmentVariableReferences: discoveredEnvironmentVariableReferences }
+          : {}),
         environmentMarkers: discoveredEnvironmentMarkers
       }
     };
@@ -503,6 +575,66 @@ function extractEnvironmentVariableNames(content: string): string[] {
     if (!trimmed || trimmed.startsWith("#")) continue;
     const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/u.exec(trimmed);
     if (match?.[1]) names.add(match[1]);
+  }
+  return [...names].sort();
+}
+
+function extractEnvironmentVariableReferences(content: string, extension: string): string[] {
+  const names = new Set<string>();
+  const collect = (pattern: RegExp): void => {
+    pattern.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(content)) !== null) {
+      const name = match[1];
+      if (name && name.length <= 128) names.add(name);
+    }
+  };
+
+  const isJavaScript = [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"].includes(extension);
+  if (isJavaScript) {
+    collect(/\bprocess\s*\.\s*env\s*(?:\?\.)?\s*([A-Z_][A-Z0-9_]*)\b/gu);
+    collect(/\bprocess\s*\.\s*env\s*\[\s*["']([A-Z_][A-Z0-9_]*)["']\s*\]/gu);
+    collect(/\bimport\s*\.\s*meta\s*\.\s*env\s*(?:\?\.)?\s*([A-Z_][A-Z0-9_]*)\b/gu);
+    collect(/\bimport\s*\.\s*meta\s*\.\s*env\s*\[\s*["']([A-Z_][A-Z0-9_]*)["']\s*\]/gu);
+  }
+  if (extension === ".py") {
+    collect(/\bos\s*\.\s*getenv\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+    collect(/\bos\s*\.\s*environ\s*(?:\.\s*get\s*\()?\s*\[\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+    collect(/\bos\s*\.\s*environ\s*\.\s*get\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+  }
+  if (extension === ".go") collect(/\bos\s*\.\s*Getenv\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+  if (extension === ".rs") {
+    collect(/\b(?:std\s*::\s*)?env\s*::\s*var\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+    collect(/\b(?:option_)?env!\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+  }
+  if (extension === ".rb") collect(/\bENV\s*\[\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+  if (extension === ".php" || [".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".lua"].includes(extension)) {
+    collect(/\bgetenv\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+  }
+  if (extension === ".java" || extension === ".kt" || extension === ".kts") {
+    collect(/\bSystem\s*\.\s*getenv\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+  }
+  if (extension === ".cs") {
+    collect(/\bEnvironment\s*\.\s*GetEnvironmentVariable\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+  }
+  if (extension === ".dart") {
+    collect(/\bPlatform\s*\.\s*environment\s*\[\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+  }
+  if (extension === ".swift") {
+    collect(/\bProcessInfo\s*\.\s*processInfo\s*\.\s*environment\s*\[\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+  }
+  if (extension === ".pl" || extension === ".pm") collect(/\$ENV\s*\{\s*([A-Z_][A-Z0-9_]*)\s*\}/gu);
+  if (extension === ".r") collect(/\bSys\s*\.\s*getenv\s*\(\s*["']([A-Z_][A-Z0-9_]*)["']/gu);
+  if ([".sh", ".bash", ".zsh"].includes(extension)) {
+    collect(/\$([A-Z_][A-Z0-9_]*)\b/gu);
+    collect(/\$\{\s*([A-Z_][A-Z0-9_]*)(?:[^}]*)\}/gu);
+  }
+  if (extension === ".ps1" || extension === ".psm1") {
+    collect(/\$env:([A-Z_][A-Z0-9_]*)\b/giu);
+  }
+  if ([".yaml", ".yml", ".toml", ".tf"].includes(extension)) {
+    collect(/\$\{\s*([A-Z_][A-Z0-9_]*)(?:[^}]*)\}/gu);
+    collect(/\$\{\{\s*(?:secrets|vars|env)\.([A-Z_][A-Z0-9_]*)\s*\}\}/giu);
   }
   return [...names].sort();
 }
@@ -780,7 +912,8 @@ function createWorkspaceStateFingerprint(
     languages: readonly Language[],
     warnings: readonly ScanWarning[],
     environmentVariableNames: readonly string[] = [],
-    environmentMarkers: readonly string[] = []
+    environmentMarkers: readonly string[] = [],
+    environmentVariableReferences: readonly { name: string; location: string }[] = []
   ): string {
     const state = {
       projects: projects.map((project) => ({
@@ -798,7 +931,8 @@ function createWorkspaceStateFingerprint(
       languages,
       warnings,
       environmentVariableNames,
-      environmentMarkers
+      environmentMarkers,
+      environmentVariableReferences
     };
     return createHash("sha256").update(JSON.stringify(state)).digest("hex");
 }

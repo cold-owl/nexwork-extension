@@ -92,6 +92,7 @@ export interface WorkspaceMetadata {
   ciWorkflows: string[];
   documentationDirs: string[];
   environmentVariableNames?: string[];
+  environmentVariableReferences?: Array<{ name: string; location: string }>;
   environmentMarkers?: string[];
 }
 

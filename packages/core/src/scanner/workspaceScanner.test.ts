@@ -375,6 +375,34 @@ describe("WorkspaceScanner", () => {
     });
   });
 
+  it("records static environment-variable references without reading or retaining values", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "index.ts"),
+      "const token = process.env.API_TOKEN;\nconst database = process.env[\"DATABASE_URL\"];\nconst mode = import.meta.env.VITE_MODE;\nconst privateValue = \"secret-value-must-not-be-recorded\";\n");
+    await writeFile(path.join(root, "service.py"),
+      "import os\n token = os.getenv('SERVICE_TOKEN')\n region = os.environ.get('AWS_REGION')\n");
+    await writeFile(path.join(root, "compose.yaml"),
+      "services:\n  app:\n    environment:\n      - REDIS_URL=" + "$" + "{REDIS_URL}\n");
+    const report = await new WorkspaceScanner().scan(root);
+    const references = report.metadata?.environmentVariableReferences ?? [];
+    const names = references.map((reference) => reference.name);
+    expect(names).toEqual(expect.arrayContaining([
+      "API_TOKEN", "DATABASE_URL", "VITE_MODE", "SERVICE_TOKEN", "AWS_REGION", "REDIS_URL"
+    ]));
+    expect(references.some((reference) => reference.location.endsWith("index.ts"))).toBe(true);
+    expect(JSON.stringify(report)).not.toContain("secret-value-must-not-be-recorded");
+  });
+
+  it("bounds static environment-reference inspection on low-resource workspaces", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "a.ts"), "const token = process.env.API_TOKEN;\n");
+    await writeFile(path.join(root, "b.py"), "import os\nos.getenv('SERVICE_TOKEN')\n");
+    const report = await new WorkspaceScanner({ maxEnvironmentSourceFiles: 1 }).scan(root);
+    expect(report.metadata?.environmentVariableReferences?.length ?? 0).toBeLessThanOrEqual(1);
+    expect(report.truncated).toBe(true);
+    expect(report.warnings.some((warning) => warning.message.includes("environment-variable reference inspection"))).toBe(true);
+  });
+
   it("discovers markers declared by the environment catalogue", async () => {
     const root = await fixture();
     await writeFile(path.join(root, "MODULE.bazel"), "module(name = \"sample\")\\n");

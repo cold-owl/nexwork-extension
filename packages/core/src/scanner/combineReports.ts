@@ -32,6 +32,16 @@ export function combineScanReports(reports: readonly ScanReport[]): ScanReport {
       ciWorkflows: [...new Set(reports.flatMap((report) => report.metadata?.ciWorkflows ?? []))].sort(),
       documentationDirs: [...new Set(reports.flatMap((report) => report.metadata?.documentationDirs ?? []))].sort(),
       environmentVariableNames: [...new Set(reports.flatMap((report) => report.metadata?.environmentVariableNames ?? []))].sort(),
+      ...(reports.some((report) => (report.metadata?.environmentVariableReferences?.length ?? 0) > 0)
+        ? {
+            environmentVariableReferences: [...new Map(
+              reports.flatMap((report) => report.metadata?.environmentVariableReferences ?? [])
+                .map((reference) => [`${reference.location}\\0${reference.name.toLowerCase()}`, reference] as const)
+            ).values()].sort((left, right) =>
+              left.location.localeCompare(right.location) || left.name.localeCompare(right.name)
+            )
+          }
+        : {}),
       environmentMarkers: [...new Set(reports.flatMap((report) => report.metadata?.environmentMarkers ?? []))].sort()
     }
   };
