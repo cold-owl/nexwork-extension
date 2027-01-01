@@ -173,7 +173,8 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     macos: { manager: "brew", packageId: "dotnet-sdk" }
   } },
   { entryId: "runtime.deno", displayName: "Deno", packages: {
-    windows: { manager: "winget", packageId: "DenoLand.Deno", versionStrategy: "winget-exact" }
+    windows: { manager: "winget", packageId: "DenoLand.Deno", versionStrategy: "winget-exact" },
+    macos: { manager: "brew", packageId: "deno" }
   } },
   { entryId: "build.cmake", displayName: "CMake", packages: {
     windows: { manager: "winget", packageId: "Kitware.CMake", versionStrategy: "winget-exact" },
@@ -252,6 +253,66 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
       { manager: "apk", packageId: "sqlite", requiresElevation: true }
     ]
   } }
+
+  { entryId: "runtime.bun", displayName: "Bun", packages: {
+    windows: { manager: "winget", packageId: "Oven-sh.Bun", versionStrategy: "winget-exact" },
+    macos: { manager: "brew", packageId: "bun" }
+  } },
+  { entryId: "runtime.php", displayName: "PHP 8.4 runtime", packages: {
+    windows: {
+      manager: "winget",
+      packageId: "PHP.PHP.8.4",
+      versionStrategy: "winget-exact",
+      versionMajorMinor: "8.4"
+    },
+    linux: { manager: "apt-get", packageId: "php-cli", requiresElevation: true },
+    macos: { manager: "brew", packageId: "php" }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "php-cli", requiresElevation: true },
+      { manager: "pacman", packageId: "php", requiresElevation: true }
+    ]
+  } },
+  { entryId: "runtime.ruby", displayName: "Ruby", packages: {
+    linux: { manager: "apt-get", packageId: "ruby", requiresElevation: true },
+    macos: { manager: "brew", packageId: "ruby" }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "ruby", requiresElevation: true },
+      { manager: "pacman", packageId: "ruby", requiresElevation: true },
+      { manager: "zypper", packageId: "ruby", requiresElevation: true },
+      { manager: "apk", packageId: "ruby", requiresElevation: true }
+    ]
+  } },
+  { entryId: "developer-tool.git", displayName: "Git", packages: {
+    windows: { manager: "winget", packageId: "Git.Git" },
+    linux: { manager: "apt-get", packageId: "git", requiresElevation: true },
+    macos: { manager: "brew", packageId: "git" }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "git", requiresElevation: true },
+      { manager: "pacman", packageId: "git", requiresElevation: true },
+      { manager: "zypper", packageId: "git", requiresElevation: true },
+      { manager: "apk", packageId: "git", requiresElevation: true }
+    ]
+  } },
+  { entryId: "developer-tool.terraform", displayName: "Terraform", packages: {
+    windows: { manager: "winget", packageId: "Hashicorp.Terraform", versionStrategy: "winget-exact" }
+  } },
+  { entryId: "developer-tool.kubernetes", displayName: "Kubernetes CLI (kubectl)", packages: {
+    windows: { manager: "winget", packageId: "Kubernetes.kubectl", versionStrategy: "winget-exact" },
+    macos: { manager: "brew", packageId: "kubernetes-cli" }
+  } },
+  { entryId: "developer-tool.protobuf", displayName: "Protocol Buffers compiler", packages: {
+    linux: { manager: "apt-get", packageId: "protobuf-compiler", requiresElevation: true },
+    macos: { manager: "brew", packageId: "protobuf" }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "protobuf-compiler", requiresElevation: true },
+      { manager: "pacman", packageId: "protobuf", requiresElevation: true },
+      { manager: "apk", packageId: "protoc", requiresElevation: true }
+    ]
+  } },
 ];
 
 export interface ProvisioningAction {

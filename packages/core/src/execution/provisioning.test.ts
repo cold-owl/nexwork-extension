@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { ENVIRONMENT_CATALOG } from "../environment-library/catalog.js";
 import type { ProcessRunner } from "./processRunner.js";
+import { TOOLCHAIN_DEFINITIONS } from "./toolchainProbe.js";
 import {
   EnvironmentProvisioner,
+  PROVISIONING_CATALOG,
   buildPackageCommand,
   type ProvisioningAction
 } from "./provisioning.js";
@@ -24,7 +27,7 @@ describe("EnvironmentProvisioner", () => {
   it("does not provision unknown or unsupported catalogue entries", () => {
     const graph = new EnvironmentProvisioner().resolve([
       { entryId: "runtime.not-real" },
-      { entryId: "runtime.bun" }
+      { entryId: "runtime.swift" }
     ], "linux");
     expect(graph.valid).toBe(false);
     expect(graph.unresolved.map((item) => item.entryId)).toEqual([
@@ -361,6 +364,72 @@ describe("EnvironmentProvisioner", () => {
     expect(graph.cycles).toHaveLength(1);
   });
 });
+
+
+  it("provisions the expanded runtime and developer-tool catalogue only through detected providers", () => {
+    const provisioner = new EnvironmentProvisioner();
+    const cases = [
+      ["runtime.bun", "windows", "winget", "Oven-sh.Bun", "1.3.14"],
+      ["runtime.bun", "macos", "brew", "bun"],
+      ["runtime.deno", "macos", "brew", "deno"],
+      ["runtime.php", "windows", "winget", "PHP.PHP.8.4", "8.4.29"],
+      ["runtime.php", "linux", "apt-get", "php-cli"],
+      ["runtime.php", "linux", "dnf", "php-cli"],
+      ["runtime.php", "linux", "pacman", "php"],
+      ["runtime.php", "macos", "brew", "php"],
+      ["runtime.ruby", "linux", "apt-get", "ruby"],
+      ["runtime.ruby", "linux", "dnf", "ruby"],
+      ["runtime.ruby", "linux", "pacman", "ruby"],
+      ["runtime.ruby", "linux", "zypper", "ruby"],
+      ["runtime.ruby", "linux", "apk", "ruby"],
+      ["runtime.ruby", "macos", "brew", "ruby"],
+      ["developer-tool.git", "windows", "winget", "Git.Git"],
+      ["developer-tool.git", "linux", "apt-get", "git"],
+      ["developer-tool.git", "linux", "dnf", "git"],
+      ["developer-tool.git", "linux", "pacman", "git"],
+      ["developer-tool.git", "linux", "zypper", "git"],
+      ["developer-tool.git", "linux", "apk", "git"],
+      ["developer-tool.git", "macos", "brew", "git"],
+      ["developer-tool.terraform", "windows", "winget", "Hashicorp.Terraform", "1.15.8"],
+      ["developer-tool.kubernetes", "windows", "winget", "Kubernetes.kubectl", "1.38.0"],
+      ["developer-tool.kubernetes", "macos", "brew", "kubernetes-cli"],
+      ["developer-tool.protobuf", "linux", "apt-get", "protobuf-compiler"],
+      ["developer-tool.protobuf", "linux", "dnf", "protobuf-compiler"],
+      ["developer-tool.protobuf", "linux", "pacman", "protobuf"],
+      ["developer-tool.protobuf", "linux", "apk", "protoc"],
+      ["developer-tool.protobuf", "macos", "brew", "protobuf"]
+    ] as const;
+
+    for (const [entryId, platform, manager, packageId, version] of cases) {
+      const graph = provisioner.resolve(
+        [{ entryId, ...(version ? { version } : {}) }],
+        platform,
+        [],
+        [manager]
+      );
+      expect(graph.valid, `${entryId} via ${manager}`).toBe(true);
+      expect(graph.actions).toHaveLength(1);
+      expect(graph.actions[0]?.packageId).toBe(packageId);
+      const command = buildPackageCommand(graph.actions[0]!);
+      expect(command.executable).toBe(manager);
+      if (version) {
+        expect(graph.actions[0]?.version).toBe(version);
+        expect(command.args).toContain("--version");
+        expect(command.args).toContain(version);
+      }
+    }
+  });
+
+  it("requires every provisionable catalogue entry to have registered read-only verification", () => {
+    for (const provider of PROVISIONING_CATALOG) {
+      const entry = ENVIRONMENT_CATALOG.find((candidate) => candidate.id === provider.entryId);
+      expect(entry, provider.entryId).toBeDefined();
+      expect(entry?.probeIds?.length, provider.entryId).toBeGreaterThan(0);
+      for (const probeId of entry?.probeIds ?? []) {
+        expect(TOOLCHAIN_DEFINITIONS[probeId], `${provider.entryId}: ${probeId}`).toBeDefined();
+      }
+    }
+  });
 
 describe("EnvironmentProvisioner approval gates", () => {
   it("refuses to guess a Linux package manager when none is supplied", () => {

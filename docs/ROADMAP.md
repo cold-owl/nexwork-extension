@@ -8,5 +8,5 @@
 6. Release candidate readiness (Windows process-tree termination, isolated multi-root Extension Host tests, cross-platform CI, UX polish, documentation, clean VSIX verification) - implemented
 7. Environment Repair Engine v2 (unified pipeline, provenance-preserving requirement extraction, dependency-graph resolver, repair plan metadata, `environment-provision` execution integration, post-install verification) - implemented
 8. Read-only native artifact evidence for selected libraries/SDKs - implemented (file presence only; compile/link and ABI verification remain outstanding)
-9. Selected Zypper and Alpine apk provisioning adapters plus exact WinGet Node.js version pins - implemented; broader distro/package coverage, version-manager integration, native compile/link verification, controlled real-machine smoke tests, and public Marketplace release - planned
+9. Curated provisioning expansion for Bun, Deno, PHP, Ruby, Git, Terraform, kubectl and Protocol Buffers across selected WinGet, Homebrew and Linux package-manager mappings - implemented; version-manager integration, native compile/link verification, controlled real-machine smoke tests, and public Marketplace release - planned
 10. Focused VS Code Setup surface with four task areas, ecosystem coverage summary, workbench theme integration, and simplified Activity Bar navigation - implemented

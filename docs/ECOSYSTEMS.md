@@ -94,3 +94,10 @@ For recognised toolchains with duplicate PATH commands, Nexwork also probes a sm
 
 
 Version-suffixed command names (for example `python3.12`, `gcc-14` or `clang-18`) are matched to their registered toolchain family when the suffix is a numeric version. When relevant to a detected workspace, Nexwork runs the matching registered read-only probe against that exact executable path. This path-specific probe uses the same process-runner trust checks and counts against the bounded probe budget; it never assumes the versioned name is interchangeable with the unversioned PATH command.
+
+
+## Expanded global tool provisioning
+
+Curated global tool mappings now include Bun, Deno, PHP, Ruby, Git, Terraform, kubectl and the Protocol Buffers compiler across selected WinGet, Homebrew and Linux package-manager combinations. Every provisionable entry has a registered read-only probe; package IDs and installer arguments remain fixed in the bundled catalogue. Exact pins remain provider-specific; mappings without an exact selector reject pinned requests instead of installing an unpinned latest version.
+
+These mappings install executable toolchains, not project dependencies or running services. A version probe verifies a CLI only; it does not initialize databases, start container daemons, configure Kubernetes clusters, install optional SDK workloads, or prove native headers and linker libraries are usable.
