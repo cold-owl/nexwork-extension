@@ -1,8 +1,8 @@
 # Nexwork DevSetup
 
-**One click from project to production.**
+**A focused workspace for development environment setup.**
 
-Nexwork is a VS Code development environment control center. It performs a real, read-only workspace scan and presents detected languages, projects, manifests, frameworks, package managers, and warnings in a React dashboard.
+Nexwork is a VS Code extension for preparing and maintaining the tools a project needs to build, run, test and debug. It scans the workspace without changing files, checks available runtimes and toolchains, and presents setup changes for review before execution. The dashboard has four focused areas: Overview, Environment, Dependencies and Maintenance.
 
 ## Current implementation
 
@@ -30,13 +30,11 @@ Nexwork is a VS Code development environment control center. It performs a real,
 - Pure, deterministic setup planner with dependency-aware DAG ordering and unified Environment Repair Engine v2 (`packages/core/src/repair`)
 - Provenance-preserving requirement extraction, deterministic dependency resolution, version-constraint merging/conflict detection, cycle detection, alternative provider matching, and repair-plan metadata integrated directly into `SetupPlan`
 - Unified execution pipeline: `environment-provision` operations execute through `ExecutionPolicy`, `ApprovalManager`, `ExecutionCoordinator` (serialized per DAG layer to avoid package-manager lock contention), `OperationRegistry`, and `FileOperationJournal`, with separate command-completion and post-install read-only probe verification statuses (`succeeded` vs `verification_failed`)
-- A single Dashboard for detected projects, dependencies and setup, plus an optional lazy Files view for direct folder/file browsing
-- Dashboard section navigation and project/dependency filtering without building a second file index
+- Four task-focused dashboard areas: Overview, Environment, Dependencies and Maintenance
+- A single primary setup workflow with read-only preparation, grouped changes, explicit approval and verification
 - Setup Center with real plan generation, Environment Requirements & Repair Graph view, action lifecycle state badges, action details, stale warnings, and optional exclusion controls
 - Plan stale detection tied to scanner, dependency, and environment-inventory state fingerprints
 - Secure editor-independent process runner with structured arguments, allowlisted environment, timeouts and cancellation
-- Lazy Files tree reads one expanded directory at a time, skips symlinks, pages through large folders 500 entries at a time, caches at most 16 directories and 10,000 entry records and opens files in the native editor
-- On-demand file-name and workspace-relative path-fragment search uses VS Code's workspace search provider and caps results at 300; neither browsing nor search builds a persistent index
 - Read-only version probes for supported runtimes, package managers (including Zypper and Alpine apk), compilers, build tools, SDK utilities, databases and developer tools
 - Curated Linux installation adapters for APT, DNF, Pacman, Zypper and Alpine apk for selected runtimes/build tools; exact semantic-version pins use provider-specific selectors on curated WinGet, APT, DNF and Zypper mappings, with post-install verification and no fallback to unpinned latest versions; current WinGet exact-pin mappings include Node.js, Python 3.14.x, Temurin JDK, Go, .NET SDK, CMake, LLVM/Clang, Ninja and Deno
 - Policy-bound approvals, execution coordinator, persistent redacted operation journal, and recovery snapshots
@@ -77,8 +75,8 @@ The debug configuration uses `.vscode/launch.json` and the extension entry point
 ## Commands
 
 - `Nexwork: Open Dashboard` (the primary Nexwork Command Palette entry)
-- Scan from the Dashboard's **Scan workspace** action or the Nexwork status bar.
-- Search and refresh from the Files view toolbar; reveal a file or folder through its context menu. Search supports file names and workspace-relative path fragments, with results capped at 300.
+- Select **Prepare environment** in the Dashboard, or use the Nexwork status bar to run a read-only scan.
+- Review proposed changes in **Maintenance** before approving setup execution.
 
 Workspace scans and setup execution are serialized so a new scan cannot capture a half-applied workspace. The Dashboard analyzes the workspace with read-only checks, then presents one review of project changes and environment setup. Dashboard cancellation requests bypass the serialized request queue, so long-running scans and setup runs can be stopped immediately. After setup, the Dashboard separately shows the automatic workspace refresh and allows that refresh to be cancelled; a cancelled or failed refresh invalidates the old plan. A single **Approve & Run** confirmation creates separate approvals bound to each included action; read-only checks run automatically first, and the workspace is rescanned after successful changes. The first view prioritizes fixes and changes; inventory, repair diagnostics, command output and history are available through Advanced disclosures. Environment inventory records executable names and paths from PATH plus environment-variable names only; it never reads environment-variable values or executes unknown commands.
 
@@ -90,7 +88,7 @@ pnpm package
 
 This creates `nexwork-devsetup.vsix` at the repository root.
 
-The optional Files view remains on-demand: folders are read only when expanded, large directories are paged, and no persistent or background index is created. The performance profile is set to **Auto** by default; executable trust roots are an advanced machine-level security setting.
+The performance profile is set to **Auto** by default; executable trust roots are an advanced machine-level security setting.
 
 ## Architecture
 

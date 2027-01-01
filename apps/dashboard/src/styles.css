@@ -432,3 +432,67 @@ button:focus-visible { outline-color: var(--vscode-focusBorder, #8fe9ff); }
     text-align: left;
   }
 }
+
+
+/* Phase 1: task-first navigation and low-clutter setup actions. */
+.dashboard-nav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+}
+.dashboard-tab {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--vscode-panel-border, #273140);
+  border-radius: 7px;
+  background: var(--vscode-button-secondaryBackground, #17222c);
+  color: var(--vscode-button-secondaryForeground, #cbd5e0);
+  text-align: left;
+  font-size: 13px;
+}
+.dashboard-tab:hover {
+  background: var(--vscode-button-secondaryHoverBackground, #223342);
+}
+.dashboard-tab[aria-pressed="true"] {
+  border-color: var(--vscode-focusBorder, #45d6ff);
+  background: var(--vscode-list-activeSelectionBackground, #173b4a);
+  color: var(--vscode-list-activeSelectionForeground, #e8f8ff);
+}
+.dashboard-tab:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #45d6ff);
+  outline-offset: 2px;
+}
+.environment-section .advanced-section-body { padding-top: 4px; }
+.setup-action { padding: 0; overflow: hidden; }
+.setup-action > .setup-action-summary {
+  display: block;
+  padding: 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.setup-action > .setup-action-summary::-webkit-details-marker { display: none; }
+.setup-action > .setup-action-summary::after {
+  content: "+";
+  float: right;
+  margin-left: 12px;
+  color: var(--vscode-descriptionForeground, #8795a8);
+}
+.setup-action[open] > .setup-action-summary::after { content: "−"; }
+.action-controls { padding: 0 14px; }
+.action-details-disclosure {
+  margin: 12px 14px 14px;
+  border-top: 1px solid var(--vscode-panel-border, #273140);
+  padding-top: 10px;
+}
+.action-details-disclosure > summary {
+  cursor: pointer;
+  color: var(--vscode-textLink-foreground, #8fe9ff);
+  font-size: 12px;
+}
+.action-details-disclosure .action-details { margin-top: 10px; }
+@media (max-width: 540px) {
+  .dashboard-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

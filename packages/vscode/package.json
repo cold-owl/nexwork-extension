@@ -40,23 +40,6 @@
         "command": "nexwork.scanWorkspace",
         "title": "Nexwork: Scan Workspace",
         "category": "Nexwork"
-      },
-      {
-        "command": "nexwork.searchWorkspaceFiles",
-        "title": "Nexwork: Search Files",
-        "category": "Nexwork",
-        "icon": "$(search)"
-      },
-      {
-        "command": "nexwork.refreshFiles",
-        "title": "Nexwork: Refresh Files",
-        "category": "Nexwork",
-        "icon": "$(refresh)"
-      },
-      {
-        "command": "nexwork.revealFile",
-        "title": "Nexwork: Reveal in Explorer",
-        "category": "Nexwork"
       }
     ],
     "viewsContainers": {
@@ -73,23 +56,14 @@
         {
           "type": "webview",
           "id": "nexwork.dashboard",
-          "name": "Dashboard"
-        },
-        {
-          "type": "tree",
-          "id": "nexwork.files",
-          "name": "Files"
+          "name": "Setup"
         }
       ]
     },
     "viewsWelcome": [
       {
         "view": "nexwork.dashboard",
-        "contents": "Analyze your workspace to find projects, dependencies, and setup issues.\n[Scan Workspace](command:nexwork.scanWorkspace)"
-      },
-      {
-        "view": "nexwork.files",
-        "contents": "Browse folders on demand. Expand a folder to view its contents. Search and refresh are in the view toolbar; no background file index is built."
+        "contents": "Prepare your development environment. Nexwork first runs a read-only scan, then shows the required setup changes for review."
       }
     ],
     "configuration": {
@@ -125,40 +99,9 @@
       }
     },
     "menus": {
-      "view/item/context": [
-        {
-          "command": "nexwork.revealFile",
-          "when": "view == nexwork.files && (viewItem == nexworkFile || viewItem == nexworkFileFolder)",
-          "group": "navigation"
-        }
-      ],
-      "view/title": [
-        {
-          "command": "nexwork.refreshFiles",
-          "when": "view == nexwork.files",
-          "group": "navigation@2"
-        },
-        {
-          "command": "nexwork.searchWorkspaceFiles",
-          "when": "view == nexwork.files",
-          "group": "navigation@1"
-        }
-      ],
       "commandPalette": [
         {
           "command": "nexwork.scanWorkspace",
-          "when": "false"
-        },
-        {
-          "command": "nexwork.searchWorkspaceFiles",
-          "when": "false"
-        },
-        {
-          "command": "nexwork.refreshFiles",
-          "when": "false"
-        },
-        {
-          "command": "nexwork.revealFile",
           "when": "false"
         }
       ]

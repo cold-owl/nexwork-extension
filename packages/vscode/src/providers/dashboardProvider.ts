@@ -43,8 +43,6 @@ import {
   isWebviewMessage
 } from "../messaging/webviewProtocol.js";
 import { mergeTrustedExecutableRoots } from "../security/trustedExecutableRoots.js";
-import { VsCodeFileTreeSource, type FileTreeSource } from "./fileTreeProvider.js";
-import { normalizeFileSearchQuery } from "./fileSearch.js";
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
@@ -66,7 +64,6 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   private scanController: AbortController | undefined;
   private executionActive = false;
   private statusBarItem: vscode.StatusBarItem | undefined;
-  private fileTreeSource: FileTreeSource = new VsCodeFileTreeSource();
   private lastScanState:
     | { report: ScanReport; dependencies: DependencyAnalysisReport; plan: SetupPlan; environmentInventory: EnvironmentInventoryReport }
     | undefined;
@@ -126,14 +123,9 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
   }
 
   async openDashboard(): Promise<void> {
-    // Open the Nexwork activity-bar container, then select the Dashboard view
-    // even when the user was previously viewing Files.
+    // Open Nexwork's Activity Bar container and focus the setup dashboard.
     await vscode.commands.executeCommand("workbench.view.extension.nexwork");
     this.view?.show(false);
-  }
-
-  setFileTreeSource(source: FileTreeSource): void {
-    this.fileTreeSource = source;
   }
 
   setStatusBarItem(item: vscode.StatusBarItem): void {
@@ -268,74 +260,7 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     this.scanController?.abort();
   }
 
-  async searchWorkspaceFiles(): Promise<void> {
-    if (!vscode.workspace.workspaceFolders?.length) {
-      await vscode.window.showInformationMessage("Open a folder or workspace before searching files.");
-      return;
-    }
-    const rawQuery = await vscode.window.showInputBox({
-      title: "Search Files",
-      prompt: "Search file names or workspace-relative path fragments.",
-      placeHolder: "package.json, .ts, src/main..."
-    });
-    if (rawQuery === undefined || rawQuery.trim().length === 0) return;
-    const query = normalizeFileSearchQuery(rawQuery);
-    if (!query) {
-      await vscode.window.showWarningMessage("Enter a file name, extension or path fragment.");
-      return;
-    }
-
-    let wasCancelled = false;
-    let files: readonly vscode.Uri[];
-    try {
-      files = await vscode.window.withProgress(
-        {
-          location: vscode.ProgressLocation.Window,
-          title: "Searching files",
-          cancellable: true
-        },
-        async (_progress, token) => {
-          wasCancelled = token.isCancellationRequested;
-          const cancellation = token.onCancellationRequested(() => { wasCancelled = true; });
-          try {
-            return await this.fileTreeSource.searchFiles(query, 300, token);
-          } finally {
-            cancellation.dispose();
-          }
-        }
-      );
-    } catch (error) {
-      if (wasCancelled) return;
-      const message = error instanceof Error ? error.message : "Unknown search error.";
-      await vscode.window.showWarningMessage("File search could not be completed: " + message);
-      return;
-    }
-    if (wasCancelled) return;
-    if (files.length === 0) {
-      await vscode.window.showInformationMessage('No file or path matched "' + query + '".');
-      return;
-    }
-
-    const items = files.map((uri) => {
-      const folder = vscode.workspace.getWorkspaceFolder(uri);
-      return {
-        label: path.basename(uri.fsPath),
-        description: folder?.name ?? "",
-        detail: folder ? path.relative(folder.uri.fsPath, uri.fsPath) : uri.fsPath,
-        uri
-      };
-    });
-    const selected = await vscode.window.showQuickPick(items, {
-      title: "File Results",
-      placeHolder: 'Choose a file matching "' + query + '" (' + files.length + (files.length === 300 ? "+" : "") + " results)",
-      matchOnDescription: true,
-      matchOnDetail: true
-    });
-    if (!selected) return;
-    const document = await vscode.workspace.openTextDocument(selected.uri);
-    await vscode.window.showTextDocument(document, { preview: true });
-  }
-  private enqueueWebviewMessage(message: unknown, source: vscode.Webview): void {
+  private enqueueWebviewMessage(message: unknown, source: vscode.Webview): void {  private enqueueWebviewMessage(message: unknown, source: vscode.Webview): void {
     // A scan or execution occupies the serialized request queue until it
     // finishes. Cancellation must bypass that queue or it cannot stop the
     // operation currently holding it.

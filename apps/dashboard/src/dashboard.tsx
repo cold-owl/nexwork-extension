@@ -42,13 +42,12 @@ function Dashboard(): ReactElement {
   const [executionProgress, setExecutionProgress] = useState<ExecutionProgress | null>(null);
   const [history, setHistory] = useState<OperationJournalRecord[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
-  const [expandedActions, setExpandedActions] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [cancellingExecution, setCancellingExecution] = useState(false);
   const [projectFilter, setProjectFilter] = useState("");
-  const [activeSection, setActiveSection] = useState("workspace-overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "environment" | "dependencies" | "maintenance">("overview");
 
   useEffect(() => {
     const listener = (event: MessageEvent<unknown>): void => {
@@ -103,48 +102,13 @@ function Dashboard(): ReactElement {
   }, []);
 
 
-  useEffect(() => {
-    if (!report || typeof IntersectionObserver === "undefined") return;
-    const sectionIds = ["workspace-overview", "detected-projects", "setup-center"];
-    const sections = sectionIds
-      .map((id) => document.getElementById(id))
-      .filter((element): element is HTMLElement => element !== null);
-    if (sections.length === 0) return;
-
-    const observer = new IntersectionObserver((entries) => {
-      const current = entries
-        .filter((entry) => entry.isIntersecting)
-        .sort((left, right) =>
-          Math.abs(left.boundingClientRect.top - 120) - Math.abs(right.boundingClientRect.top - 120)
-        )[0];
-      if (current) setActiveSection(current.target.id);
-    }, {
-      rootMargin: "-12% 0px -68% 0px",
-      threshold: [0, 0.1, 0.25]
-    });
-    sections.forEach((section) => observer.observe(section));
-    return () => observer.disconnect();
-  }, [report, environmentInventory, plan]);
-
-  const scan = (): void => {
+  const scan = (): void => {  const scan = (): void => {
     setScanning(true);
     setError(null);
     vscode.postMessage({ type: "scan" });
   };
 
-  const toggleDetails = (actionId: string): void => {
-    setExpandedActions((current) => {
-      const next = new Set(current);
-      if (next.has(actionId)) {
-        next.delete(actionId);
-      } else {
-        next.add(actionId);
-      }
-      return next;
-    });
-  };
-
-  const excludeAction = (actionId: string): void => {
+  const excludeAction = (actionId: string): void => {  const excludeAction = (actionId: string): void => {
     if (plan) {
       vscode.postMessage({ type: "exclude-action", planId: plan.id, actionId });
     }
@@ -258,27 +222,48 @@ function Dashboard(): ReactElement {
       <header>
         <div>
           <p className="eyebrow">NEXWORK DEVSETUP</p>
-          <h1>Workspace overview</h1>
-          <p className="tagline">See what needs attention, review the changes, then apply them in one step.</p>
+          <h1>Development environment</h1>
+          <p className="tagline">Detect missing tools, resolve project requirements, and keep your development environment working.</p>
         </div>
         {scanning ? (
           <button type="button" className="secondary-button" onClick={cancelScan}>
             Cancel scan
           </button>
         ) : (
-          <button type="button" onClick={scan} disabled={executing}>
-            {executing ? "Applying setup…" : "Scan workspace"}
+          <button
+            type="button"
+            onClick={report && plan && !plan.stale && plan.summary.includedActions > 0
+              ? () => setActiveTab("maintenance")
+              : scan}
+            disabled={executing}
+          >
+            {executing
+              ? "Applying setup…"
+              : report && plan && !plan.stale && plan.summary.includedActions > 0
+                ? "Review setup"
+                : report ? "Rescan environment" : "Prepare environment"}
           </button>
         )}
       </header>
 
       {report && (
-        <nav className="dashboard-nav" aria-label="Dashboard sections">
-          <a href="#workspace-overview" aria-current={activeSection === "workspace-overview" ? "location" : undefined} onClick={() => setActiveSection("workspace-overview")}>Overview</a>
-          <a href="#detected-projects" aria-current={activeSection === "detected-projects" ? "location" : undefined} onClick={() => setActiveSection("detected-projects")}>Projects</a>
-          {plan && (
-            <a href="#setup-center" aria-current={activeSection === "setup-center" ? "location" : undefined} onClick={() => setActiveSection("setup-center")}>Review &amp; apply</a>
-          )}
+        <nav className="dashboard-nav" aria-label="Development environment sections" role="group">
+          {([
+            ["overview", "Overview"],
+            ["environment", "Environment"],
+            ["dependencies", "Dependencies"],
+            ["maintenance", "Maintenance"]
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className="dashboard-tab"
+              aria-pressed={activeTab === id}
+              onClick={() => setActiveTab(id)}
+            >
+              {label}
+            </button>
+          ))}
         </nav>
       )}
 
@@ -296,14 +281,10 @@ function Dashboard(): ReactElement {
         </section>
       )}
       {!report && !error && (
-        <section className="empty" aria-label="Empty workspace state">
-          <h2>Workspace not scanned</h2>
-          <p>Scan this workspace to find its projects and anything that may need attention. The scan does not change files or install software.</p>
-          <ol className="onboarding-steps">
-            <li>Scan the workspace.</li>
-            <li>Review the fixes and checks Nexwork suggests.</li>
-            <li>Choose <strong>Approve &amp; Run</strong> to apply the included changes.</li>
-          </ol>
+        <section className="empty" aria-label="Development environment not prepared">
+          <h2>Prepare this development environment</h2>
+          <p>Nexwork checks project requirements and available development tools first. Scanning is read-only: it does not install software or change project files.</p>
+          <p className="muted-summary">Open a project folder, then select <strong>Prepare environment</strong>.</p>
         </section>
       )}
       {!report && historyLoaded && history.length > 0 && (
@@ -325,7 +306,8 @@ function Dashboard(): ReactElement {
       )}
       {report && (
         <>
-          <section className="panel workspace-overview" id="workspace-overview" aria-label="Workspace overview">
+          {activeTab === "overview" && (
+          <section className="panel workspace-overview" id="dashboard-panel-overview" aria-label="Workspace overview">
             <div className="workspace-overview-heading">
               <div>
                 <p className="eyebrow">WORKSPACE</p>
@@ -403,14 +385,18 @@ function Dashboard(): ReactElement {
               </details>
             )}
           </section>
+          )}
 
-
-          {environmentInventory && (
-            <details className="panel advanced-section" id="environment-inventory">
-              <summary className="advanced-summary">
-                <span>Advanced: environment inventory</span>
-                <small>{environmentInventory.matches.length} matched · {environmentInventory.summary.unrecognizedObservations} unrecognised</small>
-              </summary>
+          {activeTab === "environment" && environmentInventory && (
+            <section className="panel environment-section" id="dashboard-panel-environment">
+              <div className="section-heading">
+                <div>
+                  <h2>Installed environment</h2>
+                  <span className="muted-summary">
+                    {environmentInventory.matches.length} recognised tools · {environmentInventory.summary.unrecognizedObservations} unrecognised observations
+                  </span>
+                </div>
+              </div>
               <div className="advanced-section-body">
               <div className="stats" aria-label="Environment inventory summary">
                 <article><span>Observed names</span><strong>{environmentInventory.summary.observedNames}</strong></article>
@@ -539,13 +525,20 @@ function Dashboard(): ReactElement {
                 Discovery reads executable names and environment-variable names only. It never records environment-variable values or runs unknown executables. Catalogue-only entries provide guidance; OS-wide installation is not yet supported.
               </p>
               </div>
-            </details>
+            </section>
+          )}
+          {activeTab === "environment" && !environmentInventory && (
+            <section className="panel" id="dashboard-panel-environment">
+              <h2>Environment inventory unavailable</h2>
+              <p className="muted-summary">Run a fresh environment scan to inspect available tools and executable versions.</p>
+            </section>
           )}
 
-          <section className="panel" id="detected-projects" aria-label="Detected projects">
+          {activeTab === "dependencies" && (
+          <section className="panel" id="dashboard-panel-dependencies" aria-label="Dependencies and projects">
             <div className="section-heading">
               <div>
-                <h2>Projects ({report.projects.length})</h2>
+                <h2>Dependencies</h2>
                 {dependencies && (
                   <span className="muted-summary">
                     {dependencies.summary.total} {dependencies.summary.total === 1 ? "dependency" : "dependencies"} ·{" "}
@@ -603,15 +596,16 @@ function Dashboard(): ReactElement {
               </>
             )}
           </section>
+          )}
 
-          {plan && (
-            <section className="panel setup-center" id="setup-center">
+          {activeTab === "maintenance" && plan && (
+            <section className="panel setup-center" id="dashboard-panel-maintenance">
               <div className="setup-heading">
                 <div>
                   <p className="eyebrow">REVIEW WORK</p>
-                  <h2>Fixes and setup</h2>
+                  <h2>Maintenance and setup</h2>
                   <p className="setup-intro">
-                    {actionGroups.changes.length} items to review · {actionGroups.checks.length} checks and recommendations
+                    {actionGroups.changes.length} changes to review · {actionGroups.checks.length} optional checks
                   </p>
                 </div>
               </div>
@@ -747,9 +741,7 @@ function Dashboard(): ReactElement {
                           activeExecutionRun?.actionStates?.[action.id] ??
                           plan.repair?.actionStates?.[action.id]
                         }
-                        expanded={expandedActions.has(action.id)}
                         disabled={executing || scanning}
-                        onToggle={() => toggleDetails(action.id)}
                         onExclude={() => excludeAction(action.id)}
                         onInclude={() => includeAction(action.id)}
                       />
@@ -772,9 +764,7 @@ function Dashboard(): ReactElement {
                           activeExecutionRun?.actionStates?.[action.id] ??
                           plan.repair?.actionStates?.[action.id]
                         }
-                        expanded={expandedActions.has(action.id)}
                         disabled={executing || scanning}
-                        onToggle={() => toggleDetails(action.id)}
                         onExclude={() => excludeAction(action.id)}
                         onInclude={() => includeAction(action.id)}
                       />
@@ -795,9 +785,7 @@ function Dashboard(): ReactElement {
                           activeExecutionRun?.actionStates?.[action.id] ??
                           plan.repair?.actionStates?.[action.id]
                         }
-                        expanded={expandedActions.has(action.id)}
                         disabled={executing || scanning}
-                        onToggle={() => toggleDetails(action.id)}
                         onExclude={() => excludeAction(action.id)}
                         onInclude={() => includeAction(action.id)}
                       />
@@ -821,6 +809,7 @@ function Dashboard(): ReactElement {
             </section>
           )}
 
+          {activeTab === "environment" && (
           <details className="panel technical-details">
             <summary>Advanced: technical details</summary>
             <div className="technical-details-body">
@@ -892,7 +881,10 @@ function Dashboard(): ReactElement {
               )}
             </div>
           </details>
-          <p className="timestamp">Scanned {new Date(report.scannedAt).toLocaleString()}</p>
+          )}
+          {activeTab === "overview" && (
+            <p className="timestamp">Scanned {new Date(report.scannedAt).toLocaleString()}</p>
+          )}
         </>
       )}
     </main>
@@ -1150,88 +1142,60 @@ function SetupAction(props: {
   workspaceRoot: string;
   action: SetupPlanAction;
   lifecycleState: string | undefined;
-  expanded: boolean;
   disabled: boolean;
-  onToggle(): void;
   onExclude(): void;
   onInclude(): void;
 }): ReactElement {
-  const {
-    workspaceRoot,
-    action,
-    lifecycleState,
-    expanded,
-    disabled,
-    onToggle,
-    onExclude,
-    onInclude,
-  } = props;
+  const { workspaceRoot, action, lifecycleState, disabled, onExclude, onInclude } = props;
   const category = actionCategory(action);
   return (
-    <article className={`setup-action ${action.excluded ? "excluded" : ""}`} aria-label={action.title}>
-      <div className="setup-action-heading">
-        <div>
-          <h3>{action.title} <small className="action-target">({relativeLabel(workspaceRoot, action.targetProject)})</small></h3>
-          <p>{action.explanation}</p>
-          {action.operation.kind === "environment-provision" && action.operation.packageId && (
-            <p className="muted-summary">
-              Provider: <code>{action.operation.manager}</code> · Package: <code>{action.operation.packageId}</code> · Scope:{" "}
-              {action.operation.requiresElevation ? "machine (requires already-elevated host)" : "user"}
-              {action.operation.version ? ` · Exact version: ${action.operation.version}` : ""}
-            </p>
-          )}
-          {(action.approval === "required" || action.approval === "explicit") && (
-            <p className="inline-disclosure">
-              {action.securityDisclosure}
-            </p>
+    <details className={`setup-action ${action.excluded ? "excluded" : ""}`}>
+      <summary className="setup-action-summary">
+        <div className="setup-action-heading">
+          <div>
+            <h3>{action.title} <small className="action-target">({relativeLabel(workspaceRoot, action.targetProject)})</small></h3>
+            <p>{action.explanation}</p>
+            {action.operation.kind === "environment-provision" && action.operation.packageId && (
+              <p className="muted-summary">
+                Provider: <code>{action.operation.manager}</code> · Package: <code>{action.operation.packageId}</code> · Scope:{" "}
+                {action.operation.requiresElevation ? "machine (requires already-elevated host)" : "user"}
+                {action.operation.version ? ` · Exact version: ${action.operation.version}` : ""}
+              </p>
+            )}
+            {(action.approval === "required" || action.approval === "explicit") && (
+              <p className="inline-disclosure">{action.securityDisclosure}</p>
+            )}
+          </div>
+          <div className="action-tags">
+            {lifecycleState && (
+              <span className={`state-neutral state-${knownLifecycleState(lifecycleState)}`}>
+                {lifecycleState.replace(/_/gu, " ")}
+              </span>
+            )}
+            <span className={`category-${category.tone}`}>{category.label}</span>
+            <span className={`risk-${action.risk}`}>{action.risk}</span>
+            {(action.approval === "required" || action.approval === "explicit") && (
+              <span className="approval-needed">Approval needed</span>
+            )}
+          </div>
+        </div>
+      </summary>
+      {action.excludable && action.optional && (
+        <div className="action-controls">
+          {action.excluded ? (
+            <button type="button" onClick={onInclude} disabled={disabled}>
+              Include in setup
+            </button>
+          ) : (
+            <button type="button" onClick={onExclude} disabled={disabled}>
+              Skip optional action
+            </button>
           )}
         </div>
-        <div className="action-tags">
-          {lifecycleState && (
-            <span className={`state-neutral state-${knownLifecycleState(lifecycleState)}`}>
-              {lifecycleState.replace(/_/gu, " ")}
-            </span>
-          )}
-          <span className={`category-${category.tone}`}>{category.label}</span>
-          <span className={`risk-${action.risk}`}>{action.risk}</span>
-          {(action.approval === "required" || action.approval === "explicit") && (
-            <span className="approval-needed">Approval needed</span>
-          )}
-        </div>
-      </div>
-      <div className="action-controls">
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded={expanded}
-          aria-controls={`action-details-${action.id}`}
-          aria-label={`${expanded ? "Hide" : "Show"} details for ${action.title}`}
-        >
-          {expanded ? "Hide details" : "Details"}
-        </button>
-        {action.excludable && action.optional && !action.excluded && (
-          <button
-            type="button"
-            onClick={onExclude}
-            disabled={disabled}
-            aria-label={`Skip suggestion ${action.title}`}
-          >
-            Skip
-          </button>
-        )}
-        {action.excludable && action.optional && action.excluded && (
-          <button
-            type="button"
-            onClick={onInclude}
-            disabled={disabled}
-            aria-label={`Include suggestion ${action.title}`}
-          >
-            Include
-          </button>
-        )}
-      </div>
-      {expanded && (
-        <div className="action-details" id={`action-details-${action.id}`}>
+      )}
+      <details className="action-details-disclosure">
+        <summary>Technical details and diagnostic evidence</summary>
+        <div className="action-details">
           <dl>
             <dt>Target</dt><dd>{action.targetProject}</dd>
             <dt>Ecosystem</dt><dd>{action.ecosystem}</dd>
@@ -1249,8 +1213,8 @@ function SetupAction(props: {
           </ul>
           {action.blockedReason && <p className="stale-warning">{action.blockedReason}</p>}
         </div>
-      )}
-    </article>
+      </details>
+    </details>
   );
 }
 
