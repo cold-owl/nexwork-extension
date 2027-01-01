@@ -172,6 +172,14 @@ export type ProposedOperation =
       tool: "node";
       version: string;
       cwd: string;
+    }
+  | {
+      kind: "managed-runtime-install";
+      entryId: "runtime.python";
+      manager: "uv";
+      tool: "python";
+      version: string;
+      cwd: string;
     };
 
 export interface SetupDiagnostic {
