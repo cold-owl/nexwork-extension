@@ -376,11 +376,17 @@ export async function detectRuntimeVersionConstraint(
   const signal = options.signal;
   const cancellationMessage = "Environment requirement extraction cancelled.";
   throwIfAborted(signal, cancellationMessage);
+  let manifestReads = 0;
   const cancellableReadFile = async (filePath: string): Promise<string | undefined> => {
     throwIfAborted(signal, cancellationMessage);
+    if (manifestReads >= MAX_MANIFEST_READS) {
+      return undefined;
+    }
+    manifestReads += 1;
     const content = await readFile(filePath);
+    // Keep custom filesystem adapters under the same byte ceiling as the default reader.
     throwIfAborted(signal, cancellationMessage);
-    return content;
+    return content && Buffer.byteLength(content, "utf8") <= 256 * 1024 ? content : undefined;
   };
   for (const project of scanReport.projects) {
     throwIfAborted(signal, cancellationMessage);

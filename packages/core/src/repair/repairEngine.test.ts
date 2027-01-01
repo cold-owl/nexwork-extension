@@ -21,6 +21,7 @@ import {
   canTransitionRepairState,
   computeActionInventoryFingerprint,
   computePathFingerprint,
+  detectRuntimeVersionConstraint,
   extractEnvironmentRequirements,
   mergeVersionConstraints,
   resolveRepairDependencies,
@@ -1016,6 +1017,34 @@ describe("requirement extraction", () => {
     } finally {
       releaseRead();
     }
+  });
+
+  it("bounds targeted runtime pin re-checks to the shared manifest read budget", async () => {
+    const root = await makeTempDir();
+    let readCount = 0;
+    const manifests = Array.from({ length: 600 }, (_, index) => ({
+      kind: "node-version" as const,
+      path: path.join(root, `.nvmrc-${index}`)
+    }));
+    const scan = makeScanReport(root, {
+      projects: [{
+        root,
+        languages: [],
+        manifests,
+        frameworks: [],
+        packageManagers: []
+      }]
+    });
+
+    const version = await detectRuntimeVersionConstraint(scan, "runtime.node", {
+      readFile: async () => {
+        readCount += 1;
+        return undefined;
+      }
+    });
+
+    expect(version).toBeUndefined();
+    expect(readCount).toBe(500);
   });
 
   it("requires a C++ compiler rather than accepting a C-only GCC installation", async () => {
