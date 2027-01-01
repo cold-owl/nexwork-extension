@@ -415,6 +415,12 @@ describe("WorkspaceScanner", () => {
     const names = report.metadata?.environmentVariableNames ?? [];
 
     expect(names).toEqual(["DEFAULT_LOG_LEVEL", "DIST_DATABASE_URL", "EXAMPLE_FEATURE_FLAG", "PUBLIC_API_URL"]);
+    expect(report.metadata?.environmentTemplatePaths).toEqual([
+      ".env.defaults",
+      ".env.dist",
+      "env.example",
+      "example.env"
+    ].map((name) => path.join(root, name)));
     expect(JSON.stringify(report)).not.toContain("SECRET_DATABASE_PASSWORD");
     expect(JSON.stringify(report)).not.toContain("private-value");
   });
