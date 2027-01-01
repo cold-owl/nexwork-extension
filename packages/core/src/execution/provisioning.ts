@@ -261,6 +261,7 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     windows: {
       manager: "winget",
       packageId: "PHP.PHP.8.4",
+      requiresElevation: true,
       versionStrategy: "winget-exact",
       versionMajorMinor: "8.4"
     },
@@ -284,7 +285,7 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
     ]
   } },
   { entryId: "developer-tool.git", displayName: "Git", packages: {
-    windows: { manager: "winget", packageId: "Git.Git" },
+    windows: { manager: "winget", packageId: "Git.Git", requiresElevation: true },
     linux: { manager: "apt-get", packageId: "git", requiresElevation: true },
     macos: { manager: "brew", packageId: "git" }
   }, alternativePackages: {

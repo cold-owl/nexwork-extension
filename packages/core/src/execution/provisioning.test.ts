@@ -420,6 +420,19 @@ describe("EnvironmentProvisioner", () => {
     }
   });
 
+  it("requires an elevated machine-scope WinGet install for PHP and full Git for Windows", () => {
+    const provisioner = new EnvironmentProvisioner();
+    for (const entryId of ["runtime.php", "developer-tool.git"]) {
+      const graph = provisioner.resolve([{ entryId }], "windows", [], ["winget"]);
+      expect(graph.valid, entryId).toBe(true);
+      expect(graph.actions[0]?.requiresElevation, entryId).toBe(true);
+      const command = buildPackageCommand(graph.actions[0]!);
+      const scopeIndex = command.args.indexOf("--scope");
+      expect(scopeIndex).toBeGreaterThanOrEqual(0);
+      expect(command.args[scopeIndex + 1]).toBe("machine");
+    }
+  });
+
   it("requires every provisionable catalogue entry to have registered read-only verification", () => {
     for (const provider of PROVISIONING_CATALOG) {
       const entry = ENVIRONMENT_CATALOG.find((candidate) => candidate.id === provider.entryId);
