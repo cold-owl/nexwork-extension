@@ -124,6 +124,52 @@ describe("SetupPlanner", () => {
     expect(plan.summary.requiredApprovals).toBeGreaterThanOrEqual(2);
   });
 
+  it("creates an approval-gated blank environment template without copying values", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, "src"), { recursive: true });
+    await writeFile(
+      path.join(root, "src", "app.ts"),
+      'const apiKey = process.env.API_KEY;\\nconst region = process.env["PUBLIC_REGION"];\\nconst hidden = "source-secret-value";\\n'
+    );
+    await writeFile(path.join(root, ".env"), "API_KEY=private-secret-value\\n");
+
+    const { scanReport, plan } = await createPlan(root);
+    const templateAction = plan.actions.find((item) =>
+      item.type === "create-environment-template"
+    );
+
+    expect(scanReport.metadata?.environmentTemplatePaths).toBeUndefined();
+    expect(templateAction).toMatchObject({
+      title: "Create a missing .env.example template",
+      risk: "medium",
+      approval: "required",
+      operation: {
+        kind: "file-change",
+        operation: "create",
+        path: path.join(root, ".env.example")
+      }
+    });
+    if (templateAction?.operation.kind !== "file-change") {
+      throw new Error("Expected a file-change operation for the environment template.");
+    }
+    expect(templateAction.operation.content).toContain("API_KEY=\\n");
+    expect(templateAction.operation.content).toContain("PUBLIC_REGION=\\n");
+    expect(templateAction.operation.content).not.toContain("private-secret-value");
+    expect(templateAction.operation.content).not.toContain("source-secret-value");
+    expect(templateAction.affectedFiles).toEqual([path.join(root, ".env.example")]);
+  });
+
+  it("does not replace an existing environment example template", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "app.js"), "const apiKey = process.env.API_KEY;\\n");
+    await writeFile(path.join(root, ".env.example"), "API_KEY=replace-me\\n");
+
+    const { scanReport, plan } = await createPlan(root);
+
+    expect(scanReport.metadata?.environmentTemplatePaths).toContain(path.join(root, ".env.example"));
+    expect(plan.actions.some((item) => item.type === "create-environment-template")).toBe(false);
+  });
+
   it("plans Python runtime and virtual-environment setup", async () => {
     const root = await fixture();
     await writeFile(path.join(root, "requirements.txt"), "requests>=2.31\n");
