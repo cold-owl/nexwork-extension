@@ -550,6 +550,7 @@ describe("dashboard messaging protocol", () => {
       securityDisclosure: "Uses the existing rustup manager and network after approval.",
       operation: {
         kind: "managed-runtime-install",
+        entryId: "runtime.rust",
         manager: "rustup",
         tool: "rust",
         version: "1.88.0",

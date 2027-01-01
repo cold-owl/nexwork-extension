@@ -1290,6 +1290,7 @@ const managedRuntimeInstallDefinition: OperationDefinition = {
   identifier: "managed-runtime-install",
   inputSchema: "manager=rustup, tool=rust, exact version, cwd",
   validate: (operation) => operation.kind === "managed-runtime-install" &&
+    operation.entryId === "runtime.rust" &&
     operation.manager === "rustup" && operation.tool === "rust" &&
     typeof operation.cwd === "string" && isExactManagedRuntimeVersion(operation.version),
   requiredPermissions: ["network", "process-execution"],

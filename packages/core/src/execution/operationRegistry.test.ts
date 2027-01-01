@@ -141,7 +141,7 @@ describe("OperationRegistry", () => {
       } else process.exit(9);
     `);
     const setupAction = action(root, {
-      kind: "managed-runtime-install", manager: "rustup", tool: "rust", version: "1.88.0", cwd: root
+      kind: "managed-runtime-install", entryId: "runtime.rust", manager: "rustup", tool: "rust", version: "1.88.0", cwd: root
     });
     const result = await new OperationRegistry().execute(
       setupAction.operation,
@@ -164,7 +164,7 @@ describe("OperationRegistry", () => {
       else process.exit(9);
     `);
     const setupAction = action(root, {
-      kind: "managed-runtime-install", manager: "rustup", tool: "rust", version: "1.88.0", cwd: root
+      kind: "managed-runtime-install", entryId: "runtime.rust", manager: "rustup", tool: "rust", version: "1.88.0", cwd: root
     });
     const result = await new OperationRegistry().execute(
       setupAction.operation,
