@@ -180,7 +180,6 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
   } },
   { entryId: "runtime.dart", displayName: "Dart SDK", packages: {
     windows: { manager: "winget", packageId: "Google.DartSDK", versionStrategy: "winget-exact" },
-    linux: { manager: "brew", packageId: "dart-sdk" },
     macos: { manager: "brew", packageId: "dart-sdk" }
   } },
   { entryId: "build.cmake", displayName: "CMake", packages: {
