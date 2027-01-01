@@ -173,7 +173,9 @@ export function resolveRepairDependencies(
       ? { entryId: "runtime.rust" as const, manager: "rustup" as const, tool: "rust" as const }
       : item.entryId === "runtime.node"
         ? { entryId: "runtime.node" as const, manager: "fnm" as const, tool: "node" as const }
-        : undefined;
+        : item.entryId === "runtime.python"
+          ? { entryId: "runtime.python" as const, manager: "uv" as const, tool: "python" as const }
+          : undefined;
     const exactManagedVersion = requestedExactVersion && isExactManagedRuntimeVersion(requestedExactVersion)
       ? requestedExactVersion : undefined;
     const managedRuntimeManager = managedRuntimeTarget
