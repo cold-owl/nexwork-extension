@@ -50,24 +50,11 @@ export async function run(): Promise<void> {
       "Nexwork dashboard view contribution is missing."
     );
     const nexworkViewIds = pkg.contributes?.views?.nexwork?.map((item) => item.id) ?? [];
-    assert.deepEqual(nexworkViewIds, ["nexwork.dashboard", "nexwork.files"], "Nexwork should expose only the primary Dashboard and optional Files view.");
-    assert.ok(
-      pkg.contributes?.views?.nexwork?.some((item) => item.id === "nexwork.files"),
-      "Nexwork Files tree contribution is missing."
-    );
-    assert.ok(
-      pkg.contributes?.commands?.some((item) => item.command === "nexwork.refreshFiles"),
-      "Nexwork file tree refresh command is missing."
-    );
-    assert.ok(
-      pkg.contributes?.commands?.some((item) => item.command === "nexwork.searchWorkspaceFiles"),
-      "Nexwork workspace file search command is missing."
-    );
-    const searchCommand = pkg.contributes?.commands?.find((item) => item.command === "nexwork.searchWorkspaceFiles");
-    const refreshCommand = pkg.contributes?.commands?.find((item) => item.command === "nexwork.refreshFiles");
-    assert.equal(searchCommand?.icon, "$(search)", "Files search should have a clear search icon.");
-    assert.equal(refreshCommand?.icon, "$(refresh)", "Files refresh should have a clear refresh icon.");
+    assert.deepEqual(nexworkViewIds, ["nexwork.dashboard"], "Nexwork should expose one focused setup view.");
     const contributedCommandIds = pkg.contributes?.commands?.map((item) => item.command) ?? [];
+    for (const removedCommand of ["nexwork.refreshFiles", "nexwork.searchWorkspaceFiles", "nexwork.revealFile"]) {
+      assert.ok(!contributedCommandIds.includes(removedCommand), `${removedCommand} is outside the environment setup workflow.`);
+    }
     assert.ok(contributedCommandIds.includes("nexwork.openDashboard"), "Open Dashboard should be the primary Nexwork command.");
     assert.ok(!contributedCommandIds.includes("nexwork.revealProject"), "The removed Workspace tree must not leave a reveal-project command.");
     assert.ok(!contributedCommandIds.includes("nexwork.inspectHistory"), "History should not occupy the command palette.");
@@ -82,12 +69,12 @@ export async function run(): Promise<void> {
       "Open Dashboard should be the only global Nexwork Command Palette entry."
     );
     const dashboardWelcome = pkg.contributes?.viewsWelcome?.find((item) => item.view === "nexwork.dashboard");
-    assert.ok(dashboardWelcome?.contents.includes("command:nexwork.scanWorkspace"), "Dashboard welcome should offer the initial scan.");
-    assert.ok(!dashboardWelcome?.contents.includes("Open Full Dashboard"), "The duplicate full-dashboard action should be removed.");
-    const filesWelcome = pkg.contributes?.viewsWelcome?.find((item) => item.view === "nexwork.files");
-    assert.ok(filesWelcome?.contents.includes("Search and refresh are in the view toolbar"), "Files welcome text should direct users to the existing toolbar actions.");
-    assert.ok(!filesWelcome?.contents.includes("command:nexwork.refreshFiles"), "Files refresh should not be duplicated as a welcome action.");
-    assert.ok(!filesWelcome?.contents.includes("command:nexwork.searchWorkspaceFiles"), "Files search should not be duplicated as a welcome action.");
+    assert.ok(dashboardWelcome?.contents.includes("read-only scan"), "Dashboard welcome should explain the safe first step.");
+    assert.ok(!dashboardWelcome?.contents.includes("command:"), "The welcome state should not duplicate the dashboard's primary action.");
+    assert.ok(
+      !pkg.contributes?.viewsWelcome?.some((item) => item.view === "nexwork.files"),
+      "A separate Files view should not be exposed by the environment setup extension."
+    );
     const performanceSetting = pkg.contributes?.configuration?.properties?.["nexwork.performanceProfile"];
     const executableRootsSetting = pkg.contributes?.configuration?.properties?.["nexwork.trustedExecutableRoots"];
     assert.equal(performanceSetting?.default, "auto", "Automatic performance selection should remain the default.");
@@ -96,20 +83,10 @@ export async function run(): Promise<void> {
     assert.equal(executableRootsSetting?.scope, "machine", "Executable trust must remain machine-scoped.");
     assert.equal(executableRootsSetting?.items?.type, "string", "Executable trust entries should remain explicit path strings.");
     assert.ok(executableRootsSetting?.markdownDescription?.includes("Advanced"), "Executable trust should be clearly marked as advanced.");
-    const fileTitleCommands = pkg.contributes?.menus?.["view/title"]
-      ?.filter((item) => item.when === "view == nexwork.files")
-      .map((item) => item.command) ?? [];
-    assert.ok(fileTitleCommands.includes("nexwork.refreshFiles"), "Files toolbar refresh action is missing.");
-    assert.ok(fileTitleCommands.includes("nexwork.searchWorkspaceFiles"), "Files toolbar search action is missing.");
+    const fileTitleCommands = pkg.contributes?.menus?.["view/title"] ?? [];
     const fileContextMenu = pkg.contributes?.menus?.["view/item/context"] ?? [];
-    assert.ok(
-      fileContextMenu.some((item) =>
-        item.command === "nexwork.revealFile" &&
-        item.when?.includes("nexworkFileFolder") &&
-        item.when.includes("nexworkFile")
-      ),
-      "Files tree reveal action should be available on both files and folders."
-    );
+    assert.equal(fileTitleCommands.length, 0, "The setup view should not expose file-browser toolbar actions.");
+    assert.equal(fileContextMenu.length, 0, "The setup view should not expose file-browser context actions.");
     log("activity-bar-contributions: passed");
 
     // 2b. Native Files tree browses only the expanded directory.
