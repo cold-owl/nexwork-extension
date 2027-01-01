@@ -215,6 +215,15 @@ function Dashboard(): ReactElement {
   const pathDirectories = environmentInventory?.pathDirectories ?? [];
   const pathConflicts = environmentInventory?.pathConflicts ?? [];
   const pathExecutableCount = environmentInventory?.observations.filter((item) => item.source === "executable").length ?? 0;
+  const environmentVariableReferences = report?.metadata?.environmentVariableReferences ?? [];
+  const environmentVariableTemplateNames = new Set(
+    (report?.metadata?.environmentVariableNames ?? []).map((name) => name.toLowerCase())
+  );
+  const environmentVariablesNotInTemplates = [...new Set(
+    environmentVariableReferences
+      .filter((reference) => !environmentVariableTemplateNames.has(reference.name.toLowerCase()))
+      .map((reference) => reference.name)
+  )].sort();
   const unhealthyPathDirectories = pathDirectories.filter((item) =>
     item.status !== "scanned" || item.brokenSymlinks > 0 || item.truncated
   );
@@ -407,6 +416,31 @@ function Dashboard(): ReactElement {
               <p className="muted-summary">
                 Read-only evidence combines project manifests, PATH executables, environment-template keys and static environment-variable references in source/configuration files. These references are hints, not proof that a variable is required or configured; successful probes confirm the selected executable.
               </p>
+
+              {environmentVariableReferences.length > 0 && (
+                <details className="environment-path-conflicts">
+                  <summary>Project environment references ({environmentVariableReferences.length})</summary>
+                  <p className="muted-summary">
+                    Static names found in source/configuration files. Values are not read. A reference is not proof that a variable is mandatory.
+                  </p>
+                  <div className="chips">
+                    {environmentVariableReferences.slice(0, 200).map((reference, index) => (
+                      <span key={`env-reference-${reference.location}-${reference.name}-${index}`} title={reference.location}>
+                        {reference.name}
+                      </span>
+                    ))}
+                  </div>
+                  {environmentVariableReferences.length > 200 && (
+                    <p className="muted-summary">Showing the first 200 source references.</p>
+                  )}
+                  {environmentVariablesNotInTemplates.length > 0 && (
+                    <p className="muted-summary">
+                      Not found in scanned example/sample/template files ({environmentVariablesNotInTemplates.length} unique names): {environmentVariablesNotInTemplates.slice(0, 40).join(", ")}
+                      {environmentVariablesNotInTemplates.length > 40 ? ", …" : ""}
+                    </p>
+                  )}
+                </details>
+              )}
               <div className="environment-host-summary" aria-label="Host and PATH inventory">
                 <span>Extension runtime <strong>{environmentInventory.hostPlatform ?? "unknown"} · {environmentInventory.runtimeArchitecture ?? "unknown"}</strong></span>
                 <span>PATH directories <strong>{pathDirectories.filter((item) => item.status === "scanned").length}/{pathDirectories.length}</strong></span>
