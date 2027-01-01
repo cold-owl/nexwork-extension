@@ -534,6 +534,44 @@ describe("dashboard messaging protocol", () => {
     // Array where record expected is rejected.
     expect(isIncomingMessage([])).toBe(false);
   });
+  it("accepts a fixed fnm Node.js runtime operation and rejects non-exact tags", () => {
+    const action = {
+      id: "managed-node-toolchain",
+      type: "provision-environment",
+      title: "Install Node.js 22.14.0 with fnm",
+      explanation: "The pinned runtime is missing.",
+      targetWorkspace: "C:\\workspace",
+      targetProject: "C:\\workspace",
+      ecosystem: "javascript",
+      risk: "high",
+      approval: "explicit",
+      prerequisites: [],
+      expectedOutcome: "Node.js 22.14.0 will be installed and verified without activating it.",
+      securityDisclosure: "Uses the existing fnm manager and network after approval.",
+      operation: {
+        kind: "managed-runtime-install",
+        entryId: "runtime.node",
+        manager: "fnm",
+        tool: "node",
+        version: "22.14.0",
+        cwd: "C:\\workspace"
+      },
+      affectedFiles: [],
+      reversibility: "partially-reversible",
+      rollbackStrategy: "Manual fnm uninstall.",
+      diagnostic: { status: "confirmed", evidence: [".nvmrc pins 22.14.0"], source: "scan" },
+      excludable: true,
+      optional: false,
+      excluded: false,
+      blockedBy: []
+    };
+    expect(isIncomingMessage({ type: "plan-updated", plan: { ...plan, actions: [action] } })).toBe(true);
+    expect(isIncomingMessage({ type: "plan-updated", plan: {
+      ...plan,
+      actions: [{ ...action, operation: { ...action.operation, version: "lts/*" } }]
+    } })).toBe(false);
+  });
+
   it("accepts an approval plan containing a fixed rustup exact-version operation", () => {
     const action = {
       id: "managed-rust-toolchain",

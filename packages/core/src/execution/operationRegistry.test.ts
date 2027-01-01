@@ -3,7 +3,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SetupPlanAction } from "../planner/types.js";
-import { buildManagedRuntimeInstallCommand, isExactManagedRuntimeVersion } from "./managedRuntime.js";
+import {
+  buildManagedRuntimeInstallCommand,
+  buildManagedRuntimeVerificationCommand,
+  isExactManagedRuntimeVersion
+} from "./managedRuntime.js";
 import { arePipRequirementsSafe, OperationRegistry } from "./operationRegistry.js";
 import { ProcessRunner } from "./processRunner.js";
 import { RecoverySnapshotManager } from "./recovery.js";
@@ -109,10 +113,21 @@ describe("managed runtime install command", () => {
     expect(isExactManagedRuntimeVersion("stable")).toBe(false);
     expect(isExactManagedRuntimeVersion("1.88")).toBe(false);
     expect(isExactManagedRuntimeVersion("1.88.0; whoami")).toBe(false);
-    expect(buildManagedRuntimeInstallCommand({ manager: "rustup", tool: "rust", version: "1.88.0" }))
-      .toEqual({ executable: "rustup", args: ["toolchain", "install", "1.88.0", "--profile", "minimal"] });
-    expect(() => buildManagedRuntimeInstallCommand({ manager: "rustup", tool: "rust", version: "stable" }))
-      .toThrow(/exact toolchain mapping/);
+    expect(buildManagedRuntimeInstallCommand({
+      entryId: "runtime.rust", manager: "rustup", tool: "rust", version: "1.88.0"
+    })).toEqual({ executable: "rustup", args: ["toolchain", "install", "1.88.0", "--profile", "minimal"] });
+    expect(buildManagedRuntimeInstallCommand({
+      entryId: "runtime.node", manager: "fnm", tool: "node", version: "22.14.0"
+    })).toEqual({ executable: "fnm", args: ["install", "22.14.0", "--progress=never"] });
+    expect(buildManagedRuntimeVerificationCommand({
+      entryId: "runtime.node", manager: "fnm", tool: "node", version: "22.14.0"
+    })).toEqual({ executable: "fnm", args: ["exec", "--using", "22.14.0", "node", "--version"] });
+    expect(() => buildManagedRuntimeInstallCommand({
+      entryId: "runtime.rust", manager: "rustup", tool: "rust", version: "stable"
+    })).toThrow(/exact stable semantic version/);
+    expect(() => buildManagedRuntimeInstallCommand({
+      entryId: "runtime.rust", manager: "rustup", tool: "rust", version: "1.88.0; whoami"
+    })).toThrow(/exact stable semantic version/);
   });
 });
 
@@ -169,6 +184,75 @@ describe("OperationRegistry", () => {
     const result = await new OperationRegistry().execute(
       setupAction.operation,
       registryContext(root, runner(root, commands, ["rustup"]), setupAction)
+    );
+    expect(result.status).toBe("failed");
+    expect(result.commandCompleted).toBe(true);
+    expect(result.verificationStatus).toBe("failed");
+  });
+
+  it("installs and verifies an exact Node.js version with fnm without switching the active version", async () => {
+    const root = await fixture();
+    const commands = await commandDirectory(root);
+    await fakeCommand(commands, "fnm", `
+      const args = process.argv.slice(2);
+      if (process.env.FNM_COREPACK_ENABLED !== undefined) process.exit(8);
+      if (args[0] === "install" && args[1] === "22.14.0" && args[2] === "--progress=never") {
+        process.stdout.write("installed");
+      } else if (args[0] === "list") {
+        process.stdout.write("v22.14.0");
+      } else if (args[0] === "exec" && args[1] === "--using" && args[2] === "22.14.0" &&
+          args[3] === "node" && args[4] === "--version") {
+        process.stdout.write("v22.14.0");
+      } else {
+        process.exit(9);
+      }
+    `);
+    const previousCorepack = process.env.FNM_COREPACK_ENABLED;
+    process.env.FNM_COREPACK_ENABLED = "1";
+    try {
+      const setupAction = action(root, {
+        kind: "managed-runtime-install",
+        entryId: "runtime.node",
+        manager: "fnm",
+        tool: "node",
+        version: "22.14.0",
+        cwd: root
+      });
+      const result = await new OperationRegistry().execute(
+        setupAction.operation,
+        registryContext(root, runner(root, commands, ["fnm"]), setupAction)
+      );
+      expect(result.status).toBe("succeeded");
+      expect(result.commandCompleted).toBe(true);
+      expect(result.verificationStatus).toBe("verified");
+      expect(result.verificationDetails).toContain("active shell version and PATH were not changed");
+    } finally {
+      if (previousCorepack === undefined) delete process.env.FNM_COREPACK_ENABLED;
+      else process.env.FNM_COREPACK_ENABLED = previousCorepack;
+    }
+  });
+
+  it("fails Node.js verification if fnm executes a different runtime version", async () => {
+    const root = await fixture();
+    const commands = await commandDirectory(root);
+    await fakeCommand(commands, "fnm", `
+      const args = process.argv.slice(2);
+      if (args[0] === "install") process.stdout.write("installed");
+      else if (args[0] === "list") process.stdout.write("v22.14.0");
+      else if (args[0] === "exec") process.stdout.write("v22.13.0");
+      else process.exit(9);
+    `);
+    const setupAction = action(root, {
+      kind: "managed-runtime-install",
+      entryId: "runtime.node",
+      manager: "fnm",
+      tool: "node",
+      version: "22.14.0",
+      cwd: root
+    });
+    const result = await new OperationRegistry().execute(
+      setupAction.operation,
+      registryContext(root, runner(root, commands, ["fnm"]), setupAction)
     );
     expect(result.status).toBe("failed");
     expect(result.commandCompleted).toBe(true);

@@ -292,12 +292,21 @@ export interface RepairResolvedProviderInfo {
   version?: string;
 }
 
-export interface RepairResolvedManagedRuntimeInfo {
-  manager: "rustup";
-  tool: "rust";
-  version: string;
-  versionManagerVersion?: string;
-}
+export type RepairResolvedManagedRuntimeInfo =
+  | {
+      entryId: "runtime.rust";
+      manager: "rustup";
+      tool: "rust";
+      version: string;
+      versionManagerVersion?: string;
+    }
+  | {
+      entryId: "runtime.node";
+      manager: "fnm";
+      tool: "node";
+      version: string;
+      versionManagerVersion?: string;
+    };
 
 export interface RepairResolvedRequirement {
   id: string;
@@ -941,11 +950,11 @@ function isProposedOperation(value: unknown): value is ProposedOperation {
       typeof value.cwd === "string";
   }
   if (value.kind === "managed-runtime-install") {
-    return value.manager === "rustup" && value.tool === "rust" &&
-      typeof value.version === "string" &&
+    return typeof value.version === "string" &&
       /^(?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)$/u.test(value.version) &&
-      value.entryId === "runtime.rust" &&
-      typeof value.cwd === "string";
+      typeof value.cwd === "string" &&
+      ((value.entryId === "runtime.rust" && value.manager === "rustup" && value.tool === "rust") ||
+       (value.entryId === "runtime.node" && value.manager === "fnm" && value.tool === "node"));
   }
   if (value.kind === "environment-provision") {
     return typeof value.entryId === "string" &&
@@ -1201,8 +1210,11 @@ function isRepairResolvedRequirement(value: unknown): boolean {
 }
 
 function isRepairResolvedManagedRuntime(value: unknown): boolean {
-  return isRecord(value) && value.manager === "rustup" && value.tool === "rust" &&
-    typeof value.version === "string" && /^(?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)$/u.test(value.version) &&
+  return isRecord(value) &&
+    typeof value.version === "string" &&
+    /^(?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)$/u.test(value.version) &&
+    ((value.entryId === "runtime.rust" && value.manager === "rustup" && value.tool === "rust") ||
+     (value.entryId === "runtime.node" && value.manager === "fnm" && value.tool === "node")) &&
     (value.versionManagerVersion === undefined || typeof value.versionManagerVersion === "string");
 }
 

@@ -42,19 +42,6 @@ export type {
 } from "./recovery.js";
 export { ValidationEngine } from "./validation.js";
 export type { ValidationRequest } from "./validation.js";
-export {
-  buildManagedRuntimeInstallCommand,
-  buildManagedRuntimeVerificationCommand,
-  isExactManagedRuntimeVersion
-} from "./managedRuntime.js";
-export type {
-  ManagedRuntimeEntryId,
-  ManagedRuntimeInstallCommand,
-  ManagedRuntimeManager,
-  ManagedRuntimeTarget,
-  ManagedRuntimeTool,
-  ManagedRuntimeVerificationCommand
-} from "./managedRuntime.js";
 export { OperationRegistry } from "./operationRegistry.js";
 export type {
   OperationDefinition,
