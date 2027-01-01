@@ -9,5 +9,5 @@
 7. Environment Repair Engine v2 (unified pipeline, provenance-preserving requirement extraction, dependency-graph resolver, repair plan metadata, `environment-provision` execution integration, post-install verification) - implemented
 8. Read-only native artifact evidence for selected libraries/SDKs - implemented (file presence only; compile/link and ABI verification remain outstanding)
 9. Curated provisioning expansion for Bun, Deno, PHP, Ruby, Git, Terraform, kubectl and Protocol Buffers across selected WinGet, Homebrew and Linux package-manager mappings - implemented
-11. Read-only version-manager inventory for mise, asdf, fnm, pyenv, Volta, rustup and uv, plus literal mise.toml [tools] pin extraction - implemented; manager-driven install/activation, native compile/link verification, controlled real-machine smoke tests, and public Marketplace release - planned
 10. Focused VS Code Setup surface with four task areas, ecosystem coverage summary, workbench theme integration, and simplified Activity Bar navigation - implemented
+11. Read-only version-manager inventory for mise, asdf, fnm, pyenv, Volta, rustup and uv, plus literal mise.toml [tools] pin extraction - implemented; manager-driven install/activation, native compile/link verification, controlled real-machine smoke tests, and public Marketplace release - planned

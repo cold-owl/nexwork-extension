@@ -57,8 +57,9 @@ Execution results and verification statuses are persisted in `FileOperationJourn
 ## Deliberate limitations
 
 This is a controlled first adapter layer, not universal machine provisioning. Read-only native-artifact evidence currently covers OpenSSL, Boost, Eigen, Qt, SDL, CUDA Toolkit and Windows SDK, but it does not compile/link against them or prove ABI compatibility. Automated provisioning does not
-yet cover every runtime, SDK, native library, package-manager distribution, version manager,
-service or driver. Linux mappings currently cover selected runtimes and build tools through
+yet cover every runtime, SDK, native library, package-manager distribution, service or driver.
+Version-manager inventory is read-only: manager-driven installs, activation and switching are
+not supported. Linux mappings currently cover selected runtimes and build tools through
 APT, DNF, Pacman, Zypper and Alpine apk. Alpine additionally maps Java, Rust and Go as well as Node.js and Python; this is not complete distribution coverage. Some JDK package availability depends on the Alpine community repository being enabled. Some verified toolchains require multiple curated package IDs
 (for example Fedora Rust installs both `rust` and `cargo`); the resolver selects a mapping only when exactly one matching package
 manager executable is present in the bounded PATH inventory. Exact version pins are limited to selected curated WinGet, APT, DNF and Zypper mappings listed above; the public
