@@ -592,9 +592,9 @@ function extractEnvironmentVariableReferences(content: string, extension: string
 
   const isJavaScript = [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"].includes(extension);
   if (isJavaScript) {
-    collect(/\bprocess\s*\.\s*env\s*(?:\?\.)?\s*([A-Z_][A-Z0-9_]*)\b/gu);
+    collect(/\bprocess\s*\.\s*env\s*(?:\?\.|\.)\s*([A-Z_][A-Z0-9_]*)\b/gu);
     collect(/\bprocess\s*\.\s*env\s*\[\s*["']([A-Z_][A-Z0-9_]*)["']\s*\]/gu);
-    collect(/\bimport\s*\.\s*meta\s*\.\s*env\s*(?:\?\.)?\s*([A-Z_][A-Z0-9_]*)\b/gu);
+    collect(/\bimport\s*\.\s*meta\s*\.\s*env\s*(?:\?\.|\.)\s*([A-Z_][A-Z0-9_]*)\b/gu);
     collect(/\bimport\s*\.\s*meta\s*\.\s*env\s*\[\s*["']([A-Z_][A-Z0-9_]*)["']\s*\]/gu);
   }
   if (extension === ".py") {

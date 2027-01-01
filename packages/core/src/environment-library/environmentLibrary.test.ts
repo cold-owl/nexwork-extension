@@ -272,7 +272,7 @@ describe("EnvironmentLibrary", () => {
 
   it("includes static source environment-variable references without retaining source values", async () => {
     const root = await fixture();
-    await writeFile(path.join(root, "server.ts"), "const connection = process.env.DATABASE_URL;\\n");
+    await writeFile(path.join(root, "server.ts"), "const connection = process.env.DATABASE_URL;\nconst privateValue = \"private-database-password\";\n");
     const scan = await new WorkspaceScanner().scan(root);
     const inventory = buildEnvironmentInventory(scan);
     const reference = inventory.observations.find((item) =>
