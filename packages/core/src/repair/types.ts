@@ -74,7 +74,8 @@ export interface ResolvedProviderInfo {
 
 export type ResolvedManagedRuntimeProviderInfo =
   | { entryId: "runtime.rust"; manager: "rustup"; tool: "rust"; version: string; versionManagerVersion?: string }
-  | { entryId: "runtime.node"; manager: "fnm"; tool: "node"; version: string; versionManagerVersion?: string };
+  | { entryId: "runtime.node"; manager: "fnm"; tool: "node"; version: string; versionManagerVersion?: string }
+  | { entryId: "runtime.python"; manager: "uv"; tool: "python"; version: string; versionManagerVersion?: string };
 
 export interface ResolvedEnvironmentRequirement {
   id: string;
