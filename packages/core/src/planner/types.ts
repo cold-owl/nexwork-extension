@@ -63,6 +63,7 @@ export type SetupActionType =
   | "validate-typecheck"
   | "workspace-bootstrap"
   | "review-malformed-config"
+  | "create-environment-template"
   | "skip-runtime"
   | "skip-dependency-install"
   | "remove-virtual-environment"
