@@ -34,6 +34,7 @@
 | Operation | Repository code | Third-party code | Network | Approval |
 |---|---|---|---|---|
 | Runtime/toolchain probe | No | No | No | Automatic |
+| Exact managed runtime install (rustup/fnm/uv) | No | Runtime distribution binaries | Required | Explicit, high risk |
 | npm/pnpm/Yarn/Bun install | No | Lifecycle scripts disabled | Required | Explicit |
 | pip/uv/Poetry install | No | Build backends may execute | Required | Explicit, high risk |
 | CMake configure/build | Yes | Dependencies/modules may execute | Possible | Explicit, host-process |
