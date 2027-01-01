@@ -268,7 +268,7 @@ export async function extractEnvironmentRequirements(
     for (const language of allLanguages) {
       const runtimeEntryId = LANGUAGE_RUNTIME_REQUIREMENTS[language];
       if (runtimeEntryId) {
-        const confirmed = project.languages.includes(language as typeof project.languages[number]);
+        const confirmed = project.languages.includes(language);
         add(runtimeEntryId, {
           source: "language",
           location: project.root,
