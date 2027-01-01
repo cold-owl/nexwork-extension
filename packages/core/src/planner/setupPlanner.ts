@@ -284,6 +284,13 @@ export function createSetupPlan(
         );
         const prerequisites = req.dependsOn.map((depId) => provisionActionIds.get(depId))
           .filter((id): id is string => Boolean(id));
+        const runtimeName = managed.tool === "rust" ? "Rust"
+          : managed.tool === "node" ? "Node.js" : "Python";
+        const runtimeImpact = managed.entryId === "runtime.rust"
+          ? "The global default Rust toolchain and PATH will not be changed."
+          : managed.entryId === "runtime.node"
+            ? "The active Node.js version, Corepack state and PATH will not be changed."
+            : "No global Python alias or PATH entry will be created; verification runs through uv without syncing project dependencies.";
         const operation: SetupPlanAction["operation"] = managed.entryId === "runtime.node"
           ? {
               kind: "managed-runtime-install",
@@ -293,28 +300,39 @@ export function createSetupPlan(
               version: managed.version,
               cwd: input.scanReport.workspaceRoot
             }
-          : {
-              kind: "managed-runtime-install",
-              entryId: "runtime.rust",
-              manager: "rustup",
-              tool: "rust",
-              version: managed.version,
-              cwd: input.scanReport.workspaceRoot
-            };
+          : managed.entryId === "runtime.python"
+            ? {
+                kind: "managed-runtime-install",
+                entryId: "runtime.python",
+                manager: "uv",
+                tool: "python",
+                version: managed.version,
+                cwd: input.scanReport.workspaceRoot
+              }
+            : {
+                kind: "managed-runtime-install",
+                entryId: "runtime.rust",
+                manager: "rustup",
+                tool: "rust",
+                version: managed.version,
+                cwd: input.scanReport.workspaceRoot
+              };
         if (!actions.some((candidate) => candidate.id === actionId)) {
           actions.push(createAction({
             id: actionId, type: "provision-environment",
-            title: `Install ${managed.tool === "rust" ? "Rust" : "Node.js"} ${managed.version} with ${managed.manager}`,
+            title: `Install ${runtimeName} ${managed.version} with ${managed.manager}`,
             explanation: req.reason,
             targetWorkspace: input.scanReport.workspaceRoot,
             targetProject: input.scanReport.workspaceRoot,
-            ecosystem: managed.tool === "rust" ? "rust" : "javascript",
+            ecosystem: managed.tool === "rust" ? "rust" : managed.tool === "node" ? "javascript" : "python",
             risk: "high", approval: "explicit", prerequisites,
-            expectedOutcome: `${managed.tool === "rust" ? "Rust" : "Node.js"} ${managed.version} will be installed into ${managed.manager} and verified without changing active shell selection or PATH.`,
+            expectedOutcome: `${runtimeName} ${managed.version} will be installed and independently verified. ${runtimeImpact}`,
             operation, affectedFiles: [], reversibility: "partially-reversible",
-            rollbackStrategy: managed.manager === "rustup"
+            rollbackStrategy: managed.entryId === "runtime.rust"
               ? `No automatic rollback. Remove this exact toolchain with rustup toolchain uninstall ${managed.version}.`
-              : `No automatic rollback. Remove this exact runtime with fnm uninstall ${managed.version}.`,
+              : managed.entryId === "runtime.node"
+                ? `No automatic rollback. Remove this exact runtime with fnm uninstall ${managed.version}.`
+                : `No automatic rollback. Remove this exact Python installation with uv python uninstall ${managed.version}.`,
             diagnostic: { status: "confirmed", evidence: req.provenance.map((item) => item.detail), source: "scan" },
             excludable: true, optional: req.optional
           }));
@@ -1563,9 +1581,13 @@ function describeOperation(operation: SetupPlanAction["operation"]): string {
     case "manual-review":
       return "No executable operation is performed.";
     case "managed-runtime-install":
-      return operation.manager === "rustup"
-        ? `Installs exact Rust ${operation.version} through the already-detected rustup manager after approval. Does not run project code, install plugins, change the default toolchain, or edit PATH. Post-install verification is required.`
-        : `Installs exact Node.js ${operation.version} through the already-detected fnm manager after approval. Does not change the active Node.js version, enable Corepack, edit PATH or shell configuration, or run project hooks. Verification uses fnm exec for the exact version.`;
+      if (operation.manager === "rustup") {
+        return `Installs exact Rust ${operation.version} through the already-detected rustup manager after approval. Does not run project code, install plugins, change the default toolchain, or edit PATH. Post-install verification is required.`;
+      }
+      if (operation.manager === "fnm") {
+        return `Installs exact Node.js ${operation.version} through the already-detected fnm manager after approval. Does not change the active Node.js version, enable Corepack, edit PATH or shell configuration, or run project hooks. Verification uses fnm exec for the exact version.`;
+      }
+      return `Installs exact Python ${operation.version} through the already-detected uv manager after approval. It uses --no-bin, does not create PATH shims, and verifies with --no-project, --no-sync and --no-python-downloads so project dependencies are not installed or changed.`;
     case "environment-provision": {
       const packageIds = [operation.packageId, ...(operation.additionalPackageIds ?? [])].join(", ");
       return operation.requiresElevation
