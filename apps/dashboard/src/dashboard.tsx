@@ -232,14 +232,14 @@ function Dashboard(): ReactElement {
         ) : (
           <button
             type="button"
-            onClick={report && plan && !plan.stale && plan.summary.includedActions > 0
+            onClick={report && plan && !plan.stale
               ? () => setActiveTab("maintenance")
               : scan}
             disabled={executing}
           >
             {executing
               ? "Applying setup…"
-              : report && plan && !plan.stale && plan.summary.includedActions > 0
+              : report && plan && !plan.stale
                 ? "Review setup"
                 : report ? "Rescan environment" : "Prepare environment"}
           </button>

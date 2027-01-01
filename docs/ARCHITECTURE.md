@@ -14,9 +14,9 @@ Nexwork uses a strict TypeScript monorepo with a VS Code-independent core.
 - Optional Windows NTFS-backed file discovery is deliberately separate from the VS Code host; see [the indexing-service proposal](./NTFS_INDEXING.md).
 - `apps/dashboard` is a React user interface. It is bundled into static assets and loaded through the VS Code webview.
 
-## Native file browsing
+## Product surface
 
-The separate `nexwork.files` view is deliberately not a second workspace scanner or persistent index. It enumerates workspace roots, then calls a replaceable `FileTreeSource` only when a user expands a directory; the default source delegates to `workspace.fs.readDirectory()` and `workspace.findFiles()` for filename queries. It sorts directories before files, skips symbolic links, displays large folders in pages of 500 entries, and opens leaf files through VS Code's native editor command. It retains at most 16 expanded-directory listings and 10,000 entry records in a small LRU cache, does not retain larger directory listings, and clears the cache when refreshed. Filename search remains a separate on-demand call to VS Code's workspace search provider with a 300-result cap. This keeps idle cost close to zero and gives an optional NTFS/Everything-compatible backend a narrow adapter boundary without coupling it to project detection.
+Nexwork exposes one focused Setup view in the Activity Bar. The dashboard is organised around four tasks: Overview, Environment, Dependencies and Maintenance. The earlier optional Files tree and filename-search experiment is not registered in the extension manifest or activated by the runtime. Its source and low-level tests are retained temporarily as unused internal code; they are not a user-facing Nexwork capability.
 
 ## Scan flow
 
