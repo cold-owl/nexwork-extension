@@ -43,6 +43,7 @@ const BUILD_TOOL_MANIFESTS: Readonly<Record<string, string>> = {
 
 const PACKAGE_MANAGER_MANIFEST_ENTRIES: Readonly<Record<string, string>> = {
   nimble: "package-manager.nimble",
+  "ocaml-dune": "package-manager.opam",
   "ocaml-opam": "package-manager.opam",
   "clojure-deps": "package-manager.clojure-cli",
   leiningen: "package-manager.leiningen",
