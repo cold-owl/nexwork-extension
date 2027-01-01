@@ -102,13 +102,13 @@ function Dashboard(): ReactElement {
   }, []);
 
 
-  const scan = (): void => {  const scan = (): void => {
+  const scan = (): void => {
     setScanning(true);
     setError(null);
     vscode.postMessage({ type: "scan" });
   };
 
-  const excludeAction = (actionId: string): void => {  const excludeAction = (actionId: string): void => {
+  const excludeAction = (actionId: string): void => {
     if (plan) {
       vscode.postMessage({ type: "exclude-action", planId: plan.id, actionId });
     }
