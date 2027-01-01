@@ -275,7 +275,8 @@ export function parseVersionOutput(tool: string, output: string): string | undef
     kubectl: /(?:gitVersion|Client Version):\s*v?([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/iu,
     psql: /\(PostgreSQL\)\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/iu,
     composer: /^Composer version\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/imu,
-    bundle: /^Bundler version\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/imu
+    bundle: /^Bundler version\s+([0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?)/imu,
+    zig: /^([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)/imu,
     nim: /Nim Compiler Version\s+([0-9]+(?:\.[0-9]+)+)/iu,
     nimble: /Nimble\s+v?([0-9]+(?:\.[0-9]+)+)/iu,
     ocamlc: /^([0-9]+(?:\.[0-9]+)+)$/mu,
