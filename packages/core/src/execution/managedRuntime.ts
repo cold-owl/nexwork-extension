@@ -72,7 +72,7 @@ export function buildManagedRuntimeVerificationCommand(input: ManagedRuntimeTarg
   if (input.entryId === "runtime.python" && input.manager === "uv" && input.tool === "python") {
     return {
       executable: "uv",
-      args: ["run", "--no-project", "--no-sync", "--no-python-downloads", "--no-config", "--python", input.version, "--", "python", "--version"]
+      args: ["run", "--no-project", "--no-sync", "--no-python-downloads", "--no-config", "--no-env-file", "--managed-python", "--python", input.version, "--", "python", "--version"]
     };
   }
   throw new Error("Managed runtime verification does not match a supported exact toolchain mapping.");
