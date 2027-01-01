@@ -1406,7 +1406,7 @@ const managedRuntimeInstallDefinition: OperationDefinition = {
       setupOperationCompleted: verified,
       verificationStatus: verified ? "verified" : "failed",
       verificationDetails: verified
-        ? `${operation.manager} confirms ${runtimeName} ${operation.version}, and the manager executed its compiler/runtime at that exact version. The active shell version and PATH were not changed.`
+        ? `${operation.manager} confirms ${runtimeName} ${operation.version}, and the manager executed its compiler/runtime at that exact version. ${operation.tool === "rust" ? "The global default toolchain was not changed." : "The active shell version and PATH were not changed."}`
         : `${operation.manager} listed ${runtimeName} ${operation.version}, but exact runtime verification failed (reported ${actualVersion ?? "no parseable version"}).`,
       ...(install.exitCode !== undefined ? { exitCode: install.exitCode } : {}),
       durationMs: install.durationMs + listing.durationMs + verification.durationMs,
