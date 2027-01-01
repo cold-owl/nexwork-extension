@@ -34,7 +34,7 @@ export type RequirementStatus =
   | "unknown";
 
 export interface RequirementProvenance {
-  source: "manifest" | "lockfile" | "version-file" | "environment-inventory" | "dependency-graph" | "explicit";
+  source: "manifest" | "lockfile" | "version-file" | "environment-inventory" | "dependency-graph" | "language" | "explicit";
   location: string;
   projectRoot?: string;
   manifestKind?: string;
