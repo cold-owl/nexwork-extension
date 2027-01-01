@@ -1292,7 +1292,7 @@ function isErrorCode(error: unknown, code: string): boolean {
 
 const managedRuntimeInstallDefinition: OperationDefinition = {
   identifier: "managed-runtime-install",
-  inputSchema: "rustup/rust exact Rust version or fnm/node exact Node.js version, cwd",
+  inputSchema: "rustup/rust exact Rust version, fnm/node exact Node.js version, or uv/python exact Python version, cwd",
   validate: (operation) => {
     if (operation.kind !== "managed-runtime-install" ||
         typeof operation.cwd !== "string" ||
@@ -1302,6 +1302,8 @@ const managedRuntimeInstallDefinition: OperationDefinition = {
         return operation.manager === "rustup" && operation.tool === "rust";
       case "runtime.node":
         return operation.manager === "fnm" && operation.tool === "node";
+      case "runtime.python":
+        return operation.manager === "uv" && operation.tool === "python";
       default:
         return false;
     }
@@ -1326,7 +1328,7 @@ const managedRuntimeInstallDefinition: OperationDefinition = {
     } catch (error) {
       return blockedResult(error instanceof Error ? error.message : "Managed runtime target rejected.");
     }
-    const runtimeName = operation.tool === "rust" ? "Rust" : "Node.js";
+    const runtimeName = operation.tool === "rust" ? "Rust" : operation.tool === "node" ? "Node.js" : "Python";
     const install = await processRunner.run({
       executable: command.executable,
       args: command.args,
@@ -1354,7 +1356,11 @@ const managedRuntimeInstallDefinition: OperationDefinition = {
       };
     }
 
-    const listingArgs = operation.manager === "rustup" ? ["toolchain", "list"] : ["list"];
+    const listingArgs = operation.manager === "rustup"
+      ? ["toolchain", "list"]
+      : operation.manager === "uv"
+        ? ["python", "list", "--only-installed", "--output-format", "json"]
+        : ["list"];
     const listing = await processRunner.run({
       executable: operation.manager,
       args: listingArgs,
@@ -1397,7 +1403,9 @@ const managedRuntimeInstallDefinition: OperationDefinition = {
     });
     const actualVersion = operation.tool === "rust"
       ? /rustc ([0-9]+[.][0-9]+[.][0-9]+)/u.exec(verification.stdout + "\n" + verification.stderr)?.[1]
-      : /^v?([0-9]+[.][0-9]+[.][0-9]+)$/u.exec(verification.stdout.trim())?.[1];
+      : operation.tool === "node"
+        ? /^v?([0-9]+[.][0-9]+[.][0-9]+)$/u.exec(verification.stdout.trim())?.[1]
+        : /Python\s+([0-9]+[.][0-9]+[.][0-9]+)/iu.exec(verification.stdout + "\n" + verification.stderr)?.[1];
     const verified = verification.status === "succeeded" && actualVersion === operation.version;
     return {
       status: verified ? "succeeded" : verification.status === "cancelled" ? "cancelled"
@@ -1406,7 +1414,7 @@ const managedRuntimeInstallDefinition: OperationDefinition = {
       setupOperationCompleted: verified,
       verificationStatus: verified ? "verified" : "failed",
       verificationDetails: verified
-        ? `${operation.manager} confirms ${runtimeName} ${operation.version}, and the manager executed its compiler/runtime at that exact version. ${operation.tool === "rust" ? "The global default toolchain was not changed." : "The active shell version and PATH were not changed."}`
+        ? `${operation.manager} confirms ${runtimeName} ${operation.version}, and the manager executed its compiler/runtime at that exact version. ${operation.tool === "rust" ? "The global default toolchain was not changed." : operation.tool === "node" ? "The active shell version and PATH were not changed." : "No project dependencies were synced, and no global Python alias or PATH entry was created."}`
         : `${operation.manager} listed ${runtimeName} ${operation.version}, but exact runtime verification failed (reported ${actualVersion ?? "no parseable version"}).`,
       ...(install.exitCode !== undefined ? { exitCode: install.exitCode } : {}),
       durationMs: install.durationMs + listing.durationMs + verification.durationMs,
