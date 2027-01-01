@@ -347,6 +347,71 @@ describe("EnvironmentLibrary", () => {
       .toEqual(expect.arrayContaining(["runtime.rust", "package-manager.cargo"]));
   });
 
+  it("probes shadowed PATH candidates for multiple versions using registered toolchain probes", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "Cargo.toml"), '[package]\\nname = "sample"\\nversion = "0.1.0"\\n');
+    const scan = await new WorkspaceScanner().scan(root);
+    const baseInventory = buildEnvironmentInventory(scan);
+    const firstPath = path.join(root, "first", "cargo");
+    const secondPath = path.join(root, "second", "cargo");
+    const inventory = {
+      ...baseInventory,
+      pathConflicts: [{
+        name: "cargo",
+        effectivePath: firstPath,
+        shadowedPaths: [secondPath],
+        candidates: [
+          { path: firstPath, pathOrder: 0, extensionOrder: 0, installationScope: "user" as const },
+          { path: secondPath, pathOrder: 1, extensionOrder: 0, installationScope: "system" as const }
+        ]
+      }]
+    };
+    const calls: string[] = [];
+    const runner = {
+      run: async (request: { executable: string }) => {
+        calls.push(request.executable);
+        const version = request.executable === secondPath ? "1.75.0" : "1.80.0";
+        return {
+          status: "succeeded" as const,
+          exitCode: 0,
+          stdout: `cargo ${version}`,
+          stderr: "",
+          resolvedExecutable: request.executable,
+          durationMs: 1,
+          startedAt: new Date(0).toISOString(),
+          finishedAt: new Date(1).toISOString(),
+          timedOut: false,
+          cancelled: false,
+          stdoutTruncated: false,
+          stderrTruncated: false
+        };
+      }
+    } as unknown as ProcessRunner;
+    const enriched = await probeEnvironmentInventory(
+      inventory,
+      new EnvironmentLibrary(),
+      new ToolchainProbe({ processRunner: runner }),
+      "linux",
+      undefined,
+      8
+    );
+
+    expect(calls).toContain("cargo");
+    expect(calls).toContain(secondPath);
+    expect(enriched.probes).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        entryId: "package-manager.cargo",
+        probeId: "cargo",
+        version: "1.75.0",
+        candidatePath: secondPath,
+        pathOrder: 1,
+        isShadowed: true,
+        status: "available"
+      })
+    ]));
+    expect(enriched.probes.length).toBeLessThanOrEqual(8);
+  });
+
   it("includes multiple alternative compilers when C++ source requires a toolchain", async () => {
     const root = await fixture();
     await writeFile(path.join(root, "main.cpp"), "int main() { return 0; }\\n");

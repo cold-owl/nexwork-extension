@@ -128,6 +128,42 @@ export class ToolchainProbe {
     );
   }
 
+  async probeToolAtPath(
+    tool: string,
+    executablePath: string,
+    workspaceRoot: string,
+    minimumVersion?: string,
+    signal?: AbortSignal
+  ): Promise<ToolchainProbeResult> {
+    const definition = TOOLCHAIN_DEFINITIONS[tool];
+    if (!definition) {
+      return {
+        tool,
+        status: "unavailable",
+        durationMs: 0,
+        stdout: "",
+        stderr: "",
+        error: `Tool ${tool} is not supported by the probe registry.`
+      };
+    }
+    if (!path.isAbsolute(executablePath)) {
+      return {
+        tool,
+        status: "unavailable",
+        durationMs: 0,
+        stdout: "",
+        stderr: "",
+        error: "An absolute executable candidate path is required."
+      };
+    }
+    return this.probeOperation({
+      kind: "read-only-check",
+      executable: executablePath,
+      args: definition.args,
+      cwd: workspaceRoot
+    }, workspaceRoot, minimumVersion ?? definition.minimumVersion, signal);
+  }
+
   async probeTools(
     tools: readonly string[],
     workspaceRoot: string,

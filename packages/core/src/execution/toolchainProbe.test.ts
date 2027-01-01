@@ -74,6 +74,45 @@ describe("ToolchainProbe", () => {
     expect(result.status).toBe("incompatible");
   });
 
+  it("probes a specific PATH candidate using only registered read-only arguments", async () => {
+    const root = await fixture();
+    const candidate = path.join(root, process.platform === "win32" ? "node.exe" : "node");
+    const requests: Array<{ executable: string; args: readonly string[] }> = [];
+    const runner = {
+      run: async (request: { executable: string; args: readonly string[] }) => {
+        requests.push(request);
+        return {
+          status: "succeeded" as const,
+          exitCode: 0,
+          stdout: "v22.4.1",
+          stderr: "",
+          resolvedExecutable: candidate,
+          durationMs: 1,
+          startedAt: new Date(0).toISOString(),
+          finishedAt: new Date(1).toISOString(),
+          timedOut: false,
+          cancelled: false,
+          stdoutTruncated: false,
+          stderrTruncated: false
+        };
+      }
+    } as unknown as ProcessRunner;
+    const result = await new ToolchainProbe({ processRunner: runner })
+      .probeToolAtPath("node", candidate, root);
+
+    expect(requests).toEqual([{ executable: candidate, args: ["--version"] }]);
+    expect(result.status).toBe("available");
+    expect(result.version).toBe("22.4.1");
+    expect(result.resolvedExecutable).toBe(candidate);
+  });
+
+  it("rejects relative executable candidate paths", async () => {
+    const root = await fixture();
+    const result = await new ToolchainProbe().probeToolAtPath("node", "node", root);
+    expect(result.status).toBe("unavailable");
+    expect(result.error).toContain("absolute executable candidate path");
+  });
+
   it("distinguishes unavailable tools", async () => {
     const root = await fixture();
     const probe = new ToolchainProbe({

@@ -167,6 +167,9 @@ export interface EnvironmentProbeResult {
   status: ToolchainStatus;
   version?: string;
   resolvedExecutable?: string;
+  candidatePath?: string;
+  pathOrder?: number;
+  isShadowed?: boolean;
   error?: string;
 }
 
@@ -192,7 +195,7 @@ export interface EnvironmentInventoryReport {
   generatedAt: string;
   workspaceRoot: string;
   hostPlatform?: EnvironmentPlatform;
-  hostArchitecture?: string;
+  runtimeArchitecture?: string;
   observations: EnvironmentObservation[];
   probes: EnvironmentProbeResult[];
   nativeEvidence?: NativeDevelopmentEvidence[];

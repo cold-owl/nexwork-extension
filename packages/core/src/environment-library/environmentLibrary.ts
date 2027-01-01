@@ -627,7 +627,7 @@ export function buildEnvironmentInventory(
     observations,
     probes: [],
     hostPlatform: resolveEnvironmentPlatform(),
-    hostArchitecture: process.arch,
+    runtimeArchitecture: process.arch,
     pathDirectories: pathInventory?.pathDirectories ?? [],
     pathConflicts: pathInventory?.conflicts ?? [],
     matches: result.matches.map((match) => ({
@@ -679,25 +679,92 @@ export async function probeEnvironmentInventory(
       selected.set(item.step.probeId, related);
     }
   }
+
   const limit = Number.isFinite(maxProbes) ? Math.max(0, Math.floor(maxProbes!)) : budget.maxEnvironmentProbes;
-  const selectedProbes = [...selected.entries()].slice(0, limit);
+  const possibleShadowCandidates: Array<{
+    probeId: string;
+    path: string;
+    pathOrder: number;
+    entries: EnvironmentCatalogEntry[];
+  }> = [];
+  for (const conflict of inventory.pathConflicts ?? []) {
+    const matchingProbeIds = Object.entries(TOOLCHAIN_DEFINITIONS)
+      .filter(([, definition]) =>
+        normalizeEnvironmentName(definition.executable) === normalizeEnvironmentName(conflict.name)
+      )
+      .map(([probeId]) => probeId)
+      .filter((probeId) => selected.has(probeId));
+    for (const probeId of matchingProbeIds) {
+      for (const candidate of conflict.candidates.slice(1)) {
+        possibleShadowCandidates.push({
+          probeId,
+          path: candidate.path,
+          pathOrder: candidate.pathOrder,
+          entries: selected.get(probeId)!
+        });
+      }
+    }
+  }
+
+  // Reserve at most a quarter of the profile's probe budget (and at most 8)
+  // for additional versions. The normal PATH-selected probes retain priority.
+  const maxShadowCandidates = Math.min(8, Math.floor(limit / 4));
+  const shadowCandidates = possibleShadowCandidates.slice(0, maxShadowCandidates);
+  const primaryProbeLimit = Math.max(0, limit - shadowCandidates.length);
+  const selectedProbes = [...selected.entries()].slice(0, primaryProbeLimit);
   const results = await mapWithConcurrency(
     selectedProbes,
     concurrency ?? budget.probeConcurrency,
     async ([probeId, entries]) => {
       const result = await probe.probeTool(probeId, inventory.workspaceRoot, undefined, signal);
       return entries.map((entry) => ({
-        entryId: entry.id, entryName: entry.name, probeId, status: result.status,
+        entryId: entry.id,
+        entryName: entry.name,
+        probeId,
+        status: result.status,
         ...(result.version ? { version: result.version } : {}),
-        ...(result.resolvedExecutable ? { resolvedExecutable: result.resolvedExecutable } : {}),
+        ...(result.resolvedExecutable ? {
+          resolvedExecutable: result.resolvedExecutable,
+          candidatePath: result.resolvedExecutable
+        } : {}),
         ...(result.error ? { error: result.error } : {})
       }));
     },
     signal
   );
+  const shadowResults = await mapWithConcurrency(
+    shadowCandidates,
+    concurrency ?? budget.probeConcurrency,
+    async (candidate) => {
+      const result = await probe.probeToolAtPath(
+        candidate.probeId,
+        candidate.path,
+        inventory.workspaceRoot,
+        undefined,
+        signal
+      );
+      return candidate.entries.map((entry) => ({
+        entryId: entry.id,
+        entryName: entry.name,
+        probeId: candidate.probeId,
+        status: result.status,
+        ...(result.version ? { version: result.version } : {}),
+        ...(result.resolvedExecutable ? { resolvedExecutable: result.resolvedExecutable } : {}),
+        candidatePath: candidate.path,
+        pathOrder: candidate.pathOrder,
+        isShadowed: true,
+        ...(result.error ? { error: result.error } : {})
+      }));
+    },
+    signal
+  );
+
   const warnings = [...inventory.warnings];
   if (selectedProbes.length < selected.size) warnings.push(
-    `The read-only probe limit (${limit}) was reached; ${selected.size - selectedProbes.length} distinct probes were not run.`
+    `The read-only probe limit (${limit}) was reached; ${selected.size - selectedProbes.length} distinct effective PATH probes were not run.`
+  );
+  if (shadowCandidates.length < possibleShadowCandidates.length) warnings.push(
+    `The additional PATH-candidate probe limit (${maxShadowCandidates}) was reached; ${possibleShadowCandidates.length - shadowCandidates.length} shadowed candidate(s) remain unverified.`
   );
   const workspaceNativeEntryIds = new Set(inventory.matches
     .filter((match) => match.category === "library" || match.category === "sdk")
@@ -716,7 +783,12 @@ export async function probeEnvironmentInventory(
   )) {
     warnings.push(`${item.entryName}: ${item.summary}`);
   }
-  return { ...inventory, probes: results.flat(), nativeEvidence, warnings };
+  return {
+    ...inventory,
+    probes: [...results.flat(), ...shadowResults.flat()],
+    nativeEvidence,
+    warnings
+  };
 }
 
 export async function runReadOnlyGuideProbes(
