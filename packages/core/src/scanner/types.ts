@@ -1,4 +1,4 @@
-export type Language = "javascript" | "typescript" | "python" | "c" | "cpp" | "java" | "rust" | "go" | "csharp" | "php" | "ruby" | "dart" | "kotlin" | "swift" | "scala" | "elixir" | "haskell" | "lua" | "perl" | "r" | "sql" | "shell" | "powershell";
+export type Language = "javascript" | "typescript" | "python" | "c" | "cpp" | "java" | "rust" | "go" | "csharp" | "php" | "ruby" | "dart" | "kotlin" | "swift" | "scala" | "elixir" | "haskell" | "lua" | "perl" | "r" | "sql" | "shell" | "powershell" | "zig" | "nim" | "ocaml" | "clojure" | "erlang" | "fsharp" | "julia";
 
 export interface ProjectManifest {
   kind:
@@ -66,7 +66,16 @@ export interface ProjectManifest {
     | "bazel-version"
     | "dart-version"
     | "swift-version"
-    | "deno-version";
+    | "deno-version"
+    | "zig-build"
+    | "nimble"
+    | "ocaml-dune"
+    | "ocaml-opam"
+    | "clojure-deps"
+    | "leiningen"
+    | "erlang-rebar"
+    | "julia-project"
+    | "julia-manifest";
   path: string;
   name?: string;
   confidence: "high" | "medium";

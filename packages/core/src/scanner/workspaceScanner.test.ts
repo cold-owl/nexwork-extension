@@ -448,6 +448,36 @@ describe("WorkspaceScanner", () => {
     expect(report.inferredLanguages).toEqual(expect.arrayContaining(["java", "go"]));
   });
 
+  it("detects Zig, Nim, OCaml, Clojure, Erlang, F# and Julia ecosystems", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "main.zig"), "pub fn main() void {}\n");
+    await writeFile(path.join(root, "build.zig"), "pub fn build() void {}\n");
+    await writeFile(path.join(root, "sample.nim"), "echo \"hello\"\n");
+    await writeFile(path.join(root, "sample.nimble"), "version = \"0.1.0\"\n");
+    await writeFile(path.join(root, "main.ml"), "let main = print_endline \"hello\"\n");
+    await writeFile(path.join(root, "dune-project"), "(lang dune 3.0)\n");
+    await writeFile(path.join(root, "app.clj"), "(ns app)\n");
+    await writeFile(path.join(root, "deps.edn"), "{}\n");
+    await writeFile(path.join(root, "main.erl"), "-module(main).\n");
+    await writeFile(path.join(root, "rebar.config"), "{}.\n");
+    await writeFile(path.join(root, "Program.fs"), "printfn \"hello\"\n");
+    await writeFile(path.join(root, "main.jl"), "println(\"hello\")\n");
+    await writeFile(path.join(root, "Project.toml"), "name = \"Sample\"\n");
+
+    const report = await new WorkspaceScanner().scan(root);
+    expect(report.languages).toEqual(expect.arrayContaining([
+      "zig", "nim", "ocaml", "clojure", "erlang", "fsharp", "julia"
+    ]));
+    const manifests = report.projects.flatMap((project) => project.manifests.map((manifest) => manifest.kind));
+    expect(manifests).toEqual(expect.arrayContaining([
+      "zig-build", "nimble", "ocaml-dune", "clojure-deps", "erlang-rebar", "julia-project"
+    ]));
+    const managers = report.projects.flatMap((project) => project.packageManagers);
+    expect(managers).toEqual(expect.arrayContaining([
+      "zig", "nimble", "dune", "clojure", "rebar3", "julia"
+    ]));
+  });
+
   it("infers JavaScript from package.json without claiming confirmed source files", async () => {
     const root = await fixture();
     await writeFile(path.join(root, "package.json"), JSON.stringify({ name: "js-only" }));

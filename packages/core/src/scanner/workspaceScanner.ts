@@ -132,6 +132,15 @@ const PROJECT_MANIFEST_NAMES = new Set([
   "build.sbt",
   "mix.exs",
   "stack.yaml",
+  "build.zig",
+  "build.zig.zon",
+  "dune-project",
+  "deps.edn",
+  "project.clj",
+  "rebar.config",
+  "rebar.lock",
+  "project.toml",
+  "manifest.toml",
   "package.swift",
   "package.resolved",
   "packages.lock.json",
@@ -195,7 +204,23 @@ const LANGUAGE_EXTENSIONS: Readonly<Record<string, Language>> = {
   ".sh": "shell",
   ".bash": "shell",
   ".ps1": "powershell",
-  ".psm1": "powershell"
+  ".psm1": "powershell",
+  ".zig": "zig",
+  ".nim": "nim",
+  ".nims": "nim",
+  ".ml": "ocaml",
+  ".mli": "ocaml",
+  ".mll": "ocaml",
+  ".mly": "ocaml",
+  ".clj": "clojure",
+  ".cljs": "clojure",
+  ".cljc": "clojure",
+  ".erl": "erlang",
+  ".hrl": "erlang",
+  ".fs": "fsharp",
+  ".fsi": "fsharp",
+  ".fsx": "fsharp",
+  ".jl": "julia"
 };
 
 const FRAMEWORK_PACKAGES: Readonly<Record<string, string>> = {
@@ -645,7 +670,7 @@ function isProjectManifestName(name: string): boolean {
   const lower = name.toLowerCase();
   return PROJECT_MANIFEST_NAMES.has(lower) ||
     matchesCatalogProjectFile(lower) ||
-    /\.(?:csproj|fsproj|vbproj|sln|tf|cabal)$/u.test(lower) ||
+    /\.(?:csproj|fsproj|vbproj|sln|tf|cabal|nimble|opam)$/u.test(lower) ||
     /^dockerfile(?:\..+)?$/u.test(lower);
 }
 
@@ -789,7 +814,16 @@ async function inspectManifest(
     "workspace.bazel": "bazel",
     ".bazelversion": "bazel-version",
     "package.swift": "swift-package",
-    "package.resolved": "swift-package"
+    "package.resolved": "swift-package",
+    "build.zig": "zig-build",
+    "build.zig.zon": "zig-build",
+    "dune-project": "ocaml-dune",
+    "deps.edn": "clojure-deps",
+    "project.clj": "leiningen",
+    "rebar.config": "erlang-rebar",
+    "rebar.lock": "erlang-rebar",
+    "project.toml": "julia-project",
+    "manifest.toml": "julia-manifest"
   };
   const dynamicKind: ProjectManifest["kind"] | undefined =
     lowerName.endsWith(".csproj") || lowerName.endsWith(".fsproj") || lowerName.endsWith(".vbproj")
@@ -800,9 +834,13 @@ async function inspectManifest(
           ? "terraform"
           : lowerName.endsWith(".cabal")
             ? "stack"
-            : /^dockerfile(?:\..+)?$/u.test(lowerName)
-              ? "dockerfile"
-              : undefined;
+            : lowerName.endsWith(".nimble")
+              ? "nimble"
+              : lowerName.endsWith(".opam")
+                ? "ocaml-opam"
+                : /^dockerfile(?:\..+)?$/u.test(lowerName)
+                  ? "dockerfile"
+                  : undefined;
   const kind = manifestKinds[lowerName] ?? dynamicKind;
   if (kind) {
     const manifest: ProjectManifest = {
@@ -851,11 +889,22 @@ async function inspectManifest(
       "workspace.bazel": "bazel",
       ".bazelversion": "bazel",
       "vcpkg.json": "vcpkg",
-      "vcpkg-lock.json": "vcpkg"
+      "vcpkg-lock.json": "vcpkg",
+      "build.zig": "zig",
+      "build.zig.zon": "zig",
+      "dune-project": "dune",
+      "deps.edn": "clojure",
+      "project.clj": "leiningen",
+      "rebar.config": "rebar3",
+      "rebar.lock": "rebar3",
+      "project.toml": "julia",
+      "manifest.toml": "julia"
     };
     const manager = managerByManifest[lowerName];
     if (manager) project.packageManagers.push(manager);
     else if (lowerName.endsWith(".cabal")) project.packageManagers.push("stack");
+    else if (lowerName.endsWith(".nimble")) project.packageManagers.push("nimble");
+    else if (lowerName.endsWith(".opam")) project.packageManagers.push("opam");
     return;
   }
 
