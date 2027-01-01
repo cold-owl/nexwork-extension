@@ -233,6 +233,12 @@ export class EnvironmentLibrary {
   }
 }
 
+function isVersionedExecutableName(observed: string, knownExecutable: string): boolean {
+  if (!observed.startsWith(knownExecutable) || observed.length === knownExecutable.length) return false;
+  const suffix = observed.slice(knownExecutable.length);
+  return /^[-.]?v?\\d+(?:[.-]\\d+)*$/u.test(suffix);
+}
+
 function entryMatchesObservation(
   entry: EnvironmentCatalogEntry,
   observation: EnvironmentObservation
@@ -249,7 +255,9 @@ function entryMatchesObservation(
       return entry.projectFiles.some((candidate) => matchesProjectFileMarker(observation.name, candidate));
     }
     case "executable":
-      return executables.includes(observed) || aliases.includes(observed);
+      return executables.includes(observed) ||
+        executables.some((executable) => isVersionedExecutableName(observed, executable)) ||
+        aliases.includes(observed);
     case "dependency":
       return dependencies.includes(observed) || aliases.includes(observed);
     case "language":
@@ -686,7 +694,21 @@ export async function probeEnvironmentInventory(
     path: string;
     pathOrder: number;
     entries: EnvironmentCatalogEntry[];
+    isShadowed: boolean;
   }> = [];
+  const seenCandidatePaths = new Set<string>();
+  const addCandidate = (candidate: {
+    probeId: string;
+    path: string;
+    pathOrder: number;
+    entries: EnvironmentCatalogEntry[];
+    isShadowed: boolean;
+  }): void => {
+    const identity = `${candidate.probeId}\\0${process.platform === "win32" ? candidate.path.toLowerCase() : candidate.path}`;
+    if (seenCandidatePaths.has(identity)) return;
+    seenCandidatePaths.add(identity);
+    possibleShadowCandidates.push(candidate);
+  };
   for (const conflict of inventory.pathConflicts ?? []) {
     const matchingProbeIds = Object.entries(TOOLCHAIN_DEFINITIONS)
       .filter(([, definition]) =>
@@ -696,13 +718,41 @@ export async function probeEnvironmentInventory(
       .filter((probeId) => selected.has(probeId));
     for (const probeId of matchingProbeIds) {
       for (const candidate of conflict.candidates.slice(1)) {
-        possibleShadowCandidates.push({
+        addCandidate({
           probeId,
           path: candidate.path,
           pathOrder: candidate.pathOrder,
-          entries: selected.get(probeId)!
+          entries: selected.get(probeId)!,
+          isShadowed: true
         });
       }
+    }
+  }
+
+  // Version-suffixed names such as python3.12, gcc-14 and clang-18 are
+  // separate command names, not PATH conflicts. Match them to a known probe
+  // family and inspect the exact binary path without invoking the basename.
+  const versionedObservations = inventory.observations.filter((observation) =>
+    observation.source === "executable" &&
+    Boolean(observation.location) &&
+    Number.isInteger(observation.pathOrder)
+  );
+  for (const observation of versionedObservations) {
+    const observedName = normalizeEnvironmentName(observation.name);
+    const conflict = (inventory.pathConflicts ?? []).find((item) =>
+      normalizeEnvironmentName(item.name) === observedName
+    );
+    for (const [probeId, definition] of Object.entries(TOOLCHAIN_DEFINITIONS)) {
+      if (!selected.has(probeId)) continue;
+      const knownExecutable = normalizeEnvironmentName(definition.executable);
+      if (!isVersionedExecutableName(observedName, knownExecutable)) continue;
+      addCandidate({
+        probeId,
+        path: observation.location!,
+        pathOrder: observation.pathOrder!,
+        entries: selected.get(probeId)!,
+        isShadowed: Boolean(conflict && observation.location !== conflict.effectivePath)
+      });
     }
   }
 
@@ -752,7 +802,7 @@ export async function probeEnvironmentInventory(
         ...(result.resolvedExecutable ? { resolvedExecutable: result.resolvedExecutable } : {}),
         candidatePath: candidate.path,
         pathOrder: candidate.pathOrder,
-        isShadowed: true,
+        isShadowed: candidate.isShadowed,
         ...(result.error ? { error: result.error } : {})
       }));
     },

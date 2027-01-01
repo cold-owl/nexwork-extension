@@ -91,3 +91,6 @@ Nexwork inspects PATH directories in their effective order and reports duplicate
 
 
 For recognised toolchains with duplicate PATH commands, Nexwork also probes a small bounded set of shadowed executable paths using the tool's registered read-only arguments. Those extra probes share the same profile budget and normal executable trust checks; a blocked candidate is reported as blocked rather than executed. Candidate versions are displayed with their exact path and PATH position.
+
+
+Version-suffixed command names (for example `python3.12`, `gcc-14` or `clang-18`) are matched to their registered toolchain family when the suffix is a numeric version. When relevant to a detected workspace, Nexwork runs the matching registered read-only probe against that exact executable path. This path-specific probe uses the same process-runner trust checks and counts against the bounded probe budget; it never assumes the versioned name is interchangeable with the unversioned PATH command.

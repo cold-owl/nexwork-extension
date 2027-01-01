@@ -347,6 +347,74 @@ describe("EnvironmentLibrary", () => {
       .toEqual(expect.arrayContaining(["runtime.rust", "package-manager.cargo"]));
   });
 
+  it("recognises and probes version-suffixed Python executables at their exact paths", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "main.py"), "print('fixture')\\n");
+    const versionedPath = path.join(root, "python-bin", "python3.12");
+    const scan = await new WorkspaceScanner().scan(root);
+    const inventory = buildEnvironmentInventory(scan, undefined, {
+      scannedDirectories: 1,
+      scannedFiles: 1,
+      truncated: false,
+      observations: [{
+        name: "python3.12",
+        source: "executable",
+        location: versionedPath,
+        pathOrder: 0,
+        extensionOrder: 0,
+        installationScope: "user"
+      }],
+      warnings: []
+    });
+    expect(inventory.matches.some((match) => match.entryId === "runtime.python")).toBe(true);
+
+    const calls: string[] = [];
+    const runner = {
+      run: async (request: { executable: string }) => {
+        calls.push(request.executable);
+        const stdout = request.executable === versionedPath
+          ? "Python 3.12.3"
+          : request.executable === "python3"
+            ? "Python 3.11.8"
+            : "Python 3.10.0";
+        return {
+          status: "succeeded" as const,
+          exitCode: 0,
+          stdout,
+          stderr: "",
+          resolvedExecutable: request.executable,
+          durationMs: 1,
+          startedAt: new Date(0).toISOString(),
+          finishedAt: new Date(1).toISOString(),
+          timedOut: false,
+          cancelled: false,
+          stdoutTruncated: false,
+          stderrTruncated: false
+        };
+      }
+    } as unknown as ProcessRunner;
+    const enriched = await probeEnvironmentInventory(
+      inventory,
+      new EnvironmentLibrary(),
+      new ToolchainProbe({ processRunner: runner }),
+      "linux",
+      undefined,
+      8
+    );
+
+    expect(calls).toContain(versionedPath);
+    expect(enriched.probes).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        entryId: "runtime.python",
+        probeId: "python3",
+        version: "3.12.3",
+        candidatePath: versionedPath,
+        pathOrder: 0,
+        status: "available"
+      })
+    ]));
+  });
+
   it("probes shadowed PATH candidates for multiple versions using registered toolchain probes", async () => {
     const root = await fixture();
     await writeFile(path.join(root, "Cargo.toml"), '[package]\\nname = "sample"\\nversion = "0.1.0"\\n');
