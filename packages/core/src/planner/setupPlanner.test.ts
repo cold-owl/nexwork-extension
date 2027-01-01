@@ -129,7 +129,7 @@ describe("SetupPlanner", () => {
     await mkdir(path.join(root, "src"), { recursive: true });
     await writeFile(
       path.join(root, "src", "app.ts"),
-      'const apiKey = process.env.API_KEY;\nconst region = process.env["PUBLIC_REGION"];\nconst hidden = "source-secret-value";\n'
+      'const apiKey = process.env.API_KEY;\nconst camelCase = process.env.apiKey;\nconst region = process.env["PUBLIC_REGION"];\nconst hidden = "source-secret-value";\n'
     );
     await writeFile(path.join(root, ".env"), "API_KEY=private-secret-value\n");
 
@@ -153,6 +153,7 @@ describe("SetupPlanner", () => {
       throw new Error("Expected a file-change operation for the environment template.");
     }
     expect(templateAction.operation.content).toContain("API_KEY=\n");
+    expect(templateAction.operation.content).toContain("apiKey=\n");
     expect(templateAction.operation.content).toContain("PUBLIC_REGION=\n");
     expect(templateAction.operation.content).not.toContain("private-secret-value");
     expect(templateAction.operation.content).not.toContain("source-secret-value");
