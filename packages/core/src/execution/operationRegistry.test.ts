@@ -124,12 +124,12 @@ describe("managed runtime install command", () => {
     })).toEqual({ executable: "fnm", args: ["exec", "--using", "22.14.0", "node", "--version"] });
     expect(buildManagedRuntimeInstallCommand({
       entryId: "runtime.python", manager: "uv", tool: "python", version: "3.12.8"
-    })).toEqual({ executable: "uv", args: ["python", "install", "3.12.8", "--no-bin", "--no-progress"] });
+    })).toEqual({ executable: "uv", args: ["python", "install", "3.12.8", "--no-bin", "--no-progress", "--no-config"] });
     expect(buildManagedRuntimeVerificationCommand({
       entryId: "runtime.python", manager: "uv", tool: "python", version: "3.12.8"
     })).toEqual({
       executable: "uv",
-      args: ["run", "--no-project", "--no-sync", "--no-python-downloads", "--python", "3.12.8", "--", "python", "--version"]
+      args: ["run", "--no-project", "--no-sync", "--no-python-downloads", "--no-config", "--python", "3.12.8", "--", "python", "--version"]
     });
     expect(() => buildManagedRuntimeInstallCommand({
       entryId: "runtime.rust", manager: "rustup", tool: "rust", version: "stable"
@@ -247,11 +247,11 @@ describe("OperationRegistry", () => {
     await fakeCommand(commands, "uv", `
       const args = process.argv.slice(2);
       if (args[0] === "python" && args[1] === "install" && args[2] === "3.12.8" &&
-          args.includes("--no-bin") && args.includes("--no-progress")) {
+          args.includes("--no-bin") && args.includes("--no-progress") && args.includes("--no-config")) {
         process.stdout.write("installed");
-      } else if (args.join(" ") === "python list --only-installed --managed-python --output-format json") {
+      } else if (args.join(" ") === "python list --only-installed --managed-python --no-config --output-format json") {
         process.stdout.write(JSON.stringify([{ implementation: "cpython", version: "3.12.8" }]));
-      } else if (args.join(" ") === "run --no-project --no-sync --no-python-downloads --python 3.12.8 -- python --version") {
+      } else if (args.join(" ") === "run --no-project --no-sync --no-python-downloads --no-config --python 3.12.8 -- python --version") {
         process.stdout.write("Python 3.12.8");
       } else {
         process.exit(9);
