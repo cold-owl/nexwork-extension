@@ -658,6 +658,59 @@ describe("OperationRegistry", () => {
     expect(envResult.status).toBe("blocked");
   });
 
+  it("restricts environment-template actions to blank root .env.example files", async () => {
+    const root = await fixture();
+    const processRunner = runner(root, "", []);
+    const valid = action(root, {
+      kind: "file-change",
+      operation: "create",
+      path: path.join(root, ".env.example"),
+      content: "API_URL=\nDATABASE_URL=\n"
+    });
+    valid.type = "create-environment-template";
+
+    const validResult = await new OperationRegistry().execute(
+      valid.operation,
+      registryContext(root, processRunner, valid)
+    );
+    expect(validResult.status).toBe("succeeded");
+    expect(await readFile(path.join(root, ".env.example"), "utf8")).toBe("API_URL=\nDATABASE_URL=\n");
+
+    const secretValue = action(root, {
+      kind: "file-change",
+      operation: "create",
+      path: path.join(root, ".env.example"),
+      content: "API_KEY=not-blank\n"
+    });
+    secretValue.type = "create-environment-template";
+
+    const nestedPath = action(root, {
+      kind: "file-change",
+      operation: "create",
+      path: path.join(root, "config", ".env.example"),
+      content: "API_KEY=\n"
+    });
+    nestedPath.type = "create-environment-template";
+
+    const overwrite = action(root, {
+      kind: "file-change",
+      operation: "update",
+      path: path.join(root, ".env.example"),
+      content: "API_URL=\n"
+    });
+    overwrite.type = "create-environment-template";
+
+    const invalidResults = await Promise.all(
+      [secretValue, nestedPath, overwrite].map((candidate) =>
+        new OperationRegistry().execute(
+          candidate.operation,
+          registryContext(root, processRunner, candidate)
+        )
+      )
+    );
+    expect(invalidResults.every((result) => result.status === "blocked")).toBe(true);
+  });
+
   it("blocks concurrent file modifications before overwrite", async () => {
     const root = await fixture();
     const target = path.join(root, "config.json");
