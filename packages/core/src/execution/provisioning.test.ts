@@ -376,6 +376,7 @@ describe("EnvironmentProvisioner", () => {
       ["runtime.bun", "macos", "brew", "bun"],
       ["runtime.deno", "macos", "brew", "deno"],
       ["runtime.dart", "windows", "winget", "Google.DartSDK", "3.13.6"],
+      ["runtime.dart", "linux", "brew", "dart-sdk"],
       ["runtime.dart", "macos", "brew", "dart-sdk"],
       ["runtime.php", "windows", "winget", "PHP.PHP.8.4", "8.4.29"],
       ["runtime.php", "linux", "apt-get", "php-cli"],
