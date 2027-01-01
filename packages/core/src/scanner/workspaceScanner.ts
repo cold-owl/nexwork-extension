@@ -565,9 +565,10 @@ async function containsNestedProjectBounded(
 }
 
 function isEnvironmentTemplateName(name: string): boolean {
-  return /^\.env(?:\.[a-z0-9_-]+)*\.(?:example|sample|template)$/iu.test(name);
+  return /^\.env(?:\.[a-z0-9_-]+)*\.(?:example|sample|template)$/iu.test(name) ||
+    /^\.env\.(?:dist|defaults?)$/iu.test(name) ||
+    /^(?:env|example|sample|template)\.env$/iu.test(name);
 }
-
 function extractEnvironmentVariableNames(content: string): string[] {
   const names = new Set<string>();
   for (const line of content.split(/\r?\n/u)) {

@@ -403,6 +403,22 @@ describe("WorkspaceScanner", () => {
     expect(report.warnings.some((warning) => warning.message.includes("environment-variable reference inspection"))).toBe(true);
   });
 
+  it("reads only explicitly named environment templates and never real .env files", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, ".env"), "SECRET_DATABASE_PASSWORD=private-value\n");
+    await writeFile(path.join(root, ".env.dist"), "DIST_DATABASE_URL=\n");
+    await writeFile(path.join(root, ".env.defaults"), "DEFAULT_LOG_LEVEL=info\n");
+    await writeFile(path.join(root, "env.example"), "PUBLIC_API_URL=\n");
+    await writeFile(path.join(root, "example.env"), "EXAMPLE_FEATURE_FLAG=true\n");
+
+    const report = await new WorkspaceScanner().scan(root);
+    const names = report.metadata?.environmentVariableNames ?? [];
+
+    expect(names).toEqual(["DEFAULT_LOG_LEVEL", "DIST_DATABASE_URL", "EXAMPLE_FEATURE_FLAG", "PUBLIC_API_URL"]);
+    expect(JSON.stringify(report)).not.toContain("SECRET_DATABASE_PASSWORD");
+    expect(JSON.stringify(report)).not.toContain("private-value");
+  });
+
   it("discovers markers declared by the environment catalogue", async () => {
     const root = await fixture();
     await writeFile(path.join(root, "MODULE.bazel"), "module(name = \"sample\")\\n");

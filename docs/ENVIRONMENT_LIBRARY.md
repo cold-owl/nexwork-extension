@@ -6,6 +6,8 @@ Nexwork's Environment Knowledge Library is deterministic, bundled reference data
 
 The library knows how tools and requirements are named, what evidence can identify them, which read-only version probes are available, and where to find the platform-specific setup guidance.
 
+It reads only explicitly named sample files such as `.env.example`, `.env.dist`, `.env.defaults`, `env.example`, and `example.env`. Real `.env`, `.env.local`, and other runtime configuration files are never opened.
+
 It deliberately separates five concerns:
 
 1. **Observation:** the workspace scanner, dependency analyser and bounded PATH inventory discover names and evidence.
