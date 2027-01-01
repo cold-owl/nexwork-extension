@@ -3,8 +3,6 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import type { NexworkDashboardProvider } from "../../providers/dashboardProvider.js";
-import { NexworkFileTreeProvider, VsCodeFileTreeSource } from "../../providers/fileTreeProvider.js"; 
-import type { FileTreeSource } from "../../providers/fileTreeProvider.js";
 
 export async function run(): Promise<void> {
   const results: string[] = [];
@@ -52,7 +50,7 @@ export async function run(): Promise<void> {
     const nexworkViewIds = pkg.contributes?.views?.nexwork?.map((item) => item.id) ?? [];
     assert.deepEqual(nexworkViewIds, ["nexwork.dashboard"], "Nexwork should expose one focused setup view.");
     const contributedCommandIds = pkg.contributes?.commands?.map((item) => item.command) ?? [];
-    for (const removedCommand of ["nexwork.refreshFiles", "nexwork.searchWorkspaceFiles", "nexwork.revealFile"]) {
+    for (const removedCommand of ["nexwork.refreshFiles", "nexwork.searchWorkspaceFiles", "nexwork.loadMoreFiles", "nexwork.revealFile"]) {
       assert.ok(!contributedCommandIds.includes(removedCommand), `${removedCommand} is outside the environment setup workflow.`);
     }
     assert.ok(contributedCommandIds.includes("nexwork.openDashboard"), "Open Dashboard should be the primary Nexwork command.");
@@ -83,198 +81,13 @@ export async function run(): Promise<void> {
     assert.equal(executableRootsSetting?.scope, "machine", "Executable trust must remain machine-scoped.");
     assert.equal(executableRootsSetting?.items?.type, "string", "Executable trust entries should remain explicit path strings.");
     assert.ok(executableRootsSetting?.markdownDescription?.includes("Advanced"), "Executable trust should be clearly marked as advanced.");
-    const fileTitleCommands = pkg.contributes?.menus?.["view/title"] ?? [];
-    const fileContextMenu = pkg.contributes?.menus?.["view/item/context"] ?? [];
-    assert.equal(fileTitleCommands.length, 0, "The setup view should not expose file-browser toolbar actions.");
-    assert.equal(fileContextMenu.length, 0, "The setup view should not expose file-browser context actions.");
+    const viewTitleCommands = pkg.contributes?.menus?.["view/title"] ?? [];
+    const viewItemCommands = pkg.contributes?.menus?.["view/item/context"] ?? [];
+    assert.equal(viewTitleCommands.length, 0, "The setup view should not expose unrelated toolbar actions.");
+    assert.equal(viewItemCommands.length, 0, "The setup view should not expose unrelated context-menu actions.");
     log("activity-bar-contributions: passed");
 
-    // 2b. Native Files tree browses only the expanded directory.
-    const fileWorkspace = vscode.workspace.workspaceFolders?.[0];
-    assert.ok(fileWorkspace, "The Extension Host fixture workspace is missing.");
-    const fileFixturePath = path.join(
-      fileWorkspace!.uri.fsPath,
-      "nexwork-file-tree-fixture-" + String(Date.now())
-    );
-    const fileTreeProvider = new NexworkFileTreeProvider();
-    try {
-      await fs.mkdir(path.join(fileFixturePath, "nested"), { recursive: true });
-      await fs.writeFile(path.join(fileFixturePath, "root.txt"), "root");
-      await fs.writeFile(path.join(fileFixturePath, "nested", "child.txt"), "child");
-      const searchableName = "nexwork-search-fixture-" + String(Date.now()) + ".txt";
-      await fs.writeFile(path.join(fileFixturePath, searchableName), "search");
-
-      const fileSource = new VsCodeFileTreeSource();
-      const searchCancellation = new vscode.CancellationTokenSource();
-      try {
-        const searchResults = await fileSource.searchFiles(
-          searchableName.replace(/\.txt$/u, ""),
-          10,
-          searchCancellation.token
-        );
-        assert.ok(
-          searchResults.some((uri) => uri.fsPath === path.join(fileFixturePath, searchableName)),
-          "The shared file source did not return the workspace filename search result."
-        );
-        const searchableFolder = "nexwork-search-path-" + String(Date.now());
-        const searchablePath = path.join(fileFixturePath, searchableFolder, "deeper");
-        const nestedSearchTarget = path.join(searchablePath, "nested-path-target.txt");
-        await fs.mkdir(searchablePath, { recursive: true });
-        await fs.writeFile(nestedSearchTarget, "nested search");
-        const folderResults = await fileSource.searchFiles(searchableFolder, 10, searchCancellation.token);
-        assert.ok(folderResults.some((uri) => uri.fsPath === nestedSearchTarget), "Searching a folder-name fragment should return files inside matching folders.");
-        const pathQuery = [searchableFolder, "deeper", "nested-path-target"].join(path.sep);
-        const pathResults = await fileSource.searchFiles(pathQuery, 10, searchCancellation.token);
-        assert.ok(pathResults.some((uri) => uri.fsPath === nestedSearchTarget), "Searching a path fragment should support the host operating system's separators.");
-      } finally {
-        searchCancellation.dispose();
-      }
-
-      const fileRoots = await fileTreeProvider.getChildren();
-      const fileRoot = fileRoots.find((item) =>
-        item.resourceUri?.fsPath === fileWorkspace!.uri.fsPath
-      );
-      assert.ok(fileRoot, "Files tree did not expose the workspace folder.");
-      const rootEntries = await fileTreeProvider.getChildren(fileRoot!);
-      const fixtureFolder = rootEntries.find((item) => item.resourceUri?.fsPath === fileFixturePath);
-      assert.ok(fixtureFolder, "Files tree did not expose the immediate child folder.");
-      assert.equal(fixtureFolder!.collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
-      assert.equal(rootEntries.some((item) => item.label === "root.txt" || item.label === "child.txt"), false,
-        "Files tree eagerly traversed a child folder.");
-
-      const fixtureEntries = await fileTreeProvider.getChildren(fixtureFolder!);
-      const rootFile = fixtureEntries.find((item) => item.label === "root.txt");
-      const nestedFolder = fixtureEntries.find((item) => item.resourceUri?.fsPath === path.join(fileFixturePath, "nested"));
-      assert.ok(rootFile, "Files tree did not expose the fixture folder's immediate file.");
-      assert.ok(nestedFolder, "Files tree did not expose the nested directory.");
-      assert.equal(fixtureEntries.some((item) => item.label === "child.txt"), false,
-        "Files tree eagerly traversed a nested folder.");
-
-      const nestedEntries = await fileTreeProvider.getChildren(nestedFolder!);
-      const nestedFile = nestedEntries.find((item) => item.label === "child.txt");
-      assert.ok(nestedFile, "Files tree did not expose nested files after the folder was expanded.");
-      assert.equal(nestedFile!.command?.command, "vscode.open");
-      assert.equal(nestedFile!.resourceUri?.fsPath, path.join(fileFixturePath, "nested", "child.txt"));
-      log("lazy-files-tree-navigation: passed");
-    } finally {
-      fileTreeProvider.dispose();
-      await fs.rm(fileFixturePath, { recursive: true, force: true });
-    }
-
-    // 2c. Large folders can be paged in bounded batches without a full index.
-    const pageRoot = vscode.Uri.file(path.join(fileWorkspace!.uri.fsPath, ".nexwork-pagination-fixture"));
-    const pageFolder = vscode.Uri.joinPath(pageRoot, "large");
-    let pageReads = 0;
-    const pageSource: FileTreeSource = {
-      getRoots: () => [{ name: "Pagination Fixture", uri: pageRoot }],
-      readDirectory: async (uri) => {
-        pageReads += 1;
-        if (uri.toString() === pageRoot.toString()) {
-          return [["large", vscode.FileType.Directory]];
-        }
-        return Array.from({ length: 5 }, (_, index) => [
-          "entry-" + String(index + 1) + ".txt",
-          vscode.FileType.File
-        ] as [string, vscode.FileType]);
-      },
-      searchFiles: async () => []
-    };
-    const pagedFileTree = new NexworkFileTreeProvider(pageSource, 2);
-    try {
-      const roots = await pagedFileTree.getChildren();
-      const largeFolder = (await pagedFileTree.getChildren(roots[0]!))[0];
-      assert.ok(largeFolder?.resourceUri);
-      const firstPage = await pagedFileTree.getChildren(largeFolder!);
-      assert.equal(firstPage.length, 3, "First page should show two entries plus the load-more row.");
-      assert.equal(firstPage[2]?.command?.command, "nexwork.loadMoreFiles");
-      pagedFileTree.loadMore(largeFolder!.resourceUri);
-      const secondPage = await pagedFileTree.getChildren(largeFolder!);
-      assert.equal(secondPage.length, 5, "Second page should expose four entries plus one load-more row.");
-      pagedFileTree.loadMore(largeFolder!.resourceUri);
-      const finalPage = await pagedFileTree.getChildren(largeFolder!);
-      assert.equal(finalPage.length, 5, "Final page should expose all entries without a load-more row.");
-      assert.equal(pageReads, 2, "Each directory should be read once per refresh, regardless of pagination.");
-      log("large-folder-pagination: passed");
-    } finally {
-      pagedFileTree.dispose();
-    }
-
-    // 2d. Concurrent expansion requests share one filesystem enumeration.
-    let concurrentReads = 0;
-    const concurrentSource: FileTreeSource = {
-      getRoots: () => [{ name: "Concurrent Fixture", uri: pageRoot }],
-      readDirectory: async (uri) => {
-        concurrentReads += 1;
-        await new Promise((resolve) => setTimeout(resolve, 25));
-        if (uri.toString() === pageRoot.toString()) {
-          return [["shared", vscode.FileType.Directory]];
-        }
-        return [["shared.txt", vscode.FileType.File]];
-      },
-      searchFiles: async () => []
-    };
-    const concurrentTree = new NexworkFileTreeProvider(concurrentSource, 10);
-    try {
-      const concurrentRoot = (await concurrentTree.getChildren())[0]!;
-      const sharedFolder = (await concurrentTree.getChildren(concurrentRoot))[0]!;
-      const [firstExpansion, secondExpansion] = await Promise.all([
-        concurrentTree.getChildren(sharedFolder),
-        concurrentTree.getChildren(sharedFolder)
-      ]);
-      assert.deepEqual(
-        firstExpansion.map((item) => item.label),
-        secondExpansion.map((item) => item.label),
-        "Concurrent expansion requests should receive the same directory snapshot."
-      );
-      assert.equal(concurrentReads, 2, "The workspace root and shared folder should each be enumerated once.");
-      concurrentTree.refresh();
-      await concurrentTree.getChildren(sharedFolder);
-      assert.equal(concurrentReads, 3, "Refreshing should invalidate the cached directory snapshot.");
-      log("concurrent-files-directory-read-deduplication: passed");
-    } finally {
-      concurrentTree.dispose();
-    }
-
-    // 2e. Refresh fences off an older in-flight directory snapshot.
-    let releaseOldRead!: () => void;
-    let staleReadCount = 0;
-    const staleReadGate = new Promise<void>((resolve) => { releaseOldRead = resolve; });
-    const staleSource: FileTreeSource = {
-      getRoots: () => [{ name: "Refresh Fixture", uri: pageRoot }],
-      readDirectory: async (uri) => {
-        if (uri.toString() === pageRoot.toString()) {
-          return [["refresh-target", vscode.FileType.Directory]];
-        }
-        staleReadCount += 1;
-        if (staleReadCount === 1) {
-          await staleReadGate;
-          return [["old-snapshot.txt", vscode.FileType.File]];
-        }
-        return [["fresh-snapshot.txt", vscode.FileType.File]];
-      },
-      searchFiles: async () => []
-    };
-    const staleTree = new NexworkFileTreeProvider(staleSource, 10);
-    try {
-      const staleRoot = (await staleTree.getChildren())[0]!;
-      const refreshTarget = (await staleTree.getChildren(staleRoot))[0]!;
-      const oldExpansion = staleTree.getChildren(refreshTarget);
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      assert.equal(staleReadCount, 1, "The initial directory read should be in flight.");
-      staleTree.refresh();
-      const freshExpansion = await staleTree.getChildren(refreshTarget);
-      assert.ok(freshExpansion.some((item) => item.label === "fresh-snapshot.txt"));
-      releaseOldRead();
-      const oldResult = await oldExpansion;
-      assert.deepEqual(oldResult, [], "An expansion started before refresh must not publish stale entries.");
-      assert.equal(staleReadCount, 2, "Refresh should permit a fresh read while the old request is still pending.");
-      log("files-refresh-stale-read-fencing: passed");
-    } finally {
-      releaseOldRead();
-      staleTree.dispose();
-    }
-
-    // 3. Open Dashboard focuses the canonical sidebar view without creating editor tabs.
+    // 3. Open Dashboard focuses the canonical sidebar view without creating editor tabs.    // 3. Open Dashboard focuses the canonical sidebar view without creating editor tabs.
     const dashboardEditorTabs = (): vscode.Tab[] => vscode.window.tabGroups.all
       .flatMap((group) => group.tabs)
       .filter((tab) => tab.label === "Nexwork DevSetup");

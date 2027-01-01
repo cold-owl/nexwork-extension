@@ -33,4 +33,4 @@ The limits are ceilings, not targets. A small project will use less work. Trunca
 
 These profiles do not measure or guarantee a specific RAM/CPU figure. Actual usage depends on project size, filesystem latency, installed package metadata, number of projects, tool startup costs and the VS Code extension host. Use VS Code's Process Explorer and extension-host profiling on representative machines before publishing hardware recommendations.
 
-Deep discovery increases limits but does not index whole NTFS volumes. A future optional system-wide file indexer should remain a separately installed service with its own resource governor and explicit volume selection.
+Deep Discovery increases limits only for the configured workspace and bounded PATH/tool inventory. Nexwork does not index unrelated folders, disks or volumes.

@@ -10,13 +10,12 @@ Nexwork uses a strict TypeScript monorepo with a VS Code-independent core.
 - `packages/core/src/dependencies` contains normalized dependency analysis. It consumes scan reports and reads manifests, lockfiles, local `node_modules`, and local Python virtual-environment metadata without executing project code.
 - `packages/core/src/planner` converts scan, dependency, environment inventory, and requirement results into a single unified setup DAG (`SetupPlan` with optional `RepairPlanMetadata`). It performs no filesystem writes, command execution, or package installation.
 - `packages/core/src/execution` provides structured process execution, toolchain probes, curated provisioning command builders, operation registry, approval binding, plan coordination, persistent journaling, and recovery snapshots. It remains editor-independent and does not import VS Code APIs.
-- `packages/vscode` is the editor adapter. It activates lazily through contributed views/commands, registers the detected-project tree, a separate lazy filesystem tree and on-demand file search, validates webview messages, and applies a restrictive Content Security Policy.
-- Optional Windows NTFS-backed file discovery is deliberately separate from the VS Code host; see [the indexing-service proposal](./NTFS_INDEXING.md).
+- `packages/vscode` is the editor adapter. It activates lazily through the Setup Activity Bar view and contextual commands, manages scan and execution lifecycles, validates webview messages, and applies a restrictive Content Security Policy.
 - `apps/dashboard` is a React user interface. It is bundled into static assets and loaded through the VS Code webview.
 
 ## Product surface
 
-Nexwork exposes one focused Setup view in the Activity Bar. The dashboard is organised around four tasks: Overview, Environment, Dependencies and Maintenance. The earlier optional Files tree and filename-search experiment is not registered in the extension manifest or activated by the runtime. Its source and low-level tests are retained temporarily as unused internal code; they are not a user-facing Nexwork capability.
+Nexwork exposes one focused Setup view in the Activity Bar. The dashboard is organised around four tasks: Overview, Environment, Dependencies and Maintenance. Workspace file browsing and filename search are outside the product scope; no file-browser provider, search helper, view, command or background index is shipped.
 
 ## Scan flow
 

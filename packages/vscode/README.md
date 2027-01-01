@@ -1,10 +1,10 @@
 # Nexwork DevSetup
 
-**One click from project to production.**
+**Prepare and maintain your development environment from VS Code.**
 
-Nexwork DevSetup is a VS Code development environment control center that performs a read-only workspace scan, correlates dependencies and lockfiles, builds a deterministic setup plan, and gates file changes, dependency installs, CMake operations, and project scripts behind explicit approval.
+Nexwork DevSetup is a focused VS Code extension for preparing and maintaining the runtimes, package managers, compilers, SDKs and project dependencies needed to build, run, test and debug software. It performs read-only discovery first, then presents setup changes for review and explicit approval.
 
-- The activity bar centers on the Dashboard, with an optional lazy Files view (one directory read per expanded folder, symlinks skipped, 500 entries per page, a bounded cache of 16 folders/10,000 entries, and no retained listing for larger folders). Open Dashboard always focuses that single sidebar view instead of creating a competing editor tab. Filename search uses the same replaceable source as the Files view and remains on-demand through VS Code's workspace search provider by default; no persistent file index is built.
+The Activity Bar contains one Setup view. Its dashboard has four task areas: **Overview**, **Environment**, **Dependencies** and **Maintenance**. Opening Nexwork always focuses this view instead of creating a competing editor tab.
 
 ## How it works
 
@@ -18,7 +18,7 @@ Nexwork DevSetup is a VS Code development environment control center that perfor
 
 - **Nexwork: Open Dashboard** (the primary Command Palette entry)
 
-Scan from the Dashboard or the Nexwork status bar. Search and refresh are in the Files view toolbar; reveal is available from a file or folder's context menu. Search supports file-name and workspace-relative path fragments and returns at most 300 results. Workspace scanning is blocked while setup is applying, preventing an intermediate report from replacing the reviewed plan. Cancellation messages bypass the dashboard request queue, and the UI only reports completion after the operation confirms it has stopped. Automatic post-setup rescans are shown as scans, not as active setup execution. The Dashboard prioritizes fixes and changes; routine checks, skipped suggestions, inventory, repair graphs, command output and history are progressively disclosed when needed. Files browsing remains lazy, paginated and cache-bounded, with no persistent background index. Performance defaults to Auto; executable trust roots remain an advanced machine-scoped security setting.
+Select **Prepare environment** in the Dashboard or use the Nexwork status bar to run a read-only scan. Review proposed changes in **Maintenance** before approving setup. Workspace scanning is blocked while setup is applying, preventing an intermediate report from replacing the reviewed plan. Cancellation messages bypass the dashboard request queue, and the UI only reports completion after the operation confirms it has stopped. Automatic post-setup rescans are shown as scans, not as active setup execution. Routine checks, skipped suggestions, inventory, repair graphs, command output and history remain available through contextual disclosures. Performance defaults to Auto; executable trust roots remain an advanced machine-scoped security setting.
 
 ## Install and uninstall (VSIX)
 
