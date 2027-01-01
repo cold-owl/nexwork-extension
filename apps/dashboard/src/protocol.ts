@@ -268,6 +268,7 @@ export interface ProposedOperation {
   requiresElevation?: boolean;
   probeIds?: string[];
   version?: string;
+  tool?: string;
 }
 
 export interface RepairRequirementProvenance {
@@ -291,6 +292,13 @@ export interface RepairResolvedProviderInfo {
   version?: string;
 }
 
+export interface RepairResolvedManagedRuntimeInfo {
+  manager: "rustup";
+  tool: "rust";
+  version: string;
+  versionManagerVersion?: string;
+}
+
 export interface RepairResolvedRequirement {
   id: string;
   entryId: string;
@@ -303,6 +311,7 @@ export interface RepairResolvedRequirement {
   installedVersion?: string;
   resolvedExecutable?: string;
   resolvedProvider?: RepairResolvedProviderInfo;
+  resolvedManagedRuntime?: RepairResolvedManagedRuntimeInfo;
   alternatives: string[];
   dependsOn: string[];
   provenance: RepairRequirementProvenance[];
@@ -931,7 +940,13 @@ function isProposedOperation(value: unknown): value is ProposedOperation {
       isStringArray(value.args) &&
       typeof value.cwd === "string";
   }
-  if (value.kind === "environment-provision") {
+  if (value.kind === "managed-runtime-install") {
+    return value.manager === "rustup" && value.tool === "rust" &&
+      typeof value.version === "string" &&
+      /^(?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)$/u.test(value.version) &&
+      typeof value.cwd === "string";
+  }
+  if (value.kind === "environment-provision") {  if (value.kind === "environment-provision") {
     return typeof value.entryId === "string" &&
       typeof value.displayName === "string" &&
       (value.platform === "windows" || value.platform === "linux" || value.platform === "macos") &&
@@ -1176,11 +1191,18 @@ function isRepairResolvedRequirement(value: unknown): boolean {
     (value.installedVersion === undefined || typeof value.installedVersion === "string") &&
     (value.resolvedExecutable === undefined || typeof value.resolvedExecutable === "string") &&
     (value.resolvedProvider === undefined || isRepairResolvedProvider(value.resolvedProvider)) &&
+    (value.resolvedManagedRuntime === undefined || isRepairResolvedManagedRuntime(value.resolvedManagedRuntime)) &&
     isStringArray(value.alternatives) &&
     isStringArray(value.dependsOn) &&
     Array.isArray(value.provenance) && value.provenance.every(isRepairProvenance) &&
     typeof value.reason === "string" &&
     (value.evidenceCaveat === undefined || typeof value.evidenceCaveat === "string");
+}
+
+function isRepairResolvedManagedRuntime(value: unknown): boolean {
+  return isRecord(value) && value.manager === "rustup" && value.tool === "rust" &&
+    typeof value.version === "string" && /^(?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)$/u.test(value.version) &&
+    (value.versionManagerVersion === undefined || typeof value.versionManagerVersion === "string");
 }
 
 function isRepairResolvedProvider(value: unknown): boolean {

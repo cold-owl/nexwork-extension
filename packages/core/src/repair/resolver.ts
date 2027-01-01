@@ -276,8 +276,8 @@ export function resolveRepairDependencies(
         message: constraintMerge.reason,
         constraints: item.constraints
       });
-    } else if (managedRuntime && !(effectiveProbe && installedVersion &&
-      versionSatisfiesAllConstraints(installedVersion, item.constraints))) {
+    } else if (managedRuntime && !blockedProviderProbe &&
+      !(effectiveProbe && installedVersion && versionSatisfiesAllConstraints(installedVersion, item.constraints))) {
       status = "missing";
       reason = `Rust ${managedRuntime.version} is pinned but is not installed in rustup. Nexwork can install this exact toolchain without changing the global default toolchain.`;
     } else if (effectiveProbe && item.evidenceCaveat) {

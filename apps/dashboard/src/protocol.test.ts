@@ -534,4 +534,41 @@ describe("dashboard messaging protocol", () => {
     // Array where record expected is rejected.
     expect(isIncomingMessage([])).toBe(false);
   });
+  it("accepts an approval plan containing a fixed rustup exact-version operation", () => {
+    const action = {
+      id: "managed-rust-toolchain",
+      type: "provision-environment",
+      title: "Install Rust 1.88.0 with rustup",
+      explanation: "The pinned toolchain is missing.",
+      targetWorkspace: "C:\\workspace",
+      targetProject: "C:\\workspace",
+      ecosystem: "rust",
+      risk: "high",
+      approval: "explicit",
+      prerequisites: [],
+      expectedOutcome: "Rust 1.88.0 will be installed and verified.",
+      securityDisclosure: "Uses the existing rustup manager and network after approval.",
+      operation: {
+        kind: "managed-runtime-install",
+        manager: "rustup",
+        tool: "rust",
+        version: "1.88.0",
+        cwd: "C:\\workspace"
+      },
+      affectedFiles: [],
+      reversibility: "partially-reversible",
+      rollbackStrategy: "Manual rustup toolchain uninstall.",
+      diagnostic: { status: "confirmed", evidence: ["rust-toolchain.toml pins 1.88.0"], source: "scan" },
+      excludable: true,
+      optional: false,
+      excluded: false,
+      blockedBy: []
+    };
+    expect(isIncomingMessage({ type: "plan-updated", plan: { ...plan, actions: [action] } })).toBe(true);
+    expect(isIncomingMessage({ type: "plan-updated", plan: {
+      ...plan,
+      actions: [{ ...action, operation: { ...action.operation, version: "stable" } }]
+    } })).toBe(false);
+  });
+
 });

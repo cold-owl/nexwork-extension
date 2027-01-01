@@ -135,6 +135,42 @@ function makeFakeProcessRunner(
   return runner;
 }
 
+describe("managed runtime repair planning", () => {
+  it("plans an explicit exact-version Rustup install for a pinned Rust workspace", () => {
+    const root = "/workspace/rust-app";
+    const inventory = {
+      ...makeInventory(root, [
+        { entryId: "runtime.rust", entryName: "Rust", probeId: "rustc", status: "unavailable" },
+        { entryId: "runtime.rust", entryName: "Rust", probeId: "cargo", status: "unavailable" }
+      ]),
+      observations: [{ name: "rustup", source: "executable" as const, location: "/home/user/.cargo/bin/rustup" }],
+      versionManagers: [{
+        id: "rustup", name: "rustup", probeId: "rustup", status: "available" as const,
+        version: "1.28.1", resolvedExecutable: "/home/user/.cargo/bin/rustup",
+        managedVersions: [], summary: "No managed toolchains found."
+      }]
+    };
+    const plan = new SetupPlanner().generateUnifiedPlan({
+      scanReport: makeScanReport(root), dependencyAnalysis: makeDeps(), environmentInventory: inventory,
+      requirements: [makeReq("runtime.rust", "Rust", {
+        versionConstraint: "1.88.0",
+        provenance: [{ source: "version-file", location: "rust-toolchain.toml",
+          versionConstraint: "1.88.0", detail: "Project pins Rust 1.88.0." }]
+      })],
+      platform: "linux", architecture: "x64"
+    });
+    const action = plan.actions.find((candidate) => candidate.operation.kind === "managed-runtime-install");
+    expect(action?.approval).toBe("explicit");
+    expect(action?.risk).toBe("high");
+    expect(action?.operation).toMatchObject({
+      kind: "managed-runtime-install", manager: "rustup", tool: "rust", version: "1.88.0", cwd: root
+    });
+    expect(plan.actions.some((candidate) => candidate.operation.kind === "environment-provision")).toBe(false);
+    expect(plan.repair?.requirements.find((candidate) => candidate.entryId === "runtime.rust")?.resolvedManagedRuntime)
+      .toMatchObject({ manager: "rustup", tool: "rust", version: "1.88.0" });
+  });
+});
+
 describe("repair state machine", () => {
   it("allows valid lifecycle transitions and rejects invalid terminal regressions", () => {
     expect(canTransitionRepairState("planned", "approved")).toBe(true);

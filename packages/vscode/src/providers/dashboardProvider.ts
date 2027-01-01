@@ -9,6 +9,7 @@ import {
   computeActionInventoryFingerprint,
   computePathFingerprint,
   findCatalogEntry,
+  inspectVersionManagers,
   probeEnvironmentInventory,
   discoverPathExecutables,
   extractEnvironmentRequirements,
@@ -584,7 +585,8 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
     signal?: AbortSignal
   ): Promise<boolean> {
     throwIfScanCancelled(signal);
-    if (action.operation.kind !== "environment-provision" || !plan.repair) return false;
+    if ((action.operation.kind !== "environment-provision" &&
+         action.operation.kind !== "managed-runtime-install") || !plan.repair) return false;
     const platform = resolveEnvironmentPlatform();
     if (plan.repair.platform !== platform || plan.repair.architecture !== process.arch) return false;
     const configuredProfile = vscode.workspace.getConfiguration("nexwork")
@@ -606,9 +608,12 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       truncated: pathInventory.truncated,
       summary: { observedNames: 0, recognizedObservations: 0, unrecognizedObservations: 0, ambiguousObservations: 0, matchedEntries: 0 }
     });
+    const providerEntryId = operation.kind === "managed-runtime-install"
+      ? operation.entryId
+      : operation.catalogEntryId ?? operation.entryId;
     const relevantEntryIds = new Set([
       operation.entryId,
-      operation.catalogEntryId ?? operation.entryId,
+      providerEntryId,
       ...(requirement?.alternatives ?? [])
     ]);
     const probeIdsToRun = new Set<string>();
@@ -633,13 +638,15 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       }
     }
     const providerEntryId = operation.catalogEntryId ?? operation.entryId;
-    for (const probeId of operation.probeIds) {
-      probeIdsToRun.add(probeId);
-      const targets = entryByProbe.get(probeId) ?? [];
-      if (!targets.some((item) => item.entryId === providerEntryId)) {
-        targets.push({ entryId: providerEntryId, entryName: operation.displayName });
+    if (operation.kind === "environment-provision") {
+      for (const probeId of operation.probeIds) {
+        probeIdsToRun.add(probeId);
+        const targets = entryByProbe.get(probeId) ?? [];
+        if (!targets.some((item) => item.entryId === providerEntryId)) {
+          targets.push({ entryId: providerEntryId, entryName: operation.displayName });
+        }
+        entryByProbe.set(probeId, targets);
       }
-      entryByProbe.set(probeId, targets);
     }
     const freshProbes: EnvironmentInventoryReport["probes"] = [];
     for (const probeId of probeIdsToRun) {
@@ -662,6 +669,18 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       workspaceRoot: plan.workspaceRoot,
       observations: pathInventory.observations,
       probes: freshProbes,
+      versionManagers: await inspectVersionManagers({
+        generatedAt: "",
+        workspaceRoot: plan.workspaceRoot,
+        observations: pathInventory.observations,
+        probes: freshProbes,
+        matches: [],
+        unmatched: [],
+        ambiguous: [],
+        warnings: [],
+        truncated: pathInventory.truncated,
+        summary: { observedNames: 0, recognizedObservations: 0, unrecognizedObservations: 0, ambiguousObservations: 0, matchedEntries: 0 }
+      }, plan.workspaceRoot, this.toolchainProbe, platform, signal),
       matches: [],
       unmatched: [],
       ambiguous: [],

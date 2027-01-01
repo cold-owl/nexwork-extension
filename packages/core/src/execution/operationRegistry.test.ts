@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SetupPlanAction } from "../planner/types.js";
+import { buildManagedRuntimeInstallCommand, isExactManagedRuntimeVersion } from "./managedRuntime.js";
 import { arePipRequirementsSafe, OperationRegistry } from "./operationRegistry.js";
 import { ProcessRunner } from "./processRunner.js";
 import { RecoverySnapshotManager } from "./recovery.js";
@@ -102,6 +103,19 @@ function registryContext(
   };
 }
 
+describe("managed runtime install command", () => {
+  it("accepts only exact stable versions and produces fixed rustup arguments", () => {
+    expect(isExactManagedRuntimeVersion("1.88.0")).toBe(true);
+    expect(isExactManagedRuntimeVersion("stable")).toBe(false);
+    expect(isExactManagedRuntimeVersion("1.88")).toBe(false);
+    expect(isExactManagedRuntimeVersion("1.88.0; whoami")).toBe(false);
+    expect(buildManagedRuntimeInstallCommand({ manager: "rustup", tool: "rust", version: "1.88.0" }))
+      .toEqual({ executable: "rustup", args: ["toolchain", "install", "1.88.0", "--profile", "minimal"] });
+    expect(() => buildManagedRuntimeInstallCommand({ manager: "rustup", tool: "rust", version: "stable" }))
+      .toThrow(/exact toolchain mapping/);
+  });
+});
+
 describe("pip requirements safety", () => {
   it("rejects pip options that can override binary-only installation", () => {
     expect(arePipRequirementsSafe("requests>=2.31\n")).toBe(true);
@@ -114,7 +128,54 @@ describe("pip requirements safety", () => {
 });
 
 describe("OperationRegistry", () => {
-  it("rejects provisioning verification probes that do not match the trusted catalogue entry", async () => {
+  it("installs and independently verifies an exact Rust toolchain through rustup", async () => {
+    const root = await fixture();
+    const commands = await commandDirectory(root);
+    await fakeCommand(commands, "rustup", `
+      const args = process.argv.slice(2);
+      if (args[0] === "toolchain" && args[1] === "install" && args[2] === "1.88.0" &&
+          args[3] === "--profile" && args[4] === "minimal") process.stdout.write("installed");
+      else if (args[0] === "toolchain" && args[1] === "list") process.stdout.write("1.88.0-x86_64-unknown-linux-gnu (default)");
+      else if (args[0] === "run" && args[1] === "1.88.0" && args[2] === "rustc" && args[3] === "--version") {
+        process.stdout.write("rustc 1.88.0 (abc 2026-01-01)");
+      } else process.exit(9);
+    `);
+    const setupAction = action(root, {
+      kind: "managed-runtime-install", manager: "rustup", tool: "rust", version: "1.88.0", cwd: root
+    });
+    const result = await new OperationRegistry().execute(
+      setupAction.operation,
+      registryContext(root, runner(root, commands, ["rustup"]), setupAction)
+    );
+    expect(result.status).toBe("succeeded");
+    expect(result.commandCompleted).toBe(true);
+    expect(result.verificationStatus).toBe("verified");
+    expect(result.verificationDetails).toContain("global default toolchain was not changed");
+  });
+
+  it("fails verification if rustup runs a compiler with a different version", async () => {
+    const root = await fixture();
+    const commands = await commandDirectory(root);
+    await fakeCommand(commands, "rustup", `
+      const args = process.argv.slice(2);
+      if (args[0] === "toolchain" && args[1] === "install") process.stdout.write("installed");
+      else if (args[0] === "toolchain" && args[1] === "list") process.stdout.write("1.88.0-x86_64-unknown-linux-gnu");
+      else if (args[0] === "run") process.stdout.write("rustc 1.87.0 (different)");
+      else process.exit(9);
+    `);
+    const setupAction = action(root, {
+      kind: "managed-runtime-install", manager: "rustup", tool: "rust", version: "1.88.0", cwd: root
+    });
+    const result = await new OperationRegistry().execute(
+      setupAction.operation,
+      registryContext(root, runner(root, commands, ["rustup"]), setupAction)
+    );
+    expect(result.status).toBe("failed");
+    expect(result.commandCompleted).toBe(true);
+    expect(result.verificationStatus).toBe("failed");
+  });
+
+  it("rejects provisioning verification probes that do not match the trusted catalogue entry", async () => {  it("rejects provisioning verification probes that do not match the trusted catalogue entry", async () => {
     const root = await fixture();
     const setupAction = action(root, {
       kind: "environment-provision",
