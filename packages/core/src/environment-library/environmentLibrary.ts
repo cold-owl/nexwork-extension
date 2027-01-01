@@ -8,6 +8,7 @@ import type { ScanReport } from "../scanner/types.js";
 import { TOOLCHAIN_DEFINITIONS, ToolchainProbe } from "../execution/toolchainProbe.js";
 import { ENVIRONMENT_CATALOG, matchesProjectFileMarker } from "./catalog.js";
 import { probeNativeDevelopmentEvidence } from "./nativeEvidence.js";
+import { inspectVersionManagers } from "./versionManagers.js";
 import type {
   AmbiguousEnvironmentMatch,
   EnvironmentCatalogEntry,
@@ -837,6 +838,7 @@ export async function probeEnvironmentInventory(
     ...inventory,
     probes: [...results.flat(), ...shadowResults.flat()],
     nativeEvidence,
+    versionManagers: await inspectVersionManagers(inventory, inventory.workspaceRoot, probe, platform, signal),
     warnings
   };
 }
