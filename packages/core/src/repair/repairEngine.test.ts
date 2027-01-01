@@ -1256,6 +1256,28 @@ describe("requirement extraction", () => {
     expect(extracted.filter((requirement) => requirement.entryId === "runtime.dotnet")).toHaveLength(1);
   });
 
+  it("keeps runtimes inferred only from project metadata optional", async () => {
+    const root = await makeTempDir();
+    const scan = makeScanReport(root, {
+      projects: [{
+        root,
+        languages: [],
+        inferredLanguages: ["scala"],
+        manifests: [],
+        frameworks: [],
+        packageManagers: []
+      }]
+    });
+
+    const extracted = await extractEnvironmentRequirements(scan);
+    const runtime = extracted.find((requirement) => requirement.entryId === "runtime.java");
+
+    expect(runtime?.optional).toBe(true);
+    expect(runtime?.provenance).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: "language", detail: expect.stringContaining("Inferred scala") })
+    ]));
+  });
+
   it("extracts literal tool pins from mise.toml [tools] but ignores tasks and env sections", async () => {
     const root = await makeTempDir();
     const file = path.join(root, "mise.toml");
