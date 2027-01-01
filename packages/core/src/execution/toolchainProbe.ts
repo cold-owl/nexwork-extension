@@ -214,7 +214,7 @@ export class ToolchainProbe {
 }
 
 const STRICT_VERSION_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
-  "java", "javac", "go", "php", "ruby", "dart", "flutter", "deno", "swift"
+  "java", "javac", "go", "php", "ruby", "dart", "flutter", "deno", "swift", "kubectl"
 ]);
 
 export function parseVersionOutput(tool: string, output: string): string | undefined {

@@ -140,6 +140,13 @@ describe("ToolchainProbe", () => {
     expect(parseVersionOutput("make", "GNU Make 4.4.1")).toBe("4.4.1");
     expect(parseVersionOutput("zypper", "zypper 1.14.72")).toBe("1.14.72");
     expect(parseVersionOutput("apk", "apk-tools 2.14.4")).toBe("2.14.4");
+    expect(parseVersionOutput("kubectl", [
+      "clientVersion:",
+      "  major: \"1\"",
+      "  minor: \"38\"",
+      "  gitVersion: v1.38.0"
+    ].join("\\n"))).toBe("1.38.0");
+    expect(parseVersionOutput("kubectl", "clientVersion:\\n  major: \"1\"\\n  minor: \"38\"")).toBeUndefined();
   });
 
 
