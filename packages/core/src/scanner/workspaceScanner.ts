@@ -272,6 +272,7 @@ export class WorkspaceScanner {
     const ciWorkflows = new Set<string>();
     const documentationDirs = new Set<string>();
     const environmentVariableNames = new Set<string>();
+    const environmentTemplatePaths = new Set<string>();
     const environmentVariableReferences = new Map<string, { name: string; location: string }>();
     const environmentMarkers = new Set<string>();
     let environmentSourceFilesScanned = 0;
@@ -402,6 +403,7 @@ export class WorkspaceScanner {
         filesScanned += 1;
         const lowerFileName = entry.name.toLowerCase();
         if (isEnvironmentTemplateName(lowerFileName)) {
+          environmentTemplatePaths.add(entryPath);
           try {
             const templateContent = await readUtf8FileBounded(entryPath, maxMetadataFileBytes);
             for (const variableName of extractEnvironmentVariableNames(templateContent)) {
@@ -481,7 +483,8 @@ export class WorkspaceScanner {
       warnings,
       [...environmentVariableNames].sort(),
       discoveredEnvironmentMarkers,
-      discoveredEnvironmentVariableReferences
+      discoveredEnvironmentVariableReferences,
+      [...environmentTemplatePaths].sort()
     );
 
     return {
@@ -503,6 +506,9 @@ export class WorkspaceScanner {
         environmentVariableNames: [...environmentVariableNames].sort(),
         ...(discoveredEnvironmentVariableReferences.length > 0
           ? { environmentVariableReferences: discoveredEnvironmentVariableReferences }
+          : {}),
+        ...(environmentTemplatePaths.size > 0
+          ? { environmentTemplatePaths: [...environmentTemplatePaths].sort() }
           : {}),
         environmentMarkers: discoveredEnvironmentMarkers
       }
@@ -961,7 +967,8 @@ function createWorkspaceStateFingerprint(
     warnings: readonly ScanWarning[],
     environmentVariableNames: readonly string[] = [],
     environmentMarkers: readonly string[] = [],
-    environmentVariableReferences: readonly { name: string; location: string }[] = []
+    environmentVariableReferences: readonly { name: string; location: string }[] = [],
+    environmentTemplatePaths: readonly string[] = []
   ): string {
     const state = {
       projects: projects.map((project) => ({
@@ -980,7 +987,8 @@ function createWorkspaceStateFingerprint(
       warnings,
       environmentVariableNames,
       environmentMarkers,
-      environmentVariableReferences
+      environmentVariableReferences,
+      environmentTemplatePaths
     };
     return createHash("sha256").update(JSON.stringify(state)).digest("hex");
 }
