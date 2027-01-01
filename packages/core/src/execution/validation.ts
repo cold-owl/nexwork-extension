@@ -476,51 +476,141 @@ export class ValidationEngine {
     request: Extract<ValidationRequest, { kind: "compiler-detection" }>
   ): Promise<ValidationReport> {
     const candidates = [
-      { executable: "gcc", args: ["--version"] },
-      { executable: "g++", args: ["--version"] },
-      { executable: "clang", args: ["--version"] },
-      { executable: "cl", args: ["/Bv"] }
+      { executable: "gcc", versionArgs: ["--version"], language: "c" as const },
+      { executable: "g++", versionArgs: ["--version"], language: "c++" as const },
+      { executable: "clang", versionArgs: ["--version"], language: "c" as const },
+      { executable: "cl", versionArgs: ["/Bv"], language: "c++" as const }
     ];
     const checks: ValidationCheck[] = [];
-    for (const candidate of candidates) {
-      const result = await this.processRunner.run({
-        executable: candidate.executable,
-        args: candidate.args,
-        cwd: request.projectRoot,
-        workspaceRoot: request.workspaceRoot,
-        ...(request.signal ? { signal: request.signal } : {})
-      });
-      if (result.status === "missing-executable") {
-        checks.push(check(
-          `compiler-${candidate.executable}`,
-          "not-applicable",
-          `${candidate.executable} was not found.`
-        ));
-      } else {
-        checks.push(processCheck(`compiler-${candidate.executable}`, result));
+    let temporaryDirectory: string | undefined;
+    let linkedAny = false;
+    let detectedAny = false;
+    let cleanupFailed = false;
+
+    try {
+      for (const candidate of candidates) {
+        if (request.signal?.aborted) break;
+        const versionResult = await this.processRunner.run({
+          executable: candidate.executable,
+          args: candidate.versionArgs,
+          cwd: request.projectRoot,
+          workspaceRoot: request.workspaceRoot,
+          timeoutMs: 10_000,
+          ...(request.signal ? { signal: request.signal } : {})
+        });
+        if (versionResult.status === "missing-executable") {
+          checks.push(check(
+            `compiler-${candidate.executable}`,
+            "not-applicable",
+            `${candidate.executable} was not found.`
+          ));
+          continue;
+        }
+        const versionCheck = processCheck(`compiler-${candidate.executable}`, versionResult);
+        checks.push(versionCheck);
+        if (versionCheck.status !== "passed") continue;
+        detectedAny = true;
+
+        try {
+          temporaryDirectory ??= await fs.mkdtemp(path.join(tmpdir(), "nexwork-compiler-smoke-"));
+          const stem = `smoke-${candidate.executable}`;
+          const sourcePath = path.join(
+            temporaryDirectory,
+            `${stem}.${candidate.language === "c" ? "c" : "cpp"}`
+          );
+          const executablePath = path.join(
+            temporaryDirectory,
+            process.platform === "win32" ? `${stem}.exe` : stem
+          );
+          const objectPath = path.join(temporaryDirectory, `${stem}.obj`);
+          const source = candidate.language === "c"
+            ? "int main(void) { return 0; }\\n"
+            : "int main() { return 0; }\\n";
+          await fs.writeFile(sourcePath, source, { flag: "wx" });
+
+          // Only a fixed, generated one-function program is compiled. No project source,
+          // headers, build scripts, package files or compiler flags are read from the workspace.
+          const compileArgs = candidate.executable === "cl"
+            ? ["/nologo", sourcePath, `/Fe${executablePath}`, `/Fo${objectPath}`]
+            : ["-x", candidate.language, sourcePath, "-o", executablePath];
+          const compileResult = await this.processRunner.run({
+            executable: candidate.executable,
+            args: compileArgs,
+            cwd: request.projectRoot,
+            workspaceRoot: request.workspaceRoot,
+            timeoutMs: 30_000,
+            ...(request.signal ? { signal: request.signal } : {})
+          });
+          if (compileResult.status !== "succeeded") {
+            checks.push(processCheck(`compiler-link-${candidate.executable}`, compileResult));
+            continue;
+          }
+          const output = await fs.stat(executablePath).catch(() => undefined);
+          if (output?.isFile() && output.size > 0) {
+            linkedAny = true;
+            checks.push(check(
+              `compiler-link-${candidate.executable}`,
+              "passed",
+              `${candidate.executable} compiled and linked the generated ${candidate.language.toUpperCase()} smoke program.`
+            ));
+          } else {
+            checks.push(check(
+              `compiler-link-${candidate.executable}`,
+              "failed",
+              `${candidate.executable} returned success but did not produce a non-empty linked executable.`
+            ));
+          }
+        } catch (error) {
+          checks.push(check(
+            `compiler-link-${candidate.executable}`,
+            "failed",
+            error instanceof Error ? error.message : "Compiler smoke-test setup failed."
+          ));
+        }
+      }
+    } finally {
+      if (temporaryDirectory) {
+        try {
+          await fs.rm(temporaryDirectory, { recursive: true, force: true });
+        } catch (error) {
+          cleanupFailed = true;
+          checks.push(check(
+            "compiler-smoke-cleanup",
+            "failed",
+            error instanceof Error ? error.message : "Temporary compiler smoke-test files could not be removed."
+          ));
+        }
       }
     }
 
-    const foundAny = checks.some((item) => item.status === "passed");
     const blockedByPolicy = checks.some((item) =>
       item.status === "blocked" && item.details.includes("Blocked by security policy")
     );
-    const cancelled = checks.some((item) => item.status === "skipped");
-    const status: ValidationStatus = foundAny
+    const cancelled = request.signal?.aborted || checks.some((item) => item.status === "skipped");
+    const failedLink = checks.some((item) =>
+      item.id.startsWith("compiler-link-") && item.status === "failed"
+    );
+    const status: ValidationStatus = linkedAny && !cleanupFailed
       ? "passed"
       : cancelled
         ? "skipped"
-        : "blocked";
+        : failedLink || (detectedAny && !linkedAny)
+          ? "failed"
+          : "blocked";
     return {
       status,
       checks,
-      details: foundAny
-        ? "At least one supported C/C++ compiler was detected."
-        : cancelled
-          ? "Compiler detection was cancelled."
-          : blockedByPolicy
-            ? "One or more C/C++ compilers were found on PATH but blocked by security policy."
-            : "No supported C/C++ compiler (gcc, g++, clang, cl) was detected."
+      details: linkedAny && !cleanupFailed
+        ? "At least one supported C/C++ compiler and linker successfully built a generated smoke program; temporary files were removed."
+        : cleanupFailed
+          ? "Compiler smoke tests ran, but temporary files could not be fully removed."
+          : cancelled
+            ? "Compiler and linker smoke testing was cancelled."
+            : detectedAny
+              ? "A compiler was detected, but no compiler/linker pair successfully built the generated smoke program."
+              : blockedByPolicy
+                ? "One or more C/C++ compilers were found on PATH but blocked by security policy."
+                : "No supported C/C++ compiler (gcc, g++, clang, cl) was detected."
     };
   }
 

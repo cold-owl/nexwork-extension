@@ -1122,15 +1122,15 @@ function addNativeActions(
     actions.push(createAction({
       id: compilerId,
       type: "verify-build-tool",
-      title: "Review compiler availability",
-      explanation: "A C/C++ project was detected, but the compiler is unknown.",
+      title: "Check compiler and linker",
+      explanation: "A C/C++ project was detected. Nexwork will compile and link a fixed smoke program without reading or executing project source.",
       targetWorkspace: workspaceRoot,
       targetProject: project.root,
       ecosystem,
       risk: "informational",
       approval: "automatic",
       prerequisites: [],
-      expectedOutcome: "A compiler selection and availability will be known.",
+      expectedOutcome: "At least one supported C/C++ compiler and linker can build a generated smoke program.",
       operation: {
         kind: "compiler-detection",
         executables: ["gcc", "g++", "clang", "cl"],
@@ -1499,8 +1499,9 @@ function createAction(seed: ActionSeed): SetupPlanAction {
 function describeOperation(operation: SetupPlanAction["operation"]): string {
   switch (operation.kind) {
     case "read-only-check":
-    case "compiler-detection":
       return "Read-only version probe; no project code is executed.";
+    case "compiler-detection":
+      return "Runs compiler version probes and links a fixed generated smoke program in a temporary directory; no project source or build scripts are executed, and temporary files are removed.";
     case "dependency-install":
       return operation.packageManager === "pip" ||
         operation.packageManager === "uv" ||

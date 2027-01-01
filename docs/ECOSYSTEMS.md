@@ -108,3 +108,6 @@ These mappings install executable toolchains, not project dependencies or runnin
 The Environment inventory recognises mise, asdf, fnm, pyenv, Volta, rustup and uv when their executables are found on PATH. Their installed/selected version listings use fixed read-only arguments and registered probes; asdf selections are kept distinct from confirmed installed versions. `mise.toml` and `.mise.toml` are scanned as project markers, and only literal supported runtime pins from `[tools]` become requirements. Tasks, environment assignments, plugins and shell hooks are not evaluated. Manager-driven installation, activation and switching are not implemented.
 
 Native artifact evidence remains unverified presence data. Nexwork does not yet compile or link test programs against OpenSSL, Boost, Eigen, Qt, SDL, CUDA or SDKs.
+
+
+The C/C++ compiler preflight also attempts to compile and link a fixed generated smoke program in an OS temporary directory, then removes the temporary files. This verifies that a compiler can produce a linked executable; it does not verify linkage against project-specific libraries such as OpenSSL, Qt, Boost, SDL or CUDA.

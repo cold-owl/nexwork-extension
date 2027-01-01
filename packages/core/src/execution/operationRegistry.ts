@@ -649,7 +649,7 @@ const compilerDetectionDefinition: OperationDefinition = {
     typeof operation.cwd === "string",
   requiredPermissions: ["read-only", "process-execution"],
   riskClassification: "informational",
-  preconditions: ["workspace containment", "allowlisted compiler executable"],
+  preconditions: ["workspace containment", "allowlisted compiler executable", "generated smoke source only"],
   execute: async ({ action, workspaceRoot, processRunner, signal }) => {
     const operation = action.operation;
     if (operation.kind !== "compiler-detection") {
@@ -663,9 +663,9 @@ const compilerDetectionDefinition: OperationDefinition = {
     });
     return validationToOperationResult(validation, []);
   },
-  expectedOutcomes: ["Available C/C++ compiler executables are detected."],
-  postconditions: ["Compiler version output was captured."],
-  timeoutMs: 30_000,
+  expectedOutcomes: ["At least one supported C/C++ compiler and linker can build a generated smoke program."],
+  postconditions: ["Compiler version output was captured.", "A generated smoke executable was linked and temporary files were removed."],
+  timeoutMs: 120_000,
   cancellationBehavior: "Terminate compiler probes.",
   recoveryStrategy: "No recovery is necessary.",
   resultSchema: "status, commandCompleted, verificationStatus"

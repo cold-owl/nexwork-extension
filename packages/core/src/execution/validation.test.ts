@@ -183,12 +183,18 @@ describe("ValidationEngine", () => {
   it("passes compiler detection when at least one compiler is found", async () => {
     const root = await fixture();
     class OneCompilerRunner extends ProcessRunner {
+      readonly smokeSources: string[] = [];
       override async run(request: ProcessRequest): Promise<ProcessResult> {
         const found = request.executable === "gcc";
+        const outputIndex = request.args.indexOf("-o");
+        if (found && outputIndex >= 0) {
+          this.smokeSources.push(request.args[2] ?? "");
+          await writeFile(request.args[outputIndex + 1]!, "generated-linked-test-binary");
+        }
         return {
           status: found ? "succeeded" : "missing-executable",
           ...(found ? { exitCode: 0 } : {}),
-          stdout: found ? "gcc 14.0" : "",
+          stdout: found ? (outputIndex >= 0 ? "linked" : "gcc 14.0") : "",
           stderr: "",
           durationMs: 1,
           startedAt: "2026-01-01T00:00:00Z",
@@ -208,7 +214,10 @@ describe("ValidationEngine", () => {
 
     expect(report.status).toBe("passed");
     expect(report.checks.find((item) => item.id === "compiler-gcc")?.status).toBe("passed");
+    expect(report.checks.find((item) => item.id === "compiler-link-gcc")?.status).toBe("passed");
     expect(report.checks.find((item) => item.id === "compiler-clang")?.status).toBe("not-applicable");
+    expect(runner.smokeSources).toHaveLength(1);
+    expect(await fs.stat(runner.smokeSources[0]!).then(() => true, () => false)).toBe(false);
   });
 
   it("distinguishes verified CMake build artifacts from empty metadata-only build dirs", async () => {
@@ -269,6 +278,37 @@ describe("ValidationEngine", () => {
     const lockCheck = report.checks.find((item) => item.id === "lockfile-consistency");
     expect(lockCheck?.status).toBe("passed");
     expect(lockCheck?.details).toContain("workspace root");
+  });
+
+  it("reports a compiler as unusable when its generated smoke program cannot link", async () => {
+    const root = await fixture();
+    class BrokenLinkRunner extends ProcessRunner {
+      override async run(request: ProcessRequest): Promise<ProcessResult> {
+        const found = request.executable === "gcc";
+        const linking = request.args.includes("-o");
+        return {
+          status: !found ? "missing-executable" : linking ? "failed" : "succeeded",
+          ...(!found ? {} : { exitCode: linking ? 1 : 0 }),
+          stdout: found && !linking ? "gcc 14.0" : "",
+          stderr: linking ? "ld: missing runtime" : "",
+          durationMs: 1,
+          startedAt: "2026-01-01T00:00:00Z",
+          finishedAt: "2026-01-01T00:00:01Z",
+          timedOut: false,
+          cancelled: false,
+          stdoutTruncated: false,
+          stderrTruncated: false
+        };
+      }
+    }
+    const report = await new ValidationEngine(new BrokenLinkRunner()).validate({
+      kind: "compiler-detection",
+      workspaceRoot: root,
+      projectRoot: root
+    });
+    expect(report.status).toBe("failed");
+    expect(report.checks.find((item) => item.id === "compiler-gcc")?.status).toBe("passed");
+    expect(report.checks.find((item) => item.id === "compiler-link-gcc")?.status).toBe("failed");
   });
 
   it("reports policy-blocked compiler honestly instead of claiming it was not detected", async () => {
