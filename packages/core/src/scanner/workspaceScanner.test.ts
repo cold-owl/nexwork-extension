@@ -425,6 +425,24 @@ describe("WorkspaceScanner", () => {
     expect(JSON.stringify(report)).not.toContain("private-value");
   });
 
+  it("preserves safe environment template paths when combining workspace scans", async () => {
+    const firstRoot = await fixture();
+    const secondRoot = await fixture();
+    await writeFile(path.join(firstRoot, ".env.example"), "FIRST_KEY=\\n");
+    await writeFile(path.join(secondRoot, "env.example"), "SECOND_KEY=\\n");
+
+    const [first, second] = await Promise.all([
+      new WorkspaceScanner().scan(firstRoot),
+      new WorkspaceScanner().scan(secondRoot)
+    ]);
+    const combined = combineScanReports([first, second]);
+
+    expect(combined.metadata?.environmentTemplatePaths).toEqual([
+      path.join(firstRoot, ".env.example"),
+      path.join(secondRoot, "env.example")
+    ].sort());
+  });
+
   it("discovers markers declared by the environment catalogue", async () => {
     const root = await fixture();
     await writeFile(path.join(root, "MODULE.bazel"), "module(name = \"sample\")\\n");
