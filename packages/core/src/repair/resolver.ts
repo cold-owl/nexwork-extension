@@ -169,18 +169,31 @@ export function resolveRepairDependencies(
   for (const item of [...merged.values()].sort((a, b) => a.entryId.localeCompare(b.entryId))) {
     const constraintMerge = mergeVersionConstraints(item.constraints);
     const requestedExactVersion = resolveExactVersionConstraint(item.constraints);
-    const rustup = item.entryId === "runtime.rust"
-      ? input.inventory?.versionManagers?.find((manager) => manager.id === "rustup" && manager.status === "available")
+    const managedRuntimeTarget = item.entryId === "runtime.rust"
+      ? { entryId: "runtime.rust" as const, manager: "rustup" as const, tool: "rust" as const }
+      : item.entryId === "runtime.node"
+        ? { entryId: "runtime.node" as const, manager: "fnm" as const, tool: "node" as const }
+        : undefined;
+    const managedRuntimeManager = managedRuntimeTarget
+      ? input.inventory?.versionManagers?.find((manager) =>
+          manager.id === managedRuntimeTarget.manager && manager.status === "available")
       : undefined;
-    const rustupHasRequestedVersion = Boolean(
-      rustup && requestedExactVersion && isExactManagedRuntimeVersion(requestedExactVersion) &&
-      rustup.managedVersions.some((managed) => managed.tool === "rust" && managed.state === "installed" &&
-        (managed.version === requestedExactVersion || managed.version.startsWith(`${requestedExactVersion}-`)))
+    const exactManagedVersion = requestedExactVersion &&
+      isExactManagedRuntimeVersion(requestedExactVersion) ? requestedExactVersion : undefined;
+    const managerHasRequestedVersion = Boolean(
+      managedRuntimeTarget && managedRuntimeManager && exactManagedVersion &&
+      managedRuntimeManager.managedVersions.some((managed) =>
+        managed.tool === managedRuntimeTarget.tool && managed.state === "installed" &&
+        (managed.version === exactManagedVersion || managed.version.startsWith(`${exactManagedVersion}-`))
+      )
     );
-    const managedRuntime = rustup && requestedExactVersion &&
-      isExactManagedRuntimeVersion(requestedExactVersion) && !rustupHasRequestedVersion
-      ? { manager: "rustup" as const, tool: "rust" as const, version: requestedExactVersion,
-          ...(rustup.version ? { versionManagerVersion: rustup.version } : {}) }
+    const managedRuntime = managedRuntimeTarget && managedRuntimeManager && exactManagedVersion &&
+      !managerHasRequestedVersion
+      ? {
+          ...managedRuntimeTarget,
+          version: exactManagedVersion,
+          ...(managedRuntimeManager.version ? { versionManagerVersion: managedRuntimeManager.version } : {})
+        }
       : undefined;
     const probes = probesByEntry.get(item.entryId) ?? [];
     const nativeEvidence = input.inventory?.nativeEvidence?.find((evidence) => evidence.entryId === item.entryId);
@@ -196,6 +209,12 @@ export function resolveRepairDependencies(
       : undefined;
     const effectiveProbe = effectiveProbeState?.probes.find((probe) => probe.status === "available");
     const installedVersion = effectiveProbe?.version;
+    const managedRuntimeAlreadyInstalledButInactive = Boolean(
+      managedRuntimeTarget && managedRuntimeManager && exactManagedVersion &&
+      managerHasRequestedVersion &&
+      !(effectiveProbe && installedVersion &&
+        versionSatisfiesAllConstraints(installedVersion, item.constraints))
+    );
     const partialProbeState = candidateProbeStates.find((state) =>
       state.hasAvailable && !state.allAvailable
     );
@@ -204,7 +223,9 @@ export function resolveRepairDependencies(
           .filter((observation) => observation.source === "executable")
           .map((observation) => observation.name.toLowerCase())
       : undefined;
-    const providerEntryId = managedRuntime ? undefined : providerCandidates.find((entryId) => {
+    const providerEntryId = (managedRuntime || managedRuntimeAlreadyInstalledButInactive)
+      ? undefined
+      : providerCandidates.find((entryId) => {
       const definition = provisioningMap.get(entryId);
       return Boolean(definition &&
         selectProvisioningPackageTarget(definition, input.platform, availableManagers));
@@ -276,10 +297,14 @@ export function resolveRepairDependencies(
         message: constraintMerge.reason,
         constraints: item.constraints
       });
+    } else if (managedRuntimeAlreadyInstalledButInactive && !blockedProviderProbe) {
+      status = "manual";
+      reason = `${item.displayName} ${exactManagedVersion} is already installed through ${managedRuntimeTarget?.manager}, but that version is not currently exposed through the active PATH. Nexwork will not change shell activation or PATH automatically.`;
+      manualEntryIds.push(item.entryId);
     } else if (managedRuntime && !blockedProviderProbe &&
       !(effectiveProbe && installedVersion && versionSatisfiesAllConstraints(installedVersion, item.constraints))) {
       status = "missing";
-      reason = `Rust ${managedRuntime.version} is pinned but is not installed in rustup. Nexwork can install this exact toolchain without changing the global default toolchain.`;
+      reason = `${item.displayName} ${managedRuntime.version} is pinned but is not installed through ${managedRuntime.manager}. Nexwork can install this exact version without changing the active toolchain or PATH.`;
     } else if (effectiveProbe && item.evidenceCaveat) {
       // Never claim a full SDK/native library is satisfied from a single executable on PATH.
       status = "manual";
