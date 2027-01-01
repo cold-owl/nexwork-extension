@@ -1278,9 +1278,10 @@ function isWithinRoot(root: string, candidate: string): boolean {
 
 function isBlankEnvironmentTemplateContent(content: string): boolean {
   const lines = content.split(/\r?\n/u).filter((line) => line.length > 0);
-  return lines.length > 0 &&
-    lines.every((line) => /^[A-Z_][A-Z0-9_]*=$/u.test(line)) &&
-    new Set(lines).size === lines.length;
+  const names = lines.map((line) => /^([A-Za-z_][A-Za-z0-9_]*)=$/u.exec(line)?.[1]);
+  return names.length > 0 &&
+    names.every((name): name is string => Boolean(name)) &&
+    new Set(names.map((name) => name.toLowerCase())).size === names.length;
 }
 
 function isRealEnvironmentFile(target: string): boolean {
