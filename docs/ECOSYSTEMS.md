@@ -88,3 +88,6 @@ The core includes a deterministic, bundled catalogue covering more than 100 entr
 ## Machine environment evidence
 
 Nexwork inspects PATH directories in their effective order and reports duplicate command names with the first PATH/PATHEXT candidate marked as effective and later candidates marked as shadowed. On POSIX systems, executable permission—not a filename suffix—determines whether a file is treated as a command. Missing or inaccessible PATH directories and broken symbolic-link targets remain visible as inventory warnings. User/system scope is a best-effort directory hint only; it never changes executable trust or authorizes execution. Host platform and process architecture are reported separately from project requirements. Only registered read-only probes execute, and a catalogue match without a successful probe is not evidence that a tool is installed.
+
+
+For recognised toolchains with duplicate PATH commands, Nexwork also probes a small bounded set of shadowed executable paths using the tool's registered read-only arguments. Those extra probes share the same profile budget and normal executable trust checks; a blocked candidate is reported as blocked rather than executed. Candidate versions are displayed with their exact path and PATH position.

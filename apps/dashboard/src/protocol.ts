@@ -38,7 +38,7 @@ export interface EnvironmentInventoryReport {
   generatedAt: string;
   workspaceRoot: string;
   hostPlatform?: string;
-  hostArchitecture?: string;
+  runtimeArchitecture?: string;
   pathDirectories?: PathDirectoryObservation[];
   pathConflicts?: PathExecutableConflict[];
   observations: EnvironmentObservation[];
@@ -49,6 +49,9 @@ export interface EnvironmentInventoryReport {
     status: string;
     version?: string;
     resolvedExecutable?: string;
+    candidatePath?: string;
+    pathOrder?: number;
+    isShadowed?: boolean;
     error?: string;
   }>;
   matches: Array<{
@@ -609,6 +612,9 @@ function isEnvironmentInventoryReport(value: unknown): value is EnvironmentInven
         typeof probe.status === "string" &&
         (probe.version === undefined || typeof probe.version === "string") &&
         (probe.resolvedExecutable === undefined || typeof probe.resolvedExecutable === "string") &&
+        (probe.candidatePath === undefined || typeof probe.candidatePath === "string") &&
+        (probe.pathOrder === undefined || (typeof probe.pathOrder === "number" && Number.isInteger(probe.pathOrder) && probe.pathOrder >= 0)) &&
+        (probe.isShadowed === undefined || typeof probe.isShadowed === "boolean") &&
         (probe.error === undefined || typeof probe.error === "string")
       ) ||
       !Array.isArray(value.matches) || !value.matches.every((match) =>

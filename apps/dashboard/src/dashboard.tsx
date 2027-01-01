@@ -408,7 +408,7 @@ function Dashboard(): ReactElement {
                 Read-only evidence combines project manifests, PATH executables and environment-variable names. A catalogue match alone does not prove a tool is installed; successful probes confirm the selected executable.
               </p>
               <div className="environment-host-summary" aria-label="Host and PATH inventory">
-                <span>Host <strong>{environmentInventory.hostPlatform ?? "unknown"} · {environmentInventory.hostArchitecture ?? "unknown"}</strong></span>
+                <span>Extension runtime <strong>{environmentInventory.hostPlatform ?? "unknown"} · {environmentInventory.runtimeArchitecture ?? "unknown"}</strong></span>
                 <span>PATH directories <strong>{pathDirectories.filter((item) => item.status === "scanned").length}/{pathDirectories.length}</strong></span>
                 <span>Executable candidates <strong>{pathExecutableCount}</strong></span>
                 <span>Shadowing conflicts <strong>{pathConflicts.length}</strong></span>
@@ -485,7 +485,7 @@ function Dashboard(): ReactElement {
                   <summary>Read-only tool checks ({environmentInventory.probes.length})</summary>
                   <div className="project-cards">
                     {environmentInventory.probes.map((probe) => (
-                      <article className="project-card" key={`${probe.entryId}-${probe.probeId}`}>
+                      <article className="project-card" key={`${probe.entryId}-${probe.probeId}-${probe.candidatePath ?? "effective"}`}>
                         <div className="workspace-overview-heading">
                           <strong>{probe.entryName}</strong>
                           <span className={`badge badge-status-${probe.status === "available" ? "ready" : probe.status === "incompatible" ? "warning" : "unknown"}`}>
@@ -494,8 +494,9 @@ function Dashboard(): ReactElement {
                         </div>
                         <p className="muted-summary">
                           {probe.probeId}{probe.version ? ` · version ${probe.version}` : ""}
+                          {probe.isShadowed ? ` · shadowed PATH #${(probe.pathOrder ?? 0) + 1}` : ""}
                         </p>
-                        {probe.resolvedExecutable && <code>{probe.resolvedExecutable}</code>}
+                        {(probe.candidatePath ?? probe.resolvedExecutable) && <code>{probe.candidatePath ?? probe.resolvedExecutable}</code>}
                         {probe.error && <p className="muted-summary">{probe.error}</p>}
                       </article>
                     ))}
