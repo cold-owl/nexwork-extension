@@ -1,10 +1,11 @@
-export type ManagedRuntimeManager = "rustup" | "fnm";
-export type ManagedRuntimeTool = "rust" | "node";
-export type ManagedRuntimeEntryId = "runtime.rust" | "runtime.node";
+export type ManagedRuntimeManager = "rustup" | "fnm" | "uv";
+export type ManagedRuntimeTool = "rust" | "node" | "python";
+export type ManagedRuntimeEntryId = "runtime.rust" | "runtime.node" | "runtime.python";
 
 export type ManagedRuntimeTarget =
   | { entryId: "runtime.rust"; manager: "rustup"; tool: "rust" }
-  | { entryId: "runtime.node"; manager: "fnm"; tool: "node" };
+  | { entryId: "runtime.node"; manager: "fnm"; tool: "node" }
+  | { entryId: "runtime.python"; manager: "uv"; tool: "python" };
 
 /** Only stable, complete semantic versions are accepted by managed installers. */
 export function isExactManagedRuntimeVersion(value: string): boolean {
@@ -12,7 +13,7 @@ export function isExactManagedRuntimeVersion(value: string): boolean {
 }
 
 export interface ManagedRuntimeInstallCommand {
-  executable: "rustup" | "fnm";
+  executable: "rustup" | "fnm" | "uv";
   args: string[];
 }
 
@@ -40,6 +41,12 @@ export function buildManagedRuntimeInstallCommand(input: ManagedRuntimeTarget & 
       args: ["install", input.version, "--progress=never"]
     };
   }
+  if (input.entryId === "runtime.python" && input.manager === "uv" && input.tool === "python") {
+    return {
+      executable: "uv",
+      args: ["python", "install", input.version, "--no-bin", "--no-progress"]
+    };
+  }
   throw new Error("Managed runtime install does not match a supported exact toolchain mapping.");
 }
 
@@ -60,6 +67,12 @@ export function buildManagedRuntimeVerificationCommand(input: ManagedRuntimeTarg
     return {
       executable: "fnm",
       args: ["exec", "--using", input.version, "node", "--version"]
+    };
+  }
+  if (input.entryId === "runtime.python" && input.manager === "uv" && input.tool === "python") {
+    return {
+      executable: "uv",
+      args: ["run", "--no-project", "--no-sync", "--no-python-downloads", "--python", input.version, "--", "python", "--version"]
     };
   }
   throw new Error("Managed runtime verification does not match a supported exact toolchain mapping.");
