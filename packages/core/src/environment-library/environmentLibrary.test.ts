@@ -43,7 +43,8 @@ describe("EnvironmentLibrary", () => {
     expect(ENVIRONMENT_CATALOG.some((entry) => entry.id === "runtime.erlang")).toBe(true);
     for (const id of [
       "language.zig", "language.nim", "language.ocaml", "language.clojure",
-      "language.erlang", "language.fsharp", "language.julia", "package-manager.nimble",
+      "language.erlang", "language.fsharp", "language.julia", "library.zlib", "library.curl",
+      "library.protobuf", "library.sqlite", "package-manager.nimble",
       "package-manager.opam", "package-manager.clojure-cli", "package-manager.leiningen",
       "package-manager.rebar3", "package-manager.julia", "build.dune", "build.zig"
     ]) {

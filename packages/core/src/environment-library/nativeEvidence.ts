@@ -66,6 +66,34 @@ const PROFILES: readonly NativeEvidenceProfile[] = [
     packageConfigs: ["sdl2.pc", "sdl3.pc", "sdl2-config.cmake", "SDL2Config.cmake", "SDL3Config.cmake"]
   },
   {
+    entryId: "library.zlib",
+    entryName: "zlib",
+    headers: ["zlib.h"],
+    libraries: ["libz.so", "libz.so.1", "libz.dylib", "zlib.lib", "zlibstatic.lib"],
+    packageConfigs: ["zlib.pc", "ZLIBConfig.cmake"]
+  },
+  {
+    entryId: "library.curl",
+    entryName: "libcurl",
+    headers: ["curl/curl.h"],
+    libraries: ["libcurl.so", "libcurl.so.4", "libcurl.dylib", "libcurl.lib", "curl.lib"],
+    packageConfigs: ["libcurl.pc", "CURLConfig.cmake"]
+  },
+  {
+    entryId: "library.protobuf",
+    entryName: "Protocol Buffers C++ library",
+    headers: ["google/protobuf/message.h"],
+    libraries: ["libprotobuf.so", "libprotobuf.so.32", "libprotobuf.dylib", "libprotobuf.lib", "protobuf.lib"],
+    packageConfigs: ["protobuf.pc", "protobuf-config.cmake", "ProtobufConfig.cmake"]
+  },
+  {
+    entryId: "library.sqlite",
+    entryName: "SQLite development library",
+    headers: ["sqlite3.h"],
+    libraries: ["libsqlite3.so", "libsqlite3.so.0", "libsqlite3.dylib", "sqlite3.lib"],
+    packageConfigs: ["sqlite3.pc", "SQLite3Config.cmake"]
+  },
+  {
     entryId: "sdk.cuda",
     entryName: "CUDA Toolkit",
     headers: ["cuda.h", "cuda_runtime.h"],

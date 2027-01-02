@@ -15,7 +15,7 @@ It deliberately separates five concerns:
 3. **Diagnosis evidence:** registered read-only probes report whether a known executable can be resolved and which version it reports.
 4. **Guide resolution:** the matching entry provides Windows, Linux and macOS guidance.
 5. **Execution:** only existing typed Nexwork operations can execute. A catalogue entry never grants permission and never carries an arbitrary shell command.
-6. **Native artifact evidence:** bounded read-only checks can record known headers, library files and package-config metadata for selected native SDKs/libraries. Evidence is labelled unverified; compile/link and ABI compatibility require separate project-specific validation.
+6. **Native artifact evidence:** bounded read-only checks can record known headers, library files and package-config metadata for selected native SDKs/libraries, currently including OpenSSL, Boost, Eigen, Qt, SDL, zlib, libcurl, Protocol Buffers, SQLite, CUDA and the Windows SDK. Evidence is labelled unverified; compile/link and ABI compatibility require separate project-specific validation.
 
 ## Catalogue entry shape
 

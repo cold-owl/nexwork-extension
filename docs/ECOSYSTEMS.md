@@ -65,7 +65,7 @@ The core includes a deterministic, bundled catalogue covering more than 100 entr
 - Conan and Make availability probes.
 - Compiler installation and global toolchain changes remain unsupported outside the selected curated package mappings; all compiler packages remain machine-scope and require an already-elevated host.
 - Additional ecosystem manifests can be catalogued and displayed before their dependency formats and setup workflows are implemented.
-- Read-only version probes do not prove SDK completeness, library headers, running services, or correct linker/search paths. Catalogue caveats identify these limits where relevant.
+- Read-only version probes do not prove SDK completeness, library headers, running services, or correct linker/search paths. Catalogue caveats identify these limits where relevant. Native artifact presence checks now cover OpenSSL, Boost, Eigen, Qt, SDL, zlib, libcurl, Protocol Buffers, SQLite, CUDA and the Windows SDK; these checks do not claim successful linking or ABI compatibility.
 
 ## Partially supported
 

@@ -72,6 +72,48 @@ describe("native development artifact evidence", () => {
     expect(openssl?.verified).toBe(false);
   });
 
+  it("checks zlib, libcurl, protobuf and SQLite development artifacts by exact file evidence", async () => {
+    const root = await fixture();
+    const includeRoot = path.join(root, "include");
+    const libraryRoot = path.join(root, "lib");
+    const configRoot = path.join(root, "pkgconfig");
+    const headers = [
+      "zlib.h",
+      "curl/curl.h",
+      "google/protobuf/message.h",
+      "sqlite3.h"
+    ];
+    for (const relative of headers) {
+      const header = path.join(includeRoot, relative);
+      await mkdir(path.dirname(header), { recursive: true });
+      await writeFile(header, "/* fixture header */");
+    }
+    await mkdir(libraryRoot, { recursive: true });
+    await mkdir(configRoot, { recursive: true });
+    for (const name of ["libz.so", "libcurl.so", "libprotobuf.so", "libsqlite3.so"]) {
+      await writeFile(path.join(libraryRoot, name), "");
+    }
+    for (const name of ["zlib.pc", "libcurl.pc", "protobuf.pc", "sqlite3.pc"]) {
+      await writeFile(path.join(configRoot, name), "");
+    }
+
+    const entryIds = ["library.zlib", "library.curl", "library.protobuf", "library.sqlite"];
+    const evidence = await probeNativeDevelopmentEvidence({
+      platform: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux",
+      environment: {},
+      includeRoots: [includeRoot],
+      libraryRoots: [libraryRoot],
+      packageConfigRoots: [configRoot],
+      includeStandardRoots: false,
+      entryIds
+    });
+
+    expect(evidence.map((item) => item.entryId).sort()).toEqual([...entryIds].sort());
+    expect(evidence.every((item) => item.status === "headers-and-link-metadata")).toBe(true);
+    expect(evidence.every((item) => item.verified === false)).toBe(true);
+    expect(evidence.every((item) => item.summary.includes("real compile/link check is still required"))).toBe(true);
+  });
+
   it("discovers CUDA artifacts from CUDA_HOME without scanning host system roots", async () => {
     const root = await fixture();
     const includeRoot = path.join(root, "include");
