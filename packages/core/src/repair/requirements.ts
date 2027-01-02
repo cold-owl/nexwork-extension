@@ -20,7 +20,7 @@ const RUNTIME_MANIFEST_KINDS: Readonly<Record<string, readonly string[]>> = {
   "runtime.python": ["python-version", "pyproject", "tool-versions", "mise-config"],
   "runtime.rust": ["rust-toolchain", "cargo", "tool-versions", "mise-config"],
   "runtime.go": ["go-mod", "go-work", "go-version", "tool-versions", "mise-config"],
-  "runtime.erlang": ["tool-versions", "mise-config"],
+  "runtime.erlang": ["tool-versions", "mise-config", "erlang-rebar", "mix"],
   "runtime.dotnet": ["global-json", "dotnet-project", "mise-config"],
   "runtime.java": [
     "maven", "gradle", "java-version", "tool-versions", "mise-config",
@@ -47,7 +47,6 @@ const BUILD_TOOL_MANIFESTS: Readonly<Record<string, string>> = {
 
 const PACKAGE_MANAGER_MANIFEST_ENTRIES: Readonly<Record<string, string>> = {
   nimble: "package-manager.nimble",
-  "ocaml-dune": "package-manager.opam",
   "ocaml-opam": "package-manager.opam",
   "clojure-deps": "package-manager.clojure-cli",
   leiningen: "package-manager.leiningen",
@@ -55,6 +54,18 @@ const PACKAGE_MANAGER_MANIFEST_ENTRIES: Readonly<Record<string, string>> = {
   "julia-project": "package-manager.julia",
   "julia-manifest": "package-manager.julia"
 };
+
+const MANIFEST_REQUIREMENT_PREREQUISITES: Readonly<Record<string, readonly string[]>> = {
+  "build.zig": ["language.zig"],
+  "build.dune": ["language.ocaml"],
+  "package-manager.nimble": ["language.nim"],
+  "package-manager.opam": ["language.ocaml"],
+  "package-manager.clojure-cli": ["runtime.java"],
+  "package-manager.leiningen": ["runtime.java"],
+  "package-manager.rebar3": ["runtime.erlang"],
+  "package-manager.julia": ["language.julia"]
+};
+
 
 const LANGUAGE_RUNTIME_REQUIREMENTS: Readonly<Record<string, string>> = {
   javascript: "runtime.node",
@@ -176,6 +187,39 @@ export async function extractEnvironmentRequirements(
     }
   };
 
+  const addManifestRequirement = (
+    projectRoot: string,
+    entryId: string,
+    manifest: ScanReport["projects"][number]["manifests"][number],
+    detail: string,
+    source: "manifest" | "version-file" = "manifest",
+    versionConstraint?: string
+  ): void => {
+    const prerequisites = MANIFEST_REQUIREMENT_PREREQUISITES[entryId] ?? [];
+    add(entryId, {
+      source,
+      location: manifest.path,
+      projectRoot,
+      manifestKind: manifest.kind,
+      ...(versionConstraint ? { versionConstraint } : {}),
+      detail
+    }, {
+      ...(prerequisites.length > 0 ? { dependsOn: prerequisites } : {}),
+      ...(versionConstraint ? { versionConstraint } : {})
+    });
+    for (const prerequisiteId of prerequisites) {
+      const prerequisite = findCatalogEntry(prerequisiteId);
+      if (!prerequisite) continue;
+      add(prerequisiteId, {
+        source: "manifest",
+        location: manifest.path,
+        projectRoot,
+        manifestKind: manifest.kind,
+        detail: `${path.basename(manifest.path)} requires the ${prerequisite.name} toolchain/runtime.`
+      });
+    }
+  };
+
   for (const project of scanReport.projects) {
     throwIfAborted(signal, cancellationMessage);
     const allLanguages = new Set([...project.languages, ...(project.inferredLanguages ?? [])]);
@@ -213,16 +257,16 @@ export async function extractEnvironmentRequirements(
           ? (await readContainedFile(project.root, manifest.path, boundedReadFile))
             ?.split(/\r?\n/u)[0]?.trim() || undefined
           : undefined;
-        add(buildEntryId, {
-          source: manifest.kind === "bazel-version" ? "version-file" : "manifest",
-          location: manifest.path,
-          projectRoot: project.root,
-          manifestKind: manifest.kind,
-          ...(buildVersion ? { versionConstraint: buildVersion } : {}),
-          detail: buildVersion
+        addManifestRequirement(
+          project.root,
+          buildEntryId,
+          manifest,
+          buildVersion
             ? `Bazel ${buildVersion} is pinned in ${path.basename(manifest.path)}.`
-            : `Detected ${path.basename(manifest.path)}.`
-        }, buildVersion ? { versionConstraint: buildVersion } : {});
+            : `Detected ${path.basename(manifest.path)}.`,
+          buildVersion ? "version-file" : "manifest",
+          buildVersion
+        );
       }
       if (manifest.kind === "cmake-presets") {
         const content = await readContainedFile(project.root, manifest.path, boundedReadFile);
@@ -262,13 +306,12 @@ export async function extractEnvironmentRequirements(
       throwIfAborted(signal, cancellationMessage);
       const packageManagerEntryId = PACKAGE_MANAGER_MANIFEST_ENTRIES[manifest.kind];
       if (packageManagerEntryId) {
-        add(packageManagerEntryId, {
-          source: "manifest",
-          location: manifest.path,
-          projectRoot: project.root,
-          manifestKind: manifest.kind,
-          detail: `Detected ${path.basename(manifest.path)} for the project toolchain.`
-        });
+        addManifestRequirement(
+          project.root,
+          packageManagerEntryId,
+          manifest,
+          `Detected ${path.basename(manifest.path)} for the project toolchain.`
+        );
       }
     }
 
@@ -293,12 +336,15 @@ export async function extractEnvironmentRequirements(
     for (const language of allLanguages) {
       const languageEntryId = LANGUAGE_TOOL_REQUIREMENTS[language];
       if (!languageEntryId) continue;
+      const confirmed = project.languages.includes(language);
       add(languageEntryId, {
         source: "language",
         location: project.root,
         projectRoot: project.root,
-        detail: `Detected ${language} source files or project metadata; verify the matching compiler/runtime.`
-      }, { optional: true });
+        detail: confirmed
+          ? `Detected ${language} source files; verify the required compiler/runtime.`
+          : `Inferred ${language} from project metadata; verify whether its compiler/runtime is required.`
+      }, { optional: !confirmed });
     }
 
     // Native C/C++ compiler requirement (explicit alternatives, never silently guessed)

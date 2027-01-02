@@ -1336,6 +1336,82 @@ describe("requirement extraction", () => {
     expect(runtime?.provenance.filter((item) => item.source === "language")).toHaveLength(2);
   });
 
+  it("requires confirmed language toolchains and keeps metadata-only toolchains optional", async () => {
+    const root = await makeTempDir();
+    const scan = makeScanReport(root, {
+      projects: [
+        {
+          root: path.join(root, "confirmed-zig"),
+          languages: ["zig"],
+          manifests: [],
+          frameworks: [],
+          packageManagers: []
+        },
+        {
+          root: path.join(root, "inferred-nim"),
+          languages: [],
+          inferredLanguages: ["nim"],
+          manifests: [],
+          frameworks: [],
+          packageManagers: []
+        }
+      ]
+    });
+
+    const extracted = await extractEnvironmentRequirements(scan);
+    const byId = new Map(extracted.map((requirement) => [requirement.entryId, requirement]));
+
+    expect(byId.get("language.zig")?.optional).toBe(false);
+    expect(byId.get("language.zig")?.provenance).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: "language", detail: expect.stringContaining("Detected zig source files") })
+    ]));
+    expect(byId.get("language.nim")?.optional).toBe(true);
+    expect(byId.get("language.nim")?.provenance).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: "language", detail: expect.stringContaining("Inferred nim") })
+    ]));
+  });
+
+  it("adds manifest-backed build toolchain prerequisites to the repair graph", async () => {
+    const root = await makeTempDir();
+    const scan = makeScanReport(root, {
+      projects: [{
+        root,
+        languages: [],
+        manifests: [
+          { kind: "zig-build", path: path.join(root, "build.zig") },
+          { kind: "ocaml-dune", path: path.join(root, "dune-project") },
+          { kind: "ocaml-opam", path: path.join(root, "sample.opam") },
+          { kind: "nimble", path: path.join(root, "sample.nimble") },
+          { kind: "clojure-deps", path: path.join(root, "deps.edn") },
+          { kind: "leiningen", path: path.join(root, "project.clj") },
+          { kind: "erlang-rebar", path: path.join(root, "rebar.config") },
+          { kind: "julia-project", path: path.join(root, "Project.toml") }
+        ],
+        frameworks: [],
+        packageManagers: []
+      }]
+    });
+
+    const extracted = await extractEnvironmentRequirements(scan);
+    const byId = new Map(extracted.map((requirement) => [requirement.entryId, requirement]));
+
+    expect(byId.get("build.zig")?.dependsOn).toContain("language.zig");
+    expect(byId.get("build.dune")?.dependsOn).toContain("language.ocaml");
+    expect(byId.get("package-manager.nimble")?.dependsOn).toContain("language.nim");
+    expect(byId.get("package-manager.opam")?.dependsOn).toContain("language.ocaml");
+    expect(byId.get("package-manager.clojure-cli")?.dependsOn).toContain("runtime.java");
+    expect(byId.get("package-manager.leiningen")?.dependsOn).toContain("runtime.java");
+    expect(byId.get("package-manager.rebar3")?.dependsOn).toContain("runtime.erlang");
+    expect(byId.get("package-manager.julia")?.dependsOn).toContain("language.julia");
+    expect(byId.has("runtime.erlang")).toBe(true);
+    expect(byId.has("runtime.java")).toBe(true);
+    expect(byId.has("package-manager.opam")).toBe(true);
+    expect(byId.has("build.dune")).toBe(true);
+    expect(byId.get("package-manager.opam")?.provenance.every((item) =>
+      item.manifestKind !== "ocaml-dune"
+    )).toBe(true);
+  });
+
   it("keeps runtimes inferred only from project metadata optional", async () => {
     const root = await makeTempDir();
     const scan = makeScanReport(root, {
