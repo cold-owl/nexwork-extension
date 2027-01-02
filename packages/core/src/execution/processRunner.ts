@@ -369,7 +369,7 @@ export async function validateWorkingDirectory(
 
 export function blockedArgumentsForExecutable(executable: string): readonly string[] {
   const basename = executable.split(/[\\/]/u).filter(Boolean).at(-1) ?? executable;
-  const normalized = basename.toLowerCase().replace(/\\.(?:exe|cmd|bat)$/u, "");
+  const normalized = basename.toLowerCase().replace(/\.(?:exe|cmd|bat)$/u, "");
   return BLOCKED_ARGUMENTS_BY_EXECUTABLE[normalized] ?? [];
 }
 
