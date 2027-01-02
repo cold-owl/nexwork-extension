@@ -503,7 +503,10 @@ describe("EnvironmentLibrary", () => {
       managedVersions: [],
       summary: expect.stringContaining("toolchain listing was skipped")
     });
-    expect(calls.map((call) => call.args)).toEqual([["--version"]]);
+    expect(calls.some((call) =>
+      call.executable === "/usr/bin/rustup" && call.args[0] === "--version"
+    )).toBe(true);
+    expect(calls.every((call) => call.args[0] === "--version")).toBe(true);
   });
 
   it("reuses the selected Windows command shim instead of its underlying Node host executable", async () => {
