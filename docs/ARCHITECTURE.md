@@ -30,7 +30,7 @@ Nexwork exposes one focused Setup view in the Activity Bar. The dashboard is org
 8. A bounded PATH inventory records executable names and paths without running binaries; environment-variable names are collected without reading values.
 9. The Environment Library matches project manifests, languages, dependencies, package managers and machine observations. Unknown and ambiguous names are retained.
 10. The extension runs only registered read-only probes for matched catalogue entries.
-11. A bounded native-artifact scanner records exact header, library and package-config evidence from known roots. It checks nested CMake package directories with depth and directory-count caps, honors explicit platform SDK environment roots, and selects Linux multiarch roots from the detected host architecture. Results remain explicitly unverified; file presence is not proof of successful compilation, linking, ABI compatibility or workload completeness. Workspace warnings are emitted only for relevant library/SDK requirements.
+11. A bounded native-artifact scanner records exact header, library, package-config and SDK version-marker evidence from known roots. It checks nested CMake package directories with depth and directory-count caps, honors explicit package `*_DIR` locations and platform SDK environment roots, and selects library paths only for known host architectures. The Dashboard displays these findings as unverified evidence; file presence is not proof of successful compilation, linking, ABI compatibility or workload completeness. Workspace warnings are emitted only for relevant library/SDK requirements.
 
 ## Environment library flow
 
@@ -39,7 +39,7 @@ Nexwork exposes one focused Setup view in the Activity Bar. The dashboard is org
 3. Matching is deterministic and category-aware. Multiple candidates in the same category remain explicitly ambiguous; unmatched evidence is preserved.
 4. Guide resolution selects Windows, Linux or macOS reference data. Probe steps must resolve to a registered read-only `ToolchainProbe`; other steps are manual or references to existing typed Nexwork operations.
 5. Catalogue entries do not contain arbitrary shell commands or dynamic installer scripts. A catalogue match does not authorize execution or imply that an item can be installed.
-6. Native header/library/package-config evidence is separate from executable probes. It can establish that files were found, but not that the compiler can include/link them or that ABI, architecture, workload and SDK compatibility are correct.
+6. Native header/library/package-config/version-marker evidence is separate from executable probes. It can establish that files were found, but not that the compiler can include/link them or that ABI, architecture, workload and SDK compatibility are correct. Version markers are not treated as link metadata.
 
 ## Dependency flow
 

@@ -7,15 +7,15 @@
 - The webview cannot access Node.js APIs directly.
 - Setup execution requires explicit approval and structured executable arguments. It does not interpolate shell strings.
 - Setup planning is pure and side-effect-free. It does not execute commands, modify files, install packages, or change system configuration.
-- Process execution uses `spawn` with `shell: false`, structured argument arrays, allowlisted executable names/paths, allowlisted environment variables, explicit working directories, output limits, timeouts, and cancellation. Interpreter evaluation guards reject exact, attached and grouped forms of registered eval/command flags; this is defense in depth, not OS-level sandboxing.
+- Process execution uses `spawn` with `shell: false`, structured argument arrays, allowlisted executable names/paths, allowlisted environment variables, explicit working directories, output limits, timeouts, and cancellation. Interpreter guards reject exact, attached and grouped evaluation forms, plus Node/Bun preload/import/loader flags; this is defense in depth, not OS-level sandboxing.
 - On POSIX platforms, child processes run in a detached process group so cancellation and timeouts terminate the process group. On Windows, Nexwork invokes `%SystemRoot%\System32\taskkill.exe /PID <pid> /T /F` (with `shell: false` and a fallback to `child.kill("SIGKILL")`) to terminate descendant process trees, plus a 2-second stream-drain guard so lingering handles cannot hang completion. This is **not** a Windows Job Object; a narrow race window exists between spawn/exit/PID reuse and tree termination.
 - Passing an explicitly empty `pathEnv` (`""`) disables `PATH` lookup rather than falling back to `process.env.PATH`.
 - JavaScript lifecycle scripts are disabled for package installation. Python package build backends may execute third-party code.
 - `pip` requirements checks reject editable (`-e`/`--editable`), nested include/constraint (`-r`/`--requirement`/`-c`/`--constraint`), custom index/link (`-i`/`--index-url`/`--extra-index-url`/`-f`/`--find-links`/`--trusted-host`/`--no-index`), and direct VCS/URL/file entries (`git+`, `hg+`, `svn+`, `bzr+`, `http(s)://`, `file:`, ` @ `).
 - CMake configure/build and project scripts execute repository-controlled code and require host-process approval.
 - `shell: false` is NOT an OS-level sandbox. No operation provides OS-level isolation or claims sandboxing.
-- Native artifact scanning is read-only and bounded. Header, library and package-config matches are evidence only (`verified: false`); it does not invoke a compiler, follow project build scripts, or claim ABI compatibility.
-- Environment provisioning accepts only curated `PROVISIONING_CATALOG` mappings via `buildPackageCommand()`, rejects version pins unless an adapter explicitly supports them, rejects unsafe package identifiers, serializes provisioning calls within each DAG layer to protect package-manager locks, refuses automatic elevation (`sudo`/UAC), and requires post-install verification using registered read-only probes (`verification_failed` when exit code is 0 but the probe fails).
+- Native artifact scanning is read-only and bounded. Header, library, package-config and SDK version-marker matches are evidence only (`verified: false`); the Dashboard preserves that unverified state and does not claim a compile/link or ABI compatibility check.
+- Environment provisioning accepts only curated `PROVISIONING_CATALOG` mappings via `buildPackageCommand()`, rejects version pins unless an adapter explicitly supports them, rejects unsafe package identifiers, serializes provisioning calls within each DAG layer to protect package-manager locks, refuses automatic elevation (`sudo`/UAC), and requires post-install verification using registered read-only probes. A successful installer followed by failed verification is reported as a failed operation, not success.
 - Approvals are bound to workspace identity, plan fingerprint, action ID, canonically fingerprinted operation arguments, risk, scope, nonce-protected ID, and expiry.
 - Operation logs are redacted before persistence (covering bearer tokens, key/value secrets, URL credentials, `--token`/`--password` CLI flags, and common token prefixes such as `ghp_`, `npm_`, `sk-`, `AKIA`). Environment dumps and secret values are not stored.
 - The execution coordinator never executes an action absent from a current validated plan.
@@ -62,7 +62,7 @@
 - Windows executable discovery supports `.EXE`, `.CMD`, and `.BAT`; `.BAT`/PowerShell script execution remains unsupported.
 - `.CMD` wrappers are resolved to supported JS scripts or `.EXE` targets without invoking `cmd.exe`.
 - Linux/macOS executable discovery uses PATH candidates and rejects candidates outside trusted roots.
-- Python virtual environments are detected at `.venv/bin/python` and `.venv/Scripts/python.exe`.
+- Python virtual environments are accepted only when `.venv/bin/python` or `.venv/Scripts/python.exe` is a regular file; POSIX interpreters must also have executable permissions. Failed creation/verification removes only the newly created environment where possible.
 - MSVC detection is limited to `cl /Bv`; compiler installation remains unsupported.
 - Symlink/reparse-point targets are rejected where the platform exposes them.
 - Process termination uses `SIGKILL` and may leave child processes or partial output on unsupported platforms.

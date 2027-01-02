@@ -19,7 +19,7 @@ Nexwork is a VS Code extension for preparing and maintaining the tools a project
 - Approval-gated generation of a blank root `.env.example` from static references when no matching safe template exists; never reads or writes a real `.env` file and never copies values
 - Host platform and extension-runtime architecture reporting, with selected toolchain versions and exact executable paths
 - Bounded extra version probes for shadowed PATH candidates, using only registered read-only commands and normal executable trust checks
-- Bounded native-development artifact evidence for OpenSSL, Boost, Eigen, Qt, SDL, CUDA and Windows SDK headers, libraries and package metadata; evidence is explicitly unverified and never substitutes for compile/link checks
+- Bounded native-development artifact evidence for OpenSSL, Boost, Eigen, Qt, SDL, CUDA and Windows SDK headers, libraries, package configs and version markers; these are surfaced in the Dashboard as explicitly unverified findings and never substitute for compile/link checks
 - Read-only version-manager inventory for mise, asdf, fnm, pyenv, Volta, rustup and uv; selected versions are distinguished from installed versions, and only literal mise [tools] pins feed project requirements; exact stable Rust, Node.js and Python pins can also use approved rustup, fnm and uv installs without changing the selected shell runtime
 - Alias, executable, project-marker, dependency, language, framework and environment-variable matching with explicit unknown and ambiguous observations
 - Per-platform structured setup guides with typed read-only probe references and existing Nexwork operation references; no arbitrary guide shell commands
