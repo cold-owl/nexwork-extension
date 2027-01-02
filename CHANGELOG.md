@@ -4,6 +4,17 @@ All notable changes to Nexwork DevSetup are documented in this file.
 
 ## 0.1.0 (Release Candidate)
 
+### Reliability fixes
+- Workspace readiness now preserves unknown evidence instead of reporting an unverified plan as healthy; the Dashboard distinguishes partially verified environments from fully verified ones and counts unresolved dependency inventory.
+- Process argument restrictions now apply to interpreter and shell executables only, so evaluation switches remain blocked without rejecting normal compiler flags such as `gcc -c`.
+- Unified Homebrew provisioning now sets `HOMEBREW_NO_INSTALL_UPGRADE=1`, matching the legacy provisioning path and preventing an approved install from silently upgrading existing formulas.
+- Exact managed-runtime matching now distinguishes stable Node.js/Python versions from prereleases while retaining Rustup's target-qualified stable toolchain identifiers.
+- Dependency installed-state evidence is selected by ecosystem. NuGet restored versions are read from the standard project-local `obj/project.assets.json` libraries map; missing evidence remains unknown and same-named packages from other ecosystems cannot override it.
+- Main-branch CI pushes no longer cancel an already-running verification matrix; superseded pull-request runs remain cancellable.
+- Corrected security and provisioning documentation to match the child-process environment allowlist and the Dashboard-based provisioning workflow.
+
+### Changed
+
 ### Changed
 - Simplified the Files view welcome state and moved search/refresh guidance to the existing toolbar; the Command Palette now exposes only the primary Open Dashboard command.
 - File search now matches partial file names, matching folder names and workspace-relative path fragments across Windows and POSIX path separators, while remaining on-demand and capped at 300 results.
