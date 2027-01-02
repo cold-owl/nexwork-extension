@@ -170,6 +170,16 @@ describe("ProcessRunner", () => {
       blockedArgumentsForExecutable("node"),
       "node"
     )).not.toThrow();
+    expect(() => validateArguments(
+      ["-eval=halt"],
+      blockedArgumentsForExecutable("erl"),
+      "erl"
+    )).toThrow();
+    expect(() => validateArguments(
+      ["-rprint(1)"],
+      blockedArgumentsForExecutable("php"),
+      "php"
+    )).toThrow();
   });
 
   it("blocks PowerShell command abbreviations and attached values", () => {

@@ -394,7 +394,7 @@ function isBlockedArgument(
       (arg.startsWith(`${blocked}=`) || arg.startsWith(`${blocked}:`))) {
     return true;
   }
-  if (blocked.startsWith("-") && !blocked.startsWith("--") && blocked.length === 2 &&
+  if (blocked.startsWith("-") && !blocked.startsWith("--") &&
       arg.startsWith(blocked) && arg.length > blocked.length) {
     return true;
   }
