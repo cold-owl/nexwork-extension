@@ -45,7 +45,21 @@ function pyenvVersion(value:string):string|undefined {
 }
 function tool(v:unknown):string|undefined{return typeof v==="string"?TOOL_KEYS[v.trim().toLowerCase()]:undefined;}
 function add(out:ManagedToolVersion[],seen:Set<string>,t:string|undefined,v:string|undefined,state:ManagedToolVersion["state"]):void {
-  if(!t||!v)return;const key=t+"\0"+v+"\0"+state;if(!seen.has(key)){seen.add(key);out.push({tool:t,version:v,state});}
+  if(!t||!v)return;
+  const key=t+"\0"+v;
+  const existingIndex=out.findIndex((item)=>item.tool===t&&item.version===v);
+  if(existingIndex>=0){
+    const existing=out[existingIndex];
+    const priority:Record<ManagedToolVersion["state"],number>={cached:0,installed:1,selected:2};
+    if(existing && priority[state]>priority[existing.state]){
+      out[existingIndex]={tool:t,version:v,state};
+    }
+    return;
+  }
+  if(!seen.has(key)){
+    seen.add(key);
+    out.push({tool:t,version:v,state});
+  }
 }
 export function parseManagedToolVersions(id:string,output:string):ManagedToolVersion[] {
   const out:ManagedToolVersion[]=[],seen=new Set<string>();
