@@ -125,6 +125,17 @@ function isAbsolutePath(value: string, platform: EnvironmentPlatform): boolean {
   return platformPath(platform).isAbsolute(value);
 }
 
+/** Map Node's host architecture IDs to known Debian/Ubuntu multiarch triplets. */
+export function linuxMultiarchTriplet(architecture: string): string | undefined {
+  switch (architecture) {
+    case "x64": return "x86_64-linux-gnu";
+    case "arm64": return "aarch64-linux-gnu";
+    case "arm": return "arm-linux-gnueabihf";
+    case "ia32": return "i386-linux-gnu";
+    default: return undefined;
+  }
+}
+
 function uniqueRoots(
   values: readonly string[],
   platform: EnvironmentPlatform,
@@ -207,18 +218,24 @@ function createSearchRoots(options: NativeEvidenceProbeOptions): {
 
   if (options.includeStandardRoots !== false) {
     if (platform === "linux") {
-      const triplet = arch === "arm64" ? "aarch64-linux-gnu" :
-        arch === "arm" ? "arm-linux-gnueabihf" : "x86_64-linux-gnu";
+      const triplet = linuxMultiarchTriplet(arch);
       includeRoots.push("/usr/include", "/usr/local/include", "/opt/include");
       libraryRoots.push(
         "/usr/lib", "/usr/lib64", "/usr/local/lib", "/usr/local/lib64",
-        "/lib", "/lib64", "/usr/lib/" + triplet, "/lib/" + triplet
+        "/lib", "/lib64"
       );
       configRoots.push(
         "/usr/lib/cmake", "/usr/local/lib/cmake", "/usr/lib/pkgconfig",
-        "/usr/local/lib/pkgconfig", "/usr/lib/" + triplet + "/cmake",
-        "/usr/lib/" + triplet + "/pkgconfig"
+        "/usr/local/lib/pkgconfig"
       );
+      if (triplet) {
+        includeRoots.push("/usr/include/" + triplet);
+        libraryRoots.push("/usr/lib/" + triplet, "/lib/" + triplet);
+        configRoots.push(
+          "/usr/lib/" + triplet + "/cmake",
+          "/usr/lib/" + triplet + "/pkgconfig"
+        );
+      }
     } else if (platform === "macos") {
       includeRoots.push("/usr/local/include", "/opt/homebrew/include", "/opt/local/include");
       libraryRoots.push("/usr/local/lib", "/opt/homebrew/lib", "/opt/local/lib");

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { probeNativeDevelopmentEvidence } from "./nativeEvidence.js";
+import { linuxMultiarchTriplet, probeNativeDevelopmentEvidence } from "./nativeEvidence.js";
 
 const temporaryDirectories: string[] = [];
 
@@ -19,6 +19,14 @@ async function fixture(): Promise<string> {
 }
 
 describe("native development artifact evidence", () => {
+  it("maps only known Linux host architectures to matching multiarch library roots", () => {
+    expect(linuxMultiarchTriplet("x64")).toBe("x86_64-linux-gnu");
+    expect(linuxMultiarchTriplet("arm64")).toBe("aarch64-linux-gnu");
+    expect(linuxMultiarchTriplet("arm")).toBe("arm-linux-gnueabihf");
+    expect(linuxMultiarchTriplet("ia32")).toBe("i386-linux-gnu");
+    expect(linuxMultiarchTriplet("riscv64")).toBeUndefined();
+  });
+
   it("reports headers and link metadata without claiming a successful compile or link", async () => {
     const root = await fixture();
     const includeRoot = path.join(root, "include");
