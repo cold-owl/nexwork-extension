@@ -457,7 +457,8 @@ async function extractVersionFromManifest(
       "runtime.php": ["php"],
       "runtime.dart": ["dart"],
       "runtime.swift": ["swift"],
-      "runtime.deno": ["deno"]
+      "runtime.deno": ["deno"],
+      "runtime.erlang": ["erlang"]
     };
     const acceptedNames = new Set(toolNames[entryId] ?? []);
     for (const line of content.split(/\r?\n/u)) {
@@ -475,7 +476,8 @@ async function extractVersionFromManifest(
       "runtime.node": ["node", "nodejs"], "runtime.python": ["python"],
       "runtime.rust": ["rust"], "runtime.go": ["go", "golang"], "runtime.dotnet": ["dotnet"],
       "runtime.java": ["java"], "runtime.ruby": ["ruby"], "runtime.php": ["php"],
-      "runtime.dart": ["dart"], "runtime.swift": ["swift"], "runtime.deno": ["deno"], "runtime.bun": ["bun"]
+      "runtime.dart": ["dart"], "runtime.swift": ["swift"], "runtime.deno": ["deno"], "runtime.bun": ["bun"],
+      "runtime.erlang": ["erlang"]
     };
     const accepted = new Set(acceptedTools[entryId] ?? []);
     let inTools = false;

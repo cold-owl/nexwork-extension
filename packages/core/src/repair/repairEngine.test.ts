@@ -1362,7 +1362,7 @@ describe("requirement extraction", () => {
     const root = await makeTempDir();
     const file = path.join(root, "mise.toml");
     const contents = new Map<string,string>([[file, [
-      "[tools]", 'node = "22.14.0"', 'python = { version = "3.13.1" }', 'rust = "1.85.0"',
+      "[tools]", 'node = "22.14.0"', 'python = { version = "3.13.1" }', 'rust = "1.85.0"', 'erlang = "27.3.4"',
       "[env]", 'RUNTIME_VERSION = "99.0.0"', "[tasks]", 'build = "node --version"'
     ].join("\n")]]);
     const scan = makeScanReport(root, { projects: [{
@@ -1374,6 +1374,7 @@ describe("requirement extraction", () => {
     expect(byId.get("runtime.node")?.versionConstraint).toBe("22.14.0");
     expect(byId.get("runtime.python")?.versionConstraint).toBe("3.13.1");
     expect(byId.get("runtime.rust")?.versionConstraint).toBe("1.85.0");
+    expect(byId.get("runtime.erlang")?.versionConstraint).toBe("27.3.4");
     expect(JSON.stringify(extracted)).not.toContain("99.0.0");
     expect(JSON.stringify(extracted)).not.toContain("node --version");
   });
