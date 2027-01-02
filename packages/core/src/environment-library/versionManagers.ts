@@ -25,7 +25,12 @@ function isRecord(v:unknown):v is Record<string,unknown>{return typeof v==="obje
 function version(v:unknown):string|undefined {
   if(typeof v!=="string")return undefined;
   const s=v.trim().replace(/^v(?=\d)/u,"");
+  if (/^(?:system|none|latest|not installed|no version set)$/iu.test(s)) return undefined;
   return /^[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}$/u.test(s)?s:undefined;
+}
+function pyenvVersion(value:string):string|undefined {
+  const match=/^(\d+(?:\.\d+){1,3}(?:(?:a|b|rc)\d+|[-+][0-9A-Za-z.-]+)?)(?:\/envs\/[^/]+)?$/iu.exec(value.trim());
+  return match?.[1];
 }
 function tool(v:unknown):string|undefined{return typeof v==="string"?TOOL_KEYS[v.trim().toLowerCase()]:undefined;}
 function add(out:ManagedToolVersion[],seen:Set<string>,t:string|undefined,v:string|undefined,state:ManagedToolVersion["state"]):void {
@@ -39,9 +44,13 @@ export function parseManagedToolVersions(id:string,output:string):ManagedToolVer
       const rows=Array.isArray(data)?data:isRecord(data)&&Array.isArray(data.interpreters)?data.interpreters:[];
       for (const row of rows) {
         if (!isRecord(row)) continue;
-        const implementation = tool(row.implementation);
-        if (implementation !== "python") continue;
-        add(out, seen, implementation, version(row.version), "installed");
+        const implementationName = typeof row.implementation === "string"
+          ? row.implementation.trim().toLowerCase()
+          : "";
+        if (implementationName !== "python" &&
+            implementationName !== "cpython" &&
+            implementationName !== "pypy") continue;
+        add(out, seen, "python", version(row.version), "installed");
       }
       return out;
     }
@@ -64,7 +73,10 @@ export function parseManagedToolVersions(id:string,output:string):ManagedToolVer
     return out;
   }
   if(id==="pyenv"){
-    for(const line of output.split(/\r?\n/u)){const v=version(line);if(v&&/^\d+(?:\.\d+){1,3}(?:[-+][0-9A-Za-z.-]+)?$/u.test(v))add(out,seen,"python",v,"installed");}
+    for(const line of output.split(/\r?\n/u)){
+      const v=pyenvVersion(line);
+      if(v)add(out,seen,"python",v,"installed");
+    }
     return out;
   }
   if(id==="volta"){

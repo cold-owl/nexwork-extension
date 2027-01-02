@@ -1,12 +1,109 @@
-import {describe,expect,it} from "vitest";
-import {parseManagedToolVersions,VERSION_MANAGER_DEFINITIONS} from "./versionManagers.js";
-import {TOOLCHAIN_DEFINITIONS} from "../execution/toolchainProbe.js";
-describe("version manager inventory",()=>{
- it("maps each manager to a registered read-only version probe",()=>{for(const m of VERSION_MANAGER_DEFINITIONS)expect(TOOLCHAIN_DEFINITIONS[m.probeId],m.id).toBeDefined();});
- it("parses installed mise versions",()=>{expect(parseManagedToolVersions("mise",JSON.stringify({node:[{version:"22.14.0"}],python:[{version:"3.13.1"}],other:[{version:"1.0.0"}]}))).toEqual([{tool:"node",version:"22.14.0",state:"installed"},{tool:"python",version:"3.13.1",state:"installed"}]);});
- it("marks asdf versions as selected",()=>{expect(parseManagedToolVersions("asdf","nodejs 22.14.0 /workspace/.tool-versions")).toEqual([{tool:"node",version:"22.14.0",state:"selected"}]);});
- it("parses fnm, pyenv and Volta",()=>{expect(parseManagedToolVersions("fnm","v22.14.0\nv20.18.1")).toEqual([{tool:"node",version:"22.14.0",state:"installed"},{tool:"node",version:"20.18.1",state:"installed"}]);expect(parseManagedToolVersions("pyenv","3.13.1\nsystem\n3.12.8")).toEqual([{tool:"python",version:"3.13.1",state:"installed"},{tool:"python",version:"3.12.8",state:"installed"}]);expect(parseManagedToolVersions("volta","node@22.14.0\nnpm@10.9.2")).toEqual([{tool:"node",version:"22.14.0",state:"installed"},{tool:"npm",version:"10.9.2",state:"installed"}]);});
- it("parses Rustup and uv-managed interpreters without persisting paths",()=>{expect(parseManagedToolVersions("rustup","stable-x86_64-unknown-linux-gnu (default)")).toEqual([{tool:"rust",version:"stable-x86_64-unknown-linux-gnu",state:"installed"}]);expect(parseManagedToolVersions("uv",JSON.stringify([{implementation:"cpython",version:"3.13.1",path:"/private/path"}]))).toEqual([{tool:"python",version:"3.13.1",state:"installed"}]);expect(VERSION_MANAGER_DEFINITIONS.find((manager)=>manager.id==="uv")?.listArgs).toEqual(["python","list","--only-installed","--managed-python","--no-config","--output-format","json"]);});
- it("does not infer Python from unknown uv interpreter implementations",()=>{expect(parseManagedToolVersions("uv",JSON.stringify([{implementation:"cpython",version:"3.13.1"},{implementation:"future-runtime",version:"3.14.0"}]))).toEqual([{tool:"python",version:"3.13.1",state:"installed"}]);});
- it("rejects malformed and unknown output",()=>{expect(parseManagedToolVersions("mise","not-json")).toEqual([]);expect(parseManagedToolVersions("unknown","1.2.3")).toEqual([]);});
+import { describe, expect, it } from "vitest";
+import { parseManagedToolVersions, VERSION_MANAGER_DEFINITIONS } from "./versionManagers.js";
+import { TOOLCHAIN_DEFINITIONS } from "../execution/toolchainProbe.js";
+
+describe("version manager inventory", () => {
+  it("maps each manager to a registered read-only version probe", () => {
+    for (const manager of VERSION_MANAGER_DEFINITIONS) {
+      expect(TOOLCHAIN_DEFINITIONS[manager.probeId], manager.id).toBeDefined();
+    }
+  });
+
+  it("parses installed mise versions and ignores unknown tools", () => {
+    expect(parseManagedToolVersions("mise", JSON.stringify({
+      node: [{ version: "22.14.0" }],
+      python: [{ version: "3.13.1" }],
+      other: [{ version: "1.0.0" }]
+    }))).toEqual([
+      { tool: "node", version: "22.14.0", state: "installed" },
+      { tool: "python", version: "3.13.1", state: "installed" }
+    ]);
+  });
+
+  it("marks concrete asdf selections as selected", () => {
+    expect(parseManagedToolVersions(
+      "asdf",
+      "nodejs 22.14.0 /workspace/.tool-versions"
+    )).toEqual([{ tool: "node", version: "22.14.0", state: "selected" }]);
+  });
+
+  it("does not mistake the asdf system fallback or unresolved pins for managed versions", () => {
+    expect(parseManagedToolVersions(
+      "asdf",
+      [
+        "nodejs system /workspace/.tool-versions",
+        "python No version set. Run asdf set python <version>",
+        "ruby latest /workspace/.tool-versions"
+      ].join("\n")
+    )).toEqual([]);
+  });
+
+  it("parses fnm, pyenv and Volta versions", () => {
+    expect(parseManagedToolVersions("fnm", "v22.14.0\nv20.18.1")).toEqual([
+      { tool: "node", version: "22.14.0", state: "installed" },
+      { tool: "node", version: "20.18.1", state: "installed" }
+    ]);
+    expect(parseManagedToolVersions("pyenv", "3.13.1\nsystem\n3.12.8")).toEqual([
+      { tool: "python", version: "3.13.1", state: "installed" },
+      { tool: "python", version: "3.12.8", state: "installed" }
+    ]);
+    expect(parseManagedToolVersions("volta", "node@22.14.0\nnpm@10.9.2")).toEqual([
+      { tool: "node", version: "22.14.0", state: "installed" },
+      { tool: "npm", version: "10.9.2", state: "installed" }
+    ]);
+  });
+
+  it("normalizes pyenv virtual-environment rows to their base Python version", () => {
+    expect(parseManagedToolVersions(
+      "pyenv",
+      [
+        "3.13.1",
+        "3.13.1/envs/project-a",
+        "3.13.1/envs/project-b",
+        "3.12.8/envs/tools",
+        "system",
+        "miniconda3-latest"
+      ].join("\n")
+    )).toEqual([
+      { tool: "python", version: "3.13.1", state: "installed" },
+      { tool: "python", version: "3.12.8", state: "installed" }
+    ]);
+  });
+
+  it("parses Rustup and uv-managed interpreters without persisting paths", () => {
+    expect(parseManagedToolVersions(
+      "rustup",
+      "stable-x86_64-unknown-linux-gnu (default)"
+    )).toEqual([
+      { tool: "rust", version: "stable-x86_64-unknown-linux-gnu", state: "installed" }
+    ]);
+    expect(parseManagedToolVersions(
+      "uv",
+      JSON.stringify([{ implementation: "cpython", version: "3.13.1", path: "/private/path" }])
+    )).toEqual([{ tool: "python", version: "3.13.1", state: "installed" }]);
+    expect(VERSION_MANAGER_DEFINITIONS.find((manager) => manager.id === "uv")?.listArgs)
+      .toEqual(["python", "list", "--only-installed", "--managed-python", "--no-config", "--output-format", "json"]);
+  });
+
+  it("recognizes PyPy as a Python implementation managed by uv", () => {
+    expect(parseManagedToolVersions(
+      "uv",
+      JSON.stringify([{ implementation: "pypy", version: "3.10.16", path: "/private/pypy" }])
+    )).toEqual([{ tool: "python", version: "3.10.16", state: "installed" }]);
+  });
+
+  it("does not infer Python from unknown uv interpreter implementations", () => {
+    expect(parseManagedToolVersions(
+      "uv",
+      JSON.stringify([
+        { implementation: "cpython", version: "3.13.1" },
+        { implementation: "future-runtime", version: "3.14.0" }
+      ])
+    )).toEqual([{ tool: "python", version: "3.13.1", state: "installed" }]);
+  });
+
+  it("rejects malformed and unknown output", () => {
+    expect(parseManagedToolVersions("mise", "not-json")).toEqual([]);
+    expect(parseManagedToolVersions("unknown", "1.2.3")).toEqual([]);
+  });
 });
