@@ -679,7 +679,7 @@ export function buildPackageCommand(
       if (action.platform !== "windows") throw new Error("winget is Windows-only.");
       return { executable: "winget", args: ["install", "--id", action.packageId, "--exact", ...(pinnedVersion ? ["--version", pinnedVersion] : []), "--silent", "--scope", target.scope ?? "user", "--accept-package-agreements", "--accept-source-agreements"] };
     case "brew":
-      if (action.platform !== "macos") throw new Error("Homebrew is macOS-only.");
+      if (action.platform !== "macos" && action.platform !== "linux") throw new Error("Homebrew is supported only on macOS and Linux.");
       return { executable: "brew", args: ["install", action.packageId] };
     case "apt-get":
       if (action.platform !== "linux" || !action.requiresElevation) throw new Error("apt-get is available only as an elevated Linux adapter.");
@@ -725,7 +725,7 @@ export function validateProvisioningCatalog(catalog: readonly ProvisioningPackag
              !["user", "machine"].includes(target.scope)) ||
           target.scope === "machine" && !(target.requiresElevation ?? false) ||
           target.manager === "winget" && platform !== "windows" ||
-          target.manager === "brew" && platform !== "macos" ||
+          target.manager === "brew" && platform !== "macos" && platform !== "linux" ||
           ["apt-get", "dnf", "pacman", "zypper", "apk"].includes(target.manager) && platform !== "linux" ||
           target.versionStrategy !== undefined && !(
             target.versionStrategy === "winget-exact" && target.manager === "winget" && platform === "windows" ||

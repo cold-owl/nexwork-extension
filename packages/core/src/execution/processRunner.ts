@@ -168,6 +168,7 @@ export function defaultTrustedExecutableRoots(): readonly string[] {
     "/sbin",
     "/opt",
     "/opt/homebrew/bin",
+    "/home/linuxbrew/.linuxbrew",
     "/opt/local/bin",
     process.env.SystemRoot,
     process.env.WINDIR,

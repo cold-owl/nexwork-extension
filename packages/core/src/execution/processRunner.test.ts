@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   ProcessRunner,
+  defaultTrustedExecutableRoots,
   redactSecrets,
   resolveExecutablePath
 } from "./processRunner.js";
@@ -38,6 +39,13 @@ function runner(): ProcessRunner {
 }
 
 describe("ProcessRunner", () => {
+  it("trusts only the documented multi-user Linuxbrew prefix by default", () => {
+    const roots = defaultTrustedExecutableRoots().map((root) => path.resolve(root));
+    expect(roots).toContain(path.resolve("/home/linuxbrew/.linuxbrew"));
+    expect(roots).not.toContain(path.resolve("/home"));
+    expect(roots).not.toContain(path.resolve(process.env.HOME ?? "/home/user"));
+  });
+
   it("runs a controlled executable with structured arguments", async () => {
     const root = await fixture();
     const scriptPath = await script(root, "process.stdout.write('ok')");

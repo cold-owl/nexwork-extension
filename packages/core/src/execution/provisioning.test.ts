@@ -47,6 +47,35 @@ describe("EnvironmentProvisioner", () => {
     expect(windowsErlang.unresolved[0]?.entryId).toBe("runtime.erlang");
   });
 
+  it("uses Linuxbrew only when explicitly detected and keeps the package command fixed", () => {
+    const provisioner = new EnvironmentProvisioner();
+    const absent = provisioner.resolve(
+      [{ entryId: "package-manager.rebar3" }],
+      "linux",
+      [],
+      []
+    );
+    expect(absent.valid).toBe(false);
+    expect(absent.unresolved[0]?.reason).toContain("No detected package manager");
+
+    const detected = provisioner.resolve(
+      [{ entryId: "package-manager.rebar3" }],
+      "linux",
+      [],
+      ["brew"]
+    );
+    expect(detected.valid).toBe(true);
+    expect(detected.actions[0]?.manager).toBe("brew");
+    expect(buildPackageCommand(detected.actions[0]!)).toEqual({
+      executable: "brew",
+      args: ["install", "rebar3"]
+    });
+    expect(() => buildPackageCommand({
+      ...detected.actions[0]!,
+      packageId: "rebar3;--eval=malicious"
+    })).toThrow();
+  });
+
   it("does not guess a unique mapping when an explicitly empty manager inventory is supplied", () => {
     const graph = new EnvironmentProvisioner().resolve(
       [{ entryId: "runtime.node" }],
