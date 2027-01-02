@@ -12,6 +12,7 @@ All notable changes to Nexwork DevSetup are documented in this file.
 - Dependency installed-state evidence is selected by ecosystem. NuGet restored versions are read from the standard project-local `obj/project.assets.json` libraries map; missing evidence remains unknown and same-named packages from other ecosystems cannot override it.
 - Main-branch CI pushes no longer cancel an already-running verification matrix; superseded pull-request runs remain cancellable.
 - Corrected security and provisioning documentation to match the child-process environment allowlist and the Dashboard-based provisioning workflow.
+- Native SDK/library evidence discovery now checks nested CMake package directories with bounded traversal, honors explicit Windows SDK and macOS SDK roots independently of generic OS-wide scanning, and selects Linux multiarch roots from the detected host architecture. Artifact presence remains unverified until a real compile/link check succeeds.
 
 ### Changed
 

@@ -30,7 +30,7 @@ Nexwork exposes one focused Setup view in the Activity Bar. The dashboard is org
 8. A bounded PATH inventory records executable names and paths without running binaries; environment-variable names are collected without reading values.
 9. The Environment Library matches project manifests, languages, dependencies, package managers and machine observations. Unknown and ambiguous names are retained.
 10. The extension runs only registered read-only probes for matched catalogue entries.
-11. A bounded native-artifact scanner records exact header, library and package-config evidence from known roots; the results remain explicitly unverified and workspace warnings are emitted only for relevant library/SDK requirements.
+11. A bounded native-artifact scanner records exact header, library and package-config evidence from known roots. It checks nested CMake package directories with depth and directory-count caps, honors explicit platform SDK environment roots, and selects Linux multiarch roots from the detected host architecture. Results remain explicitly unverified; file presence is not proof of successful compilation, linking, ABI compatibility or workload completeness. Workspace warnings are emitted only for relevant library/SDK requirements.
 
 ## Environment library flow
 
