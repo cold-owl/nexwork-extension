@@ -13,7 +13,10 @@ export const VERSION_MANAGER_DEFINITIONS: readonly VersionManagerDefinition[] = 
   { id: "pyenv", name: "pyenv", probeId: "pyenv", executable: "pyenv", listArgs: ["versions", "--bare"], platforms: ["linux", "macos"], description: "Installed Python versions managed by pyenv." },
   { id: "volta", name: "Volta", probeId: "volta", executable: "volta", listArgs: ["list", "all", "--format", "plain"], description: "Toolchain versions managed by Volta." },
   { id: "rustup", name: "rustup", probeId: "rustup", executable: "rustup", listArgs: ["toolchain", "list"], description: "Installed Rust toolchains managed by rustup." },
-  { id: "uv", name: "uv", probeId: "uv", executable: "uv", listArgs: ["python", "list", "--only-installed", "--managed-python", "--no-config", "--output-format", "json"], description: "Python versions installed and managed by uv, excluding system interpreters." }
+  { id: "uv", name: "uv", probeId: "uv", executable: "uv", listArgs: ["python", "list", "--only-installed", "--managed-python", "--no-config", "--output-format", "json"], description: "Python versions installed and managed by uv, excluding system interpreters." },
+  { id: "nodenv", name: "nodenv", probeId: "nodenv", executable: "nodenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active Node.js versions managed by nodenv." },
+  { id: "rbenv", name: "rbenv", probeId: "rbenv", executable: "rbenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active Ruby versions managed by rbenv." },
+  { id: "goenv", name: "goenv", probeId: "goenv", executable: "goenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active Go versions managed by goenv." }
 ] as const;
 
 const TOOL_KEYS: Readonly<Record<string,string>> = {
@@ -67,6 +70,20 @@ export function parseManagedToolVersions(id:string,output:string):ManagedToolVer
   }
   if(id==="asdf"){
     for(const line of output.split(/\r?\n/u)){const s=line.trim();if(!s||/no version set|not installed/iu.test(s))continue;const cols=s.split(/\s+/u);if(cols.length>1)add(out,seen,tool(cols[0]),version(cols[1]),"selected");}
+    return out;
+  }
+  if(id==="nodenv"||id==="rbenv"||id==="goenv"){
+    const managedTool = id==="nodenv" ? "node" : id==="rbenv" ? "ruby" : "go";
+    for(const line of output.split(/\r?\n/u)){
+      const row=line.trim();
+      if(!row)continue;
+      const selected=row.startsWith("*");
+      const candidate=(selected?row.slice(1).trim():row).split(/\s+/u)[0];
+      const managedVersion=version(candidate);
+      if(managedVersion && /\d/u.test(managedVersion)){
+        add(out,seen,managedTool,managedVersion,selected?"selected":"installed");
+      }
+    }
     return out;
   }
   if(id==="fnm"){
@@ -141,6 +158,15 @@ function isRecognizedListingOutput(id: string, output: string): boolean {
           version(selected) !== undefined ||
           /^(?:system|latest|none)$/iu.test(selected ?? "")
         );
+      });
+    case "nodenv":
+    case "rbenv":
+    case "goenv":
+      return lines.some((line) => {
+        const row = line.replace(/^\*\s*/u, "").trim();
+        const candidate = row.split(/\s+/u)[0];
+        return /^system$/iu.test(candidate ?? "") ||
+          (version(candidate) !== undefined && /\d/u.test(candidate ?? ""));
       });
     case "fnm":
       return lines.some((line) => /\bv?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\b/u.test(line));

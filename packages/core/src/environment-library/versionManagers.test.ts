@@ -38,6 +38,32 @@ describe("version manager inventory", () => {
     )).toEqual([]);
   });
 
+  it("parses nodenv, rbenv and goenv installed and active version rows", () => {
+    expect(parseManagedToolVersions(
+      "nodenv",
+      "20.19.4\n22.17.1\n* 24.4.1 (set by /workspace/.node-version)\nsystem"
+    )).toEqual([
+      { tool: "node", version: "20.19.4", state: "installed" },
+      { tool: "node", version: "22.17.1", state: "installed" },
+      { tool: "node", version: "24.4.1", state: "selected" }
+    ]);
+    expect(parseManagedToolVersions(
+      "rbenv",
+      "3.3.6\n* 3.4.1 (set by /workspace/.ruby-version)\njruby-9.4.7.0\nsystem"
+    )).toEqual([
+      { tool: "ruby", version: "3.3.6", state: "installed" },
+      { tool: "ruby", version: "3.4.1", state: "selected" },
+      { tool: "ruby", version: "jruby-9.4.7.0", state: "installed" }
+    ]);
+    expect(parseManagedToolVersions(
+      "goenv",
+      "1.23.4\n* 1.24.1 (set by /workspace/.go-version)\nsystem"
+    )).toEqual([
+      { tool: "go", version: "1.23.4", state: "installed" },
+      { tool: "go", version: "1.24.1", state: "selected" }
+    ]);
+  });
+
   it("parses fnm, pyenv and Volta versions", () => {
     expect(parseManagedToolVersions("fnm", "v22.14.0\nv20.18.1")).toEqual([
       { tool: "node", version: "22.14.0", state: "installed" },
