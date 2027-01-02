@@ -169,18 +169,31 @@ export function resolveRepairDependencies(
   for (const item of [...merged.values()].sort((a, b) => a.entryId.localeCompare(b.entryId))) {
     const constraintMerge = mergeVersionConstraints(item.constraints);
     const requestedExactVersion = resolveExactVersionConstraint(item.constraints);
-    const managedRuntimeTarget = item.entryId === "runtime.rust"
-      ? { entryId: "runtime.rust" as const, manager: "rustup" as const, tool: "rust" as const }
+    const managedRuntimeDefinition = item.entryId === "runtime.rust"
+      ? { entryId: "runtime.rust" as const, tool: "rust" as const, managerIds: ["rustup", "mise"] as const }
       : item.entryId === "runtime.node"
-        ? { entryId: "runtime.node" as const, manager: "fnm" as const, tool: "node" as const }
+        ? { entryId: "runtime.node" as const, tool: "node" as const, managerIds: ["fnm", "mise"] as const }
         : item.entryId === "runtime.python"
-          ? { entryId: "runtime.python" as const, manager: "uv" as const, tool: "python" as const }
+          ? { entryId: "runtime.python" as const, tool: "python" as const, managerIds: ["uv", "mise"] as const }
           : undefined;
     const exactManagedVersion = requestedExactVersion && isExactManagedRuntimeVersion(requestedExactVersion)
       ? requestedExactVersion : undefined;
-    const managedRuntimeManager = managedRuntimeTarget
+    // Prefer the runtime-specific manager when present; use mise only as a
+    // fallback. This prevents an unrelated mise installation from replacing
+    // an already configured rustup/fnm/uv workflow.
+    const selectedManagerId = managedRuntimeDefinition?.managerIds.find((managerId) =>
+      input.inventory?.versionManagers?.some((manager) =>
+        manager.id === managerId && manager.status === "available"));
+    const managedRuntimeManager = selectedManagerId
       ? input.inventory?.versionManagers?.find((manager) =>
-          manager.id === managedRuntimeTarget.manager && manager.status === "available")
+          manager.id === selectedManagerId && manager.status === "available")
+      : undefined;
+    const managedRuntimeTarget = managedRuntimeDefinition && selectedManagerId
+      ? managedRuntimeDefinition.entryId === "runtime.rust"
+        ? { entryId: "runtime.rust" as const, manager: selectedManagerId as "rustup" | "mise", tool: "rust" as const }
+        : managedRuntimeDefinition.entryId === "runtime.node"
+          ? { entryId: "runtime.node" as const, manager: selectedManagerId as "fnm" | "mise", tool: "node" as const }
+          : { entryId: "runtime.python" as const, manager: selectedManagerId as "uv" | "mise", tool: "python" as const }
       : undefined;
     const managerHasRequestedVersion = Boolean(
       managedRuntimeTarget && managedRuntimeManager && exactManagedVersion &&
