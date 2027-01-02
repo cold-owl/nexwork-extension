@@ -48,6 +48,7 @@ export const TOOLCHAIN_DEFINITIONS: Readonly<Record<string, ToolchainDefinition>
   asdf: { tool: "asdf", executable: "asdf", args: ["version"] },
   fnm: { tool: "fnm", executable: "fnm", args: ["--version"] },
   pyenv: { tool: "pyenv", executable: "pyenv", args: ["--version"] },
+  "pyenv-win": { tool: "pyenv", executable: "pyenv", args: ["--version"] },
   volta: { tool: "volta", executable: "volta", args: ["--version"] },
   nodenv: { tool: "nodenv", executable: "nodenv", args: ["--version"] },
   rbenv: { tool: "rbenv", executable: "rbenv", args: ["--version"] },

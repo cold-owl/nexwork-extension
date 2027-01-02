@@ -12,6 +12,7 @@ export const VERSION_MANAGER_DEFINITIONS: readonly VersionManagerDefinition[] = 
   { id: "asdf", name: "asdf", probeId: "asdf", executable: "asdf", listArgs: ["current"], platforms: ["linux", "macos"], description: "Runtime versions selected by asdf." },
   { id: "fnm", name: "Fast Node Manager", probeId: "fnm", executable: "fnm", listArgs: ["list"], description: "Installed Node.js versions managed by fnm." },
   { id: "pyenv", name: "pyenv", probeId: "pyenv", executable: "pyenv", listArgs: ["versions", "--bare"], platforms: ["linux", "macos"], description: "Installed Python versions managed by pyenv." },
+  { id: "pyenv-win", name: "pyenv-win", probeId: "pyenv-win", executable: "pyenv", listArgs: ["versions"], platforms: ["windows"], description: "Installed Python versions and active selection managed by pyenv-win." },
   { id: "volta", name: "Volta", probeId: "volta", executable: "volta", listArgs: ["list", "all", "--format", "plain"], description: "Toolchain versions managed by Volta." },
   { id: "rustup", name: "rustup", probeId: "rustup", executable: "rustup", listArgs: ["toolchain", "list"], description: "Installed Rust toolchains managed by rustup." },
   { id: "uv", name: "uv", probeId: "uv", executable: "uv", listArgs: ["python", "list", "--only-installed", "--managed-python", "--no-config", "--output-format", "json"], description: "Python versions installed and managed by uv, excluding system interpreters." },
@@ -115,6 +116,19 @@ export function parseManagedToolVersions(id:string,output:string):ManagedToolVer
     }
     return out;
   }
+  if(id==="pyenv-win"){
+    for(const line of output.split(/\r?\n/u)){
+      const row=line.trim();
+      if(!row)continue;
+      const selected=row.startsWith("*");
+      const candidate=(selected?row.slice(1).trim():row).split(/\s+/u)[0];
+      const managedVersion=version(candidate);
+      if(managedVersion && /\d/u.test(managedVersion)){
+        add(out,seen,"python",managedVersion,selected?"selected":"installed");
+      }
+    }
+    return out;
+  }
   if(id==="volta"){
     const re=/\b(node|npm|pnpm|yarn|bun|deno)\s*@?\s*v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b/giu;
     for(const m of output.matchAll(re))add(out,seen,tool(m[1]),version(m[2]),"installed");
@@ -200,6 +214,13 @@ function isRecognizedListingOutput(id: string, output: string): boolean {
       return lines.some((line) => /\bv?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\b/u.test(line));
     case "pyenv":
       return lines.some((line) => pyenvVersion(line) !== undefined || /^system$/iu.test(line));
+    case "pyenv-win":
+      return lines.some((line) => {
+        if (/^no (?:python )?versions? (?:are )?installed/iu.test(line)) return true;
+        const row=line.replace(/^\*\s*/u,"").trim();
+        const candidate=row.split(/\s+/u)[0];
+        return version(candidate) !== undefined && /\d/u.test(candidate ?? "");
+      });
     case "volta":
       return /\b(node|npm|pnpm|yarn|bun|deno)\s*@?\s*v?\d+\.\d+\.\d+/iu.test(trimmed);
     case "rustup":

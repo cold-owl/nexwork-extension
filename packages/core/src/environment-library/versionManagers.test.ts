@@ -57,6 +57,18 @@ describe("version manager inventory", () => {
     ]);
   });
 
+  it("parses pyenv-win installed Python versions and active selection", () => {
+    expect(parseManagedToolVersions(
+      "pyenv-win",
+      "  3.12.0\n* 3.13.1 (set by C:\\Users\\user\\.python-version)\n  3.14.0-win32"
+    )).toEqual([
+      { tool: "python", version: "3.12.0", state: "installed" },
+      { tool: "python", version: "3.13.1", state: "selected" },
+      { tool: "python", version: "3.14.0-win32", state: "installed" }
+    ]);
+    expect(parseManagedToolVersions("pyenv-win", "No versions installed")).toEqual([]);
+  });
+
   it("parses n cache versions as cached rather than installed runtimes", () => {
     expect(parseManagedToolVersions(
       "n",

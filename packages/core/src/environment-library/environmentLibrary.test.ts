@@ -749,6 +749,68 @@ describe("EnvironmentLibrary", () => {
     expect(calls.map((call) => call.args)).toEqual([["version"], ["list"]]);
   });
 
+  it("inventories pyenv-win on Windows using its native versions command", async () => {
+    const root = await fixture();
+    const scan = await new WorkspaceScanner().scan(root);
+    const executablePath = path.join(root, "tools", "pyenv.exe");
+    const inventory = buildEnvironmentInventory(scan, undefined, {
+      scannedDirectories: 1,
+      scannedFiles: 1,
+      truncated: false,
+      observations: [{
+        name: "pyenv.exe",
+        source: "executable",
+        location: executablePath,
+        pathOrder: 0,
+        extensionOrder: 0
+      }],
+      warnings: []
+    });
+    const calls: Array<{ executable: string; args: readonly string[] }> = [];
+    const fake = {
+      run: async (request: { executable: string; args: readonly string[] }) => {
+        calls.push(request);
+        return {
+          status: "succeeded" as const,
+          exitCode: 0,
+          stdout: request.args[0] === "versions"
+            ? "  3.12.0\n* 3.13.1 (set by C:\\Users\\user\\.python-version)"
+            : "pyenv 3.1.1",
+          stderr: "",
+          resolvedExecutable: executablePath,
+          durationMs: 1,
+          startedAt: new Date(0).toISOString(),
+          finishedAt: new Date(1).toISOString(),
+          timedOut: false,
+          cancelled: false,
+          stdoutTruncated: false,
+          stderrTruncated: false
+        };
+      }
+    } as unknown as ProcessRunner;
+
+    const report = await probeEnvironmentInventory(
+      inventory,
+      new EnvironmentLibrary(),
+      new ToolchainProbe({ processRunner: fake }),
+      "windows"
+    );
+
+    expect(report.versionManagers).toEqual([
+      expect.objectContaining({
+        id: "pyenv-win",
+        status: "available",
+        version: "3.1.1",
+        resolvedExecutable: executablePath,
+        managedVersions: [
+          { tool: "python", version: "3.12.0", state: "installed" },
+          { tool: "python", version: "3.13.1", state: "selected" }
+        ]
+      })
+    ]);
+    expect(calls.map((call) => call.args)).toEqual([["--version"], ["versions"]]);
+  });
+
   it("reports n versions as cached without treating them as installed", async () => {
     const root = await fixture();
     const scan = await new WorkspaceScanner().scan(root);
