@@ -246,7 +246,10 @@ export async function extractEnvironmentRequirements(
               ? `Declared ${version} in ${path.basename(manifest.path)}.`
               : `Required by ${path.basename(manifest.path)}.`
           },
-          version ? { versionConstraint: version } : {}
+          {
+            ...(version ? { versionConstraint: version } : {}),
+            ...(entryId === "runtime.elixir" ? { dependsOn: ["runtime.erlang"] } : {})
+          }
         );
       }
     }
@@ -510,7 +513,8 @@ async function extractVersionFromManifest(
       "runtime.dart": ["dart"],
       "runtime.swift": ["swift"],
       "runtime.deno": ["deno"],
-      "runtime.erlang": ["erlang"]
+      "runtime.erlang": ["erlang"], "runtime.elixir": ["elixir"],
+      "runtime.elixir": ["elixir"]
     };
     const acceptedNames = new Set(toolNames[entryId] ?? []);
     for (const line of content.split(/\r?\n/u)) {
