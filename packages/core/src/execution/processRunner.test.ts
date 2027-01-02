@@ -4,9 +4,11 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   ProcessRunner,
+  blockedArgumentsForExecutable,
   defaultTrustedExecutableRoots,
   redactSecrets,
-  resolveExecutablePath
+  resolveExecutablePath,
+  validateArguments
 } from "./processRunner.js";
 
 const temporaryDirectories: string[] = [];
@@ -122,6 +124,18 @@ describe("ProcessRunner", () => {
 
     expect(result.stdout).toBe("abcd");
     expect(result.stdoutTruncated).toBe(true);
+  });
+
+  it("limits evaluation arguments by executable without rejecting normal compiler flags", () => {
+    expect(blockedArgumentsForExecutable("node.exe")).toContain("--eval");
+    expect(blockedArgumentsForExecutable("python3")).toContain("-c");
+    expect(blockedArgumentsForExecutable("C:\\Windows\\System32\\cmd.exe")).toContain("/c");
+    expect(blockedArgumentsForExecutable("gcc")).toEqual([]);
+
+    expect(() => validateArguments(["-e"], blockedArgumentsForExecutable("node"))).toThrow();
+    expect(() => validateArguments(["-c"], blockedArgumentsForExecutable("python"))).toThrow();
+    expect(() => validateArguments(["-c"], blockedArgumentsForExecutable("gcc"))).not.toThrow();
+    expect(() => validateArguments(["/C"], blockedArgumentsForExecutable("cmd.exe"))).toThrow();
   });
 
   it("blocks evaluation arguments and working-directory traversal", async () => {

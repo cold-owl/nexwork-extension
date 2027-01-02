@@ -1,5 +1,6 @@
 export {
   ProcessRunner,
+  blockedArgumentsForExecutable,
   defaultTrustedExecutableRoots,
   redactSecrets,
   resolveExecutablePath,

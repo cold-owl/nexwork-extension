@@ -37,7 +37,12 @@ export function parseManagedToolVersions(id:string,output:string):ManagedToolVer
     let data:unknown;try{data=JSON.parse(output);}catch{return out;}
     if(id==="uv"){
       const rows=Array.isArray(data)?data:isRecord(data)&&Array.isArray(data.interpreters)?data.interpreters:[];
-      for(const row of rows)if(isRecord(row))add(out,seen,tool(row.implementation)??"python",version(row.version),"installed");
+      for (const row of rows) {
+        if (!isRecord(row)) continue;
+        const implementation = tool(row.implementation);
+        if (implementation !== "python") continue;
+        add(out, seen, implementation, version(row.version), "installed");
+      }
       return out;
     }
     const addRow=(key:unknown,row:unknown)=>{

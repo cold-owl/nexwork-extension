@@ -151,14 +151,30 @@ const ALLOWED_ENV_OVERRIDES = [
   "HOMEBREW_NO_INSTALL_UPGRADE"
 ] as const;
 
-const DEFAULT_BLOCKED_ARGUMENTS = [
-  "-e",
-  "--eval",
-  "-c",
-  "--command",
-  "/c",
-  "/C"
-] as const;
+const BLOCKED_ARGUMENTS_BY_EXECUTABLE: Readonly<Record<string, readonly string[]>> = {
+  node: ["-e", "--eval", "-p", "--print"],
+  nodejs: ["-e", "--eval", "-p", "--print"],
+  bun: ["-e", "--eval"],
+  python: ["-c"],
+  python3: ["-c"],
+  py: ["-c"],
+  bash: ["-c"],
+  sh: ["-c"],
+  dash: ["-c"],
+  zsh: ["-c"],
+  pwsh: ["-c", "-command", "-encodedcommand"],
+  powershell: ["-c", "-command", "-encodedcommand"],
+  cmd: ["/c"],
+  ruby: ["-e"],
+  perl: ["-e"],
+  php: ["-r"],
+  lua: ["-e"],
+  julia: ["-e", "--eval"],
+  rscript: ["-e"],
+  elixir: ["-e", "--eval"],
+  erl: ["-eval"],
+  deno: ["eval"]
+} as const;
 
 export function defaultTrustedExecutableRoots(): readonly string[] {
   const roots = [
@@ -218,7 +234,7 @@ export class ProcessRunner {
         nodeExecutable: this.options.nodeExecutable ?? process.execPath
       });
       const args = [...resolved.argsPrefix, ...request.args];
-      validateArguments(args, this.options.blockedArgumentPatterns ?? DEFAULT_BLOCKED_ARGUMENTS);
+      validateArguments(args, this.options.blockedArgumentPatterns ?? blockedArgumentsForExecutable(request.executable));
       const result = await spawnProcess({
         executable: resolved.executable,
         args,
@@ -351,18 +367,25 @@ export async function validateWorkingDirectory(
   }
 }
 
+export function blockedArgumentsForExecutable(executable: string): readonly string[] {
+  const basename = executable.split(/[\\/]/u).filter(Boolean).at(-1) ?? executable;
+  const normalized = basename.toLowerCase().replace(/\\.(?:exe|cmd|bat)$/u, "");
+  return BLOCKED_ARGUMENTS_BY_EXECUTABLE[normalized] ?? [];
+}
+
 export function validateArguments(
   args: readonly string[],
-  blockedPatterns: readonly string[] = DEFAULT_BLOCKED_ARGUMENTS
+  blockedPatterns: readonly string[] = []
 ): void {
   if (!Array.isArray(args) || args.some((arg) => typeof arg !== "string")) {
     throw new Error("Arguments must be an array of strings.");
   }
+  const blocked = new Set(blockedPatterns.map((pattern) => pattern.toLowerCase()));
   for (const arg of args) {
     if (arg.includes("\0")) {
       throw new Error("Arguments cannot contain null bytes.");
     }
-    if (blockedPatterns.some((pattern) => arg === pattern)) {
+    if (blocked.has(arg.toLowerCase())) {
       throw new Error(`Argument ${arg} is blocked by the process policy.`);
     }
   }
