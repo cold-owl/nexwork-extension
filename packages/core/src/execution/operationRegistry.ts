@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { promises as fs } from "node:fs";
+import { constants, promises as fs } from "node:fs";
 import path from "node:path";
 import { findCatalogEntry } from "../environment-library/catalog.js";
 import type {
@@ -269,30 +269,40 @@ const pythonVirtualEnvironmentDefinition: OperationDefinition = {
       timeoutMs: 120_000,
       ...(signal ? { signal } : {})
     });
-    const affectedFiles = await listFiles(target);
-    const python = await findVenvPython(target);
-    const valid = result.status === "succeeded" &&
-      python !== undefined &&
-      await pathExists(python);
+    const targetExists = await pathExists(target);
+    const affectedFiles = targetExists ? await listFiles(target) : [];
+    const python = targetExists ? await findVenvPython(target) : undefined;
+    const valid = result.status === "succeeded" && python !== undefined;
+    const verificationStatus = valid
+      ? "verified"
+      : result.status === "cancelled" ? "unavailable" : "failed";
     const operationResult = processResult(result, {
       affectedFiles,
       setupOperationCompleted: valid,
-      verificationStatus: valid ? "verified" : "failed",
+      verificationStatus,
       verificationDetails: valid
-        ? "The project-local virtual environment and Python executable were verified."
-        : "The virtual environment could not be verified."
+        ? "The project-local virtual environment contains a regular Python executable file with executable permissions."
+        : "The virtual environment does not contain a regular executable Python file."
     });
     if (!valid) {
       try {
         await fs.rm(target, { recursive: true, force: true });
         return {
           ...operationResult,
+          status: result.status === "cancelled" ? "cancelled" : "failed",
+          ...(!operationResult.error && result.status !== "cancelled"
+            ? { error: "The project-local Python executable was missing or was not executable." }
+            : {}),
           recoveryStatus: "restored",
           recoveryDetails: "The newly created virtual environment was removed."
         };
       } catch {
         return {
           ...operationResult,
+          status: result.status === "cancelled" ? "cancelled" : "failed",
+          ...(!operationResult.error && result.status !== "cancelled"
+            ? { error: "The project-local Python executable was missing or was not executable." }
+            : {}),
           recoveryStatus: "partial",
           recoveryDetails: "Partial virtual-environment output could not be removed."
         };
@@ -301,7 +311,7 @@ const pythonVirtualEnvironmentDefinition: OperationDefinition = {
     return operationResult;
   },
   expectedOutcomes: ["A project-local virtual environment is created."],
-  postconditions: ["The environment directory exists.", "The environment Python executable runs."],
+  postconditions: ["The environment directory exists.", "The Python executable is a regular file with executable permissions."],
   timeoutMs: 120_000,
   cancellationBehavior: "Terminate venv creation.",
   recoveryStrategy: "Remove only a newly created environment after a failed verification.",
@@ -1253,8 +1263,18 @@ async function findVenvPython(venv: string): Promise<string | undefined> {
     path.join(venv, "Scripts", "python.exe")
   ];
   for (const candidate of candidates) {
-    if (await pathExists(candidate)) {
+    try {
+      const info = await fs.stat(candidate);
+      if (!info.isFile()) continue;
+      if (process.platform !== "win32") {
+        await fs.access(candidate, constants.X_OK);
+      }
       return candidate;
+    } catch (error) {
+      if (isErrorCode(error, "ENOENT") || isErrorCode(error, "EACCES") || isErrorCode(error, "EPERM")) {
+        continue;
+      }
+      throw error;
     }
   }
   return undefined;

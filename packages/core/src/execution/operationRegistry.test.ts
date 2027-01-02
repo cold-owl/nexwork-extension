@@ -658,7 +658,7 @@ describe("OperationRegistry", () => {
         const scripts = path.join(target, process.platform === "win32" ? "Scripts" : "bin");
         fs.mkdirSync(scripts, { recursive: true });
         const executable = path.join(scripts, process.platform === "win32" ? "python.exe" : "python");
-        fs.copyFileSync(process.execPath, executable);
+        fs.writeFileSync(executable, "fixture python executable");
         if (process.platform !== "win32") fs.chmodSync(executable, 0o755);
       } else {
         process.exit(5);
@@ -680,6 +680,41 @@ describe("OperationRegistry", () => {
     expect(result.status).toBe("succeeded");
     expect(result.verificationStatus).toBe("verified");
     expect(result.affectedFiles.length).toBeGreaterThan(0);
+  });
+
+  it("rejects a directory masquerading as the venv Python executable and removes the partial environment", async () => {
+    const root = await fixture();
+    const commands = await commandDirectory(root);
+    await fakeCommand(commands, "python", `
+      const fs = require("node:fs");
+      const path = require("node:path");
+      const args = process.argv.slice(2);
+      if (args[0] === "-m" && args[1] === "venv") {
+        const target = args[2];
+        const scripts = path.join(target, process.platform === "win32" ? "Scripts" : "bin");
+        fs.mkdirSync(path.join(scripts, process.platform === "win32" ? "python.exe" : "python"), { recursive: true });
+      } else {
+        process.exit(5);
+      }
+    `);
+    const processRunner = runner(root, commands, ["python"]);
+    const setupAction = action(root, {
+      kind: "python-virtual-environment",
+      executable: "python",
+      path: path.join(root, ".venv"),
+      cwd: root
+    });
+
+    const result = await new OperationRegistry().execute(
+      setupAction.operation,
+      registryContext(root, processRunner, setupAction)
+    );
+
+    expect(result.status).toBe("failed");
+    expect(result.setupOperationCompleted).toBe(false);
+    expect(result.verificationStatus).toBe("failed");
+    expect(result.recoveryStatus).toBe("restored");
+    await expect(readFile(path.join(root, ".venv", "invalid"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("creates a file with snapshot-backed verification and blocks real .env writes", async () => {
