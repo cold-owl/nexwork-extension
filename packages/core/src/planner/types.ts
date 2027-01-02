@@ -161,7 +161,7 @@ export type ProposedOperation =
   | {
       kind: "managed-runtime-install";
       entryId: "runtime.rust";
-      manager: "rustup";
+      manager: "rustup" | "mise";
       tool: "rust";
       version: string;
       cwd: string;
@@ -169,7 +169,7 @@ export type ProposedOperation =
   | {
       kind: "managed-runtime-install";
       entryId: "runtime.node";
-      manager: "fnm";
+      manager: "fnm" | "mise";
       tool: "node";
       version: string;
       cwd: string;
@@ -177,7 +177,7 @@ export type ProposedOperation =
   | {
       kind: "managed-runtime-install";
       entryId: "runtime.python";
-      manager: "uv";
+      manager: "uv" | "mise";
       tool: "python";
       version: string;
       cwd: string;
