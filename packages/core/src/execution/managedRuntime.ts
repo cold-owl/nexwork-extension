@@ -1,11 +1,11 @@
-export type ManagedRuntimeManager = "rustup" | "fnm" | "uv";
+export type ManagedRuntimeManager = "rustup" | "fnm" | "uv" | "mise";
 export type ManagedRuntimeTool = "rust" | "node" | "python";
 export type ManagedRuntimeEntryId = "runtime.rust" | "runtime.node" | "runtime.python";
 
 export type ManagedRuntimeTarget =
-  | { entryId: "runtime.rust"; manager: "rustup"; tool: "rust" }
-  | { entryId: "runtime.node"; manager: "fnm"; tool: "node" }
-  | { entryId: "runtime.python"; manager: "uv"; tool: "python" };
+  | { entryId: "runtime.rust"; manager: "rustup" | "mise"; tool: "rust" }
+  | { entryId: "runtime.node"; manager: "fnm" | "mise"; tool: "node" }
+  | { entryId: "runtime.python"; manager: "uv" | "mise"; tool: "python" };
 
 /** Only stable, complete semantic versions are accepted by managed installers. */
 export function isExactManagedRuntimeVersion(value: string): boolean {
@@ -28,6 +28,27 @@ export function buildManagedRuntimeInstallCommand(input: ManagedRuntimeTarget & 
 }): ManagedRuntimeInstallCommand {
   if (!isExactManagedRuntimeVersion(input.version)) {
     throw new Error("Managed runtime installation requires an exact stable semantic version.");
+  }
+  if (input.manager === "mise" && (
+    (input.entryId === "runtime.rust" && input.tool === "rust") ||
+    (input.entryId === "runtime.node" && input.tool === "node") ||
+    (input.entryId === "runtime.python" && input.tool === "python")
+  )) {
+    return {
+      executable: "mise",
+      args: ["--no-config", "install", `${input.tool}@${input.version}`]
+    };
+  }
+  if (input.manager === "mise" && (
+    (input.entryId === "runtime.rust" && input.tool === "rust") ||
+    (input.entryId === "runtime.node" && input.tool === "node") ||
+    (input.entryId === "runtime.python" && input.tool === "python")
+  )) {
+    const executable = input.tool === "rust" ? "rustc" : input.tool === "node" ? "node" : "python";
+    return {
+      executable: "mise",
+      args: ["--no-config", "exec", `${input.tool}@${input.version}`, "--", executable, "--version"]
+    };
   }
   if (input.entryId === "runtime.rust" && input.manager === "rustup" && input.tool === "rust") {
     return {
