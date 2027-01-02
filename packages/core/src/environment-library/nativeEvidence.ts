@@ -216,6 +216,35 @@ function createSearchRoots(options: NativeEvidenceProbeOptions): {
     );
   }
 
+  // Explicit SDK roots from the host environment remain eligible even when
+  // generic OS-wide roots are disabled for a bounded or isolated scan.
+  if (platform === "macos" && env.SDKROOT && isAbsolutePath(env.SDKROOT, platform)) {
+    includeRoots.push(pathImpl.join(env.SDKROOT, "usr", "include"));
+    libraryRoots.push(pathImpl.join(env.SDKROOT, "usr", "lib"));
+  }
+  if (platform === "windows" && env.WindowsSdkDir && isAbsolutePath(env.WindowsSdkDir, platform)) {
+    const sdkVersionValue = env.WindowsSDKVersion?.replace(/[\\/]+$/u, "");
+    const sdkVersion = sdkVersionValue && /^\\d+(?:\\.\\d+){2,3}$/u.test(sdkVersionValue)
+      ? sdkVersionValue
+      : undefined;
+    const sdkInclude = pathImpl.join(env.WindowsSdkDir, "Include", ...(sdkVersion ? [sdkVersion] : []));
+    const sdkLib = pathImpl.join(env.WindowsSdkDir, "Lib", ...(sdkVersion ? [sdkVersion] : []));
+    const sdkArch = arch === "arm64" ? "arm64" : arch === "ia32" ? "x86" : "x64";
+    includeRoots.push(
+      pathImpl.join(sdkInclude, "um"),
+      pathImpl.join(sdkInclude, "shared"),
+      pathImpl.join(sdkInclude, "ucrt"),
+      pathImpl.join(sdkInclude, "winrt"),
+      pathImpl.join(sdkInclude, "cppwinrt")
+    );
+    libraryRoots.push(
+      pathImpl.join(sdkLib, "um", sdkArch),
+      pathImpl.join(sdkLib, "ucrt", sdkArch),
+      pathImpl.join(sdkLib, "onecore", sdkArch)
+    );
+    configRoots.push(sdkInclude);
+  }
+
   if (options.includeStandardRoots !== false) {
     if (platform === "linux") {
       const triplet = linuxMultiarchTriplet(arch);
@@ -243,34 +272,7 @@ function createSearchRoots(options: NativeEvidenceProbeOptions): {
         "/usr/local/lib/cmake", "/opt/homebrew/lib/cmake", "/opt/local/lib/cmake",
         "/usr/local/lib/pkgconfig", "/opt/homebrew/lib/pkgconfig", "/opt/local/lib/pkgconfig"
       );
-      if (env.SDKROOT && isAbsolutePath(env.SDKROOT, platform)) {
-        includeRoots.push(pathImpl.join(env.SDKROOT, "usr", "include"));
-        libraryRoots.push(pathImpl.join(env.SDKROOT, "usr", "lib"));
-      }
-    } else {
-      const sdkRoot = env.WindowsSdkDir;
-      const sdkVersion = env.WindowsSDKVersion?.replace(/[\\/]+$/u, "");
-      if (sdkRoot && isAbsolutePath(sdkRoot, platform)) {
-        const sdkInclude = pathImpl.join(sdkRoot, "Include", ...(sdkVersion ? [sdkVersion] : []));
-        const sdkLib = pathImpl.join(sdkRoot, "Lib", ...(sdkVersion ? [sdkVersion] : []));
-        const sdkArch = arch === "arm64" ? "arm64" : arch === "ia32" ? "x86" : "x64";
-        includeRoots.push(
-          pathImpl.join(sdkInclude, "um"),
-          pathImpl.join(sdkInclude, "shared"),
-          pathImpl.join(sdkInclude, "ucrt"),
-          pathImpl.join(sdkInclude, "winrt"),
-          pathImpl.join(sdkInclude, "cppwinrt")
-        );
-        libraryRoots.push(
-          pathImpl.join(sdkLib, "um", sdkArch),
-          pathImpl.join(sdkLib, "ucrt", sdkArch),
-          pathImpl.join(sdkLib, "onecore", sdkArch)
-        );
-        configRoots.push(sdkInclude);
-      }
     }
-  
-  
   }
 
   const maxRoots = Number.isFinite(options.maxRoots) ? Math.max(1, Math.min(64, Math.floor(options.maxRoots!))) : 32;
