@@ -1441,6 +1441,7 @@ const managedRuntimeInstallDefinition: OperationDefinition = {
       cwd: operation.cwd,
       workspaceRoot,
       timeoutMs: 30_000,
+      ...(operation.manager === "mise" ? { envOverrides: { MISE_AUTO_INSTALL: "0" } } : {}),
       ...(signal ? { signal } : {})
     });
     const actualVersion = operation.tool === "rust"
