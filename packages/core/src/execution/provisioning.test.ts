@@ -255,6 +255,19 @@ describe("EnvironmentProvisioner", () => {
       expect(pinned.valid, `${platform} via ${manager}`).toBe(false);
       expect(pinned.unresolved[0]?.reason).toContain("cannot guarantee version");
     }
+
+    for (const [platform, manager] of [
+      ["linux", "apt-get"], ["linux", "dnf"], ["linux", "pacman"], ["macos", "brew"]
+    ] as const) {
+      const pinned = provisioner.resolve(
+        [{ entryId: "runtime.elixir", version: "1.18.4" }],
+        platform,
+        [],
+        [manager]
+      );
+      expect(pinned.valid, `${platform} via ${manager}`).toBe(false);
+      expect(pinned.unresolved[0]?.reason).toContain("cannot guarantee version");
+    }
   });
 
   it("supports Zypper and Alpine apk with curated package names and fixed arguments", () => {
@@ -403,6 +416,10 @@ describe("EnvironmentProvisioner", () => {
       ["runtime.erlang", "linux", "dnf", "erlang"],
       ["runtime.erlang", "linux", "pacman", "erlang"],
       ["runtime.erlang", "macos", "brew", "erlang"],
+      ["runtime.elixir", "linux", "apt-get", "elixir"],
+      ["runtime.elixir", "linux", "dnf", "elixir"],
+      ["runtime.elixir", "linux", "pacman", "elixir"],
+      ["runtime.elixir", "macos", "brew", "elixir"],
       ["runtime.php", "windows", "winget", "PHP.PHP.8.4", "8.4.29"],
       ["runtime.php", "linux", "apt-get", "php-cli"],
       ["runtime.php", "linux", "dnf", "php-cli"],

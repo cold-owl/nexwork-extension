@@ -159,6 +159,15 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
       { manager: "apk", packageId: "rust", additionalPackageIds: ["cargo"], requiresElevation: true }
     ]
   } },
+  { entryId: "runtime.elixir", displayName: "Elixir", packages: {
+    linux: { manager: "apt-get", packageId: "elixir", requiresElevation: true },
+    macos: { manager: "brew", packageId: "elixir" }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "elixir", requiresElevation: true },
+      { manager: "pacman", packageId: "elixir", requiresElevation: true }
+    ]
+  } },
   { entryId: "runtime.erlang", displayName: "Erlang/OTP", packages: {
     linux: { manager: "apt-get", packageId: "erlang", requiresElevation: true },
     macos: { manager: "brew", packageId: "erlang" }

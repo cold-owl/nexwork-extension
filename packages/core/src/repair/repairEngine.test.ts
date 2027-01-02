@@ -1338,6 +1338,9 @@ describe("requirement extraction", () => {
 
     expect(runtime?.optional).toBe(false);
     expect(runtime?.provenance.filter((item) => item.source === "language")).toHaveLength(2);
+    const elixir = extracted.find((requirement) => requirement.entryId === "runtime.elixir");
+    expect(elixir?.optional).toBe(false);
+    expect(elixir?.dependsOn).toContain("runtime.erlang");
   });
 
   it("requires confirmed language toolchains and keeps metadata-only toolchains optional", async () => {
@@ -1442,11 +1445,11 @@ describe("requirement extraction", () => {
     const root = await makeTempDir();
     const file = path.join(root, "mise.toml");
     const contents = new Map<string,string>([[file, [
-      "[tools]", 'node = "22.14.0"', 'python = { version = "3.13.1" }', 'rust = "1.85.0"', 'erlang = "27.3.4"',
+      "[tools]", 'node = "22.14.0"', 'python = { version = "3.13.1" }', 'rust = "1.85.0"', 'erlang = "27.3.4"', 'elixir = "1.18.4"',
       "[env]", 'RUNTIME_VERSION = "99.0.0"', "[tasks]", 'build = "node --version"'
     ].join("\n")]]);
     const scan = makeScanReport(root, { projects: [{
-      root, languages: ["javascript", "python", "rust"],
+      root, languages: ["javascript", "python", "rust", "elixir"],
       manifests: [{ kind: "mise-config", path: file }], frameworks: [], packageManagers: []
     }]});
     const extracted = await extractEnvironmentRequirements(scan, undefined, { readFile: async p => contents.get(p) });
@@ -1455,6 +1458,7 @@ describe("requirement extraction", () => {
     expect(byId.get("runtime.python")?.versionConstraint).toBe("3.13.1");
     expect(byId.get("runtime.rust")?.versionConstraint).toBe("1.85.0");
     expect(byId.get("runtime.erlang")?.versionConstraint).toBe("27.3.4");
+    expect(byId.get("runtime.elixir")?.versionConstraint).toBe("1.18.4");
     expect(JSON.stringify(extracted)).not.toContain("99.0.0");
     expect(JSON.stringify(extracted)).not.toContain("node --version");
   });

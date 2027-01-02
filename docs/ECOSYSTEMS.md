@@ -99,7 +99,7 @@ Version-suffixed command names (for example `python3.12`, `gcc-14` or `clang-18`
 
 ## Expanded global tool provisioning
 
-Curated global tool mappings now include Bun, Deno, Erlang/OTP, PHP, Ruby, Git, Terraform, kubectl and the Protocol Buffers compiler across selected WinGet, Homebrew and Linux package-manager combinations. Dart SDK installation is supported through WinGet on Windows and the Homebrew `dart-sdk` formula on macOS; Linux repository setup remains manual. Every provisionable entry has a registered read-only probe; package IDs and installer arguments remain fixed in the bundled catalogue. Exact pins remain provider-specific; mappings without an exact selector reject pinned requests instead of installing an unpinned latest version.
+Curated global tool mappings now include Bun, Deno, Erlang/OTP, Elixir, PHP, Ruby, Git, Terraform, kubectl and the Protocol Buffers compiler across selected WinGet, Homebrew and Linux package-manager combinations. Dart SDK installation is supported through WinGet on Windows and the Homebrew `dart-sdk` formula on macOS; Linux repository setup remains manual. Every provisionable entry has a registered read-only probe; package IDs and installer arguments remain fixed in the bundled catalogue. Exact pins remain provider-specific; mappings without an exact selector reject pinned requests instead of installing an unpinned latest version.
 
 These mappings install executable toolchains, not project dependencies or running services. A version probe verifies a CLI only; it does not initialize databases, start container daemons, configure Kubernetes clusters, install optional SDK workloads, or prove native headers and linker libraries are usable.
 

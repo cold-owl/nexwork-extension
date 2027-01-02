@@ -21,6 +21,7 @@ const RUNTIME_MANIFEST_KINDS: Readonly<Record<string, readonly string[]>> = {
   "runtime.rust": ["rust-toolchain", "cargo", "tool-versions", "mise-config"],
   "runtime.go": ["go-mod", "go-work", "go-version", "tool-versions", "mise-config"],
   "runtime.erlang": ["tool-versions", "mise-config", "erlang-rebar", "mix"],
+  "runtime.elixir": ["tool-versions", "mise-config", "mix"],
   "runtime.dotnet": ["global-json", "dotnet-project", "mise-config"],
   "runtime.java": [
     "maven", "gradle", "java-version", "tool-versions", "mise-config",
@@ -41,6 +42,7 @@ const BUILD_TOOL_MANIFESTS: Readonly<Record<string, string>> = {
   makefile: "build.make",
   "zig-build": "build.zig",
   "ocaml-dune": "build.dune",
+  mix: "build.mix",
   bazel: "build.bazel",
   "bazel-version": "build.bazel"
 };
@@ -58,6 +60,7 @@ const PACKAGE_MANAGER_MANIFEST_ENTRIES: Readonly<Record<string, string>> = {
 const MANIFEST_REQUIREMENT_PREREQUISITES: Readonly<Record<string, readonly string[]>> = {
   "build.zig": ["language.zig"],
   "build.dune": ["language.ocaml"],
+  "build.mix": ["runtime.elixir", "runtime.erlang"],
   "package-manager.nimble": ["language.nim"],
   "package-manager.opam": ["language.ocaml"],
   "package-manager.clojure-cli": ["runtime.java"],
@@ -67,24 +70,24 @@ const MANIFEST_REQUIREMENT_PREREQUISITES: Readonly<Record<string, readonly strin
 };
 
 
-const LANGUAGE_RUNTIME_REQUIREMENTS: Readonly<Record<string, string>> = {
-  javascript: "runtime.node",
-  typescript: "runtime.node",
-  python: "runtime.python",
-  java: "runtime.java",
-  rust: "runtime.rust",
-  go: "runtime.go",
-  csharp: "runtime.dotnet",
-  fsharp: "runtime.dotnet",
-  php: "runtime.php",
-  ruby: "runtime.ruby",
-  dart: "runtime.dart",
-  swift: "runtime.swift",
-  scala: "runtime.java",
-  kotlin: "runtime.java",
-  clojure: "runtime.java",
-  elixir: "runtime.erlang",
-  erlang: "runtime.erlang"
+const LANGUAGE_RUNTIME_REQUIREMENTS: Readonly<Record<string, readonly string[]>> = {
+  javascript: ["runtime.node"],
+  typescript: ["runtime.node"],
+  python: ["runtime.python"],
+  java: ["runtime.java"],
+  rust: ["runtime.rust"],
+  go: ["runtime.go"],
+  csharp: ["runtime.dotnet"],
+  fsharp: ["runtime.dotnet"],
+  php: ["runtime.php"],
+  ruby: ["runtime.ruby"],
+  dart: ["runtime.dart"],
+  swift: ["runtime.swift"],
+  scala: ["runtime.java"],
+  kotlin: ["runtime.java"],
+  clojure: ["runtime.java"],
+  elixir: ["runtime.elixir", "runtime.erlang"],
+  erlang: ["runtime.erlang"]
 };
 
 const LANGUAGE_TOOL_REQUIREMENTS: Readonly<Record<string, string>> = {
@@ -318,9 +321,9 @@ export async function extractEnvironmentRequirements(
     // Confirmed source languages imply a runtime requirement even when a version
     // manifest is absent. Manifest-derived constraints above merge into the same entry.
     for (const language of allLanguages) {
-      const runtimeEntryId = LANGUAGE_RUNTIME_REQUIREMENTS[language];
-      if (runtimeEntryId) {
-        const confirmed = project.languages.includes(language);
+      const runtimeEntryIds = LANGUAGE_RUNTIME_REQUIREMENTS[language] ?? [];
+      const confirmed = project.languages.includes(language);
+      for (const runtimeEntryId of runtimeEntryIds) {
         add(runtimeEntryId, {
           source: "language",
           location: project.root,
@@ -328,7 +331,10 @@ export async function extractEnvironmentRequirements(
           detail: confirmed
             ? `Detected ${language} source files; verify the required runtime or SDK.`
             : `Inferred ${language} from project metadata; verify whether its runtime or SDK is required.`
-        }, { optional: !confirmed });
+        }, {
+          optional: !confirmed,
+          ...(runtimeEntryId === "runtime.elixir" ? { dependsOn: ["runtime.erlang"] } : {})
+        });
       }
     }
 

@@ -18,7 +18,7 @@ export const VERSION_MANAGER_DEFINITIONS: readonly VersionManagerDefinition[] = 
 const TOOL_KEYS: Readonly<Record<string,string>> = {
   node:"node",nodejs:"node",npm:"npm",pnpm:"pnpm",yarn:"yarn",bun:"bun",
   python:"python",cpython:"python",pypy:"python",rust:"rust",rustc:"rust",cargo:"rust",
-  golang:"go",go:"go",java:"java",jdk:"java",ruby:"ruby",php:"php",dart:"dart",
+  golang:"go",go:"go",java:"java",jdk:"java",ruby:"ruby",php:"php",dart:"dart",elixir:"elixir",erlang:"erlang",
   flutter:"flutter",swift:"swift",deno:"deno",dotnet:"dotnet",".net":"dotnet"
 };
 function isRecord(v:unknown):v is Record<string,unknown>{return typeof v==="object"&&v!==null&&!Array.isArray(v);}
