@@ -13,12 +13,12 @@ export function isExactManagedRuntimeVersion(value: string): boolean {
 }
 
 export interface ManagedRuntimeInstallCommand {
-  executable: "rustup" | "fnm" | "uv";
+  executable: "rustup" | "fnm" | "uv" | "mise";
   args: string[];
 }
 
 export interface ManagedRuntimeVerificationCommand {
-  executable: "rustup" | "fnm" | "uv";
+  executable: "rustup" | "fnm" | "uv" | "mise";
   args: string[];
 }
 
@@ -29,25 +29,10 @@ export function buildManagedRuntimeInstallCommand(input: ManagedRuntimeTarget & 
   if (!isExactManagedRuntimeVersion(input.version)) {
     throw new Error("Managed runtime installation requires an exact stable semantic version.");
   }
-  if (input.manager === "mise" && (
-    (input.entryId === "runtime.rust" && input.tool === "rust") ||
-    (input.entryId === "runtime.node" && input.tool === "node") ||
-    (input.entryId === "runtime.python" && input.tool === "python")
-  )) {
+  if (input.manager === "mise") {
     return {
       executable: "mise",
       args: ["--no-config", "install", `${input.tool}@${input.version}`]
-    };
-  }
-  if (input.manager === "mise" && (
-    (input.entryId === "runtime.rust" && input.tool === "rust") ||
-    (input.entryId === "runtime.node" && input.tool === "node") ||
-    (input.entryId === "runtime.python" && input.tool === "python")
-  )) {
-    const executable = input.tool === "rust" ? "rustc" : input.tool === "node" ? "node" : "python";
-    return {
-      executable: "mise",
-      args: ["--no-config", "exec", `${input.tool}@${input.version}`, "--", executable, "--version"]
     };
   }
   if (input.entryId === "runtime.rust" && input.manager === "rustup" && input.tool === "rust") {
@@ -77,6 +62,13 @@ export function buildManagedRuntimeVerificationCommand(input: ManagedRuntimeTarg
 }): ManagedRuntimeVerificationCommand {
   if (!isExactManagedRuntimeVersion(input.version)) {
     throw new Error("Managed runtime verification requires an exact stable semantic version.");
+  }
+  if (input.manager === "mise") {
+    const executable = input.tool === "rust" ? "rustc" : input.tool === "node" ? "node" : "python";
+    return {
+      executable: "mise",
+      args: ["--no-config", "exec", `${input.tool}@${input.version}`, "--", executable, "--version"]
+    };
   }
   if (input.entryId === "runtime.rust" && input.manager === "rustup" && input.tool === "rust") {
     return {
