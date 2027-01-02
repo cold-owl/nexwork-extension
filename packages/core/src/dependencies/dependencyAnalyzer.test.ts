@@ -610,7 +610,7 @@ describe("DependencyAnalyzer", () => {
       '    <PackageReference Include="Serilog" Version="4.0.1" />',
       "  </ItemGroup>",
       "</Project>"
-    ].join("\\n"));
+    ].join("\n"));
     await writeJson(path.join(root, "obj", "project.assets.json"), {
       version: 3,
       targets: {
