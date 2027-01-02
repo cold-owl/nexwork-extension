@@ -122,7 +122,12 @@ export function parseManagedToolVersions(id:string,output:string):ManagedToolVer
     return out;
   }
   if(id==="fnm"){
-    for(const line of output.split(/\r?\n/u))for(const v of line.match(/\bv?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\b/gu)??[])add(out,seen,"node",version(v),"installed");
+    for(const line of output.split(/\r?\n/u)){
+      const selected = line.trimStart().startsWith("*");
+      for(const v of line.match(/\bv?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\b/gu)??[]){
+        add(out,seen,"node",version(v),selected ? "selected" : "installed");
+      }
+    }
     return out;
   }
   if(id==="pyenv"){

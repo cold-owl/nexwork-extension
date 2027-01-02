@@ -125,8 +125,8 @@ describe("version manager inventory", () => {
   });
 
   it("parses fnm, pyenv and Volta versions", () => {
-    expect(parseManagedToolVersions("fnm", "v22.14.0\nv20.18.1")).toEqual([
-      { tool: "node", version: "22.14.0", state: "installed" },
+    expect(parseManagedToolVersions("fnm", "* v22.14.0 default\nv20.18.1")).toEqual([
+      { tool: "node", version: "22.14.0", state: "selected" },
       { tool: "node", version: "20.18.1", state: "installed" }
     ]);
     expect(parseManagedToolVersions(
