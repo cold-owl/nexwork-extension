@@ -151,27 +151,32 @@ function uniqueRoots(
   values: readonly string[],
   platform: EnvironmentPlatform,
   maxRoots: number
-): string[] {
+): { roots: string[]; truncated: boolean } {
   const pathImpl = platformPath(platform);
   const seen = new Set<string>();
-  const result: string[] = [];
+  const roots: string[] = [];
+  let truncated = false;
   for (const value of values) {
     const trimmed = value.trim();
     if (!trimmed || !isAbsolutePath(trimmed, platform)) continue;
     const normalized = pathImpl.normalize(trimmed);
     const key = platform === "windows" ? normalized.toLowerCase() : normalized;
     if (seen.has(key)) continue;
+    if (roots.length >= maxRoots) {
+      truncated = true;
+      break;
+    }
     seen.add(key);
-    result.push(normalized);
-    if (result.length >= maxRoots) break;
+    roots.push(normalized);
   }
-  return result;
+  return { roots, truncated };
 }
 
 function createSearchRoots(options: NativeEvidenceProbeOptions): {
   includeRoots: string[];
   libraryRoots: string[];
   configRoots: string[];
+  truncated: boolean;
 } {
   const platform = options.platform ?? (
     process.platform === "win32" ? "windows" :
@@ -304,10 +309,16 @@ function createSearchRoots(options: NativeEvidenceProbeOptions): {
   }
 
   const maxRoots = Number.isFinite(options.maxRoots) ? Math.max(1, Math.min(64, Math.floor(options.maxRoots!))) : 32;
+  const boundedIncludeRoots = uniqueRoots(includeRoots, platform, maxRoots);
+  const boundedLibraryRoots = uniqueRoots(libraryRoots, platform, maxRoots);
+  const boundedConfigRoots = uniqueRoots(configRoots, platform, maxRoots);
   return {
-    includeRoots: uniqueRoots(includeRoots, platform, maxRoots),
-    libraryRoots: uniqueRoots(libraryRoots, platform, maxRoots),
-    configRoots: uniqueRoots(configRoots, platform, maxRoots)
+    includeRoots: boundedIncludeRoots.roots,
+    libraryRoots: boundedLibraryRoots.roots,
+    configRoots: boundedConfigRoots.roots,
+    truncated: boundedIncludeRoots.truncated ||
+      boundedLibraryRoots.truncated ||
+      boundedConfigRoots.truncated
   };
 }
 
@@ -417,21 +428,25 @@ function summarize(
   libraries: readonly string[],
   packageConfigs: readonly string[],
   versionFiles: readonly string[],
-  packageConfigSearchTruncated: boolean
+  packageConfigSearchTruncated: boolean,
+  rootSearchTruncated: boolean
 ): { status: NativeDevelopmentEvidenceStatus; summary: string } {
   const linkMetadataFound = libraries.length > 0 || packageConfigs.length > 0;
+  const searchTruncated = packageConfigSearchTruncated || rootSearchTruncated;
   if (headers.length > 0 && linkMetadataFound) {
     return {
       status: "headers-and-link-metadata",
-      summary: packageConfigSearchTruncated
-        ? "Header and link metadata files were found, but package-config discovery reached its search cap. A real compile/link check is still required."
+      summary: searchTruncated
+        ? "Header and link metadata files were found, but one or more bounded root/package-config searches reached a cap. A real compile/link check is still required."
         : "Header files and library/package metadata were found. A real compile/link check is still required."
     };
   }
-  if (packageConfigSearchTruncated && !linkMetadataFound) {
+  if (searchTruncated) {
     return {
       status: "search-incomplete",
-      summary: "Package-config discovery reached its depth or directory cap. No absence conclusion can be drawn from the incomplete search."
+      summary: rootSearchTruncated
+        ? "The bounded include, library or package-config root list was truncated. No absence conclusion can be drawn from the incomplete search."
+        : "Package-config discovery reached its depth or directory cap. No absence conclusion can be drawn from the incomplete search."
     };
   }
   if (headers.length > 0) {
@@ -490,7 +505,14 @@ export async function probeNativeDevelopmentEvidence(
       findFiles([...roots.configRoots, ...roots.includeRoots], profile.versionFiles ?? [], platform, options.signal)
     ]);
     const packageConfigs = packageConfigSearch.files;
-    const result = summarize(headers, libraries, packageConfigs, versionFiles, packageConfigSearch.truncated);
+    const result = summarize(
+      headers,
+      libraries,
+      packageConfigs,
+      versionFiles,
+      packageConfigSearch.truncated,
+      roots.truncated
+    );
     results.push({
       entryId: profile.entryId,
       entryName: profile.entryName,

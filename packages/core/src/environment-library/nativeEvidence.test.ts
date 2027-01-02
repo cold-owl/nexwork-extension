@@ -336,5 +336,7 @@ describe("native development artifact evidence", () => {
     });
     expect(evidence.length).toBeGreaterThan(0);
     expect(evidence.every((item) => item.verified === false)).toBe(true);
+    expect(evidence[0]?.status).toBe("search-incomplete");
+    expect(evidence[0]?.summary).toContain("root list was truncated");
   });
 });

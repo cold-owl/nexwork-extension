@@ -840,7 +840,8 @@ export async function probeEnvironmentInventory(
     workspaceNativeEntryIds.has(candidate.entryId) &&
     (candidate.status === "headers-only" ||
       candidate.status === "link-metadata-only" ||
-      candidate.status === "version-marker-only")
+      candidate.status === "version-marker-only" ||
+      candidate.status === "search-incomplete")
   )) {
     warnings.push(`${item.entryName}: ${item.summary}`);
   }
