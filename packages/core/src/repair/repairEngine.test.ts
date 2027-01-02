@@ -171,6 +171,46 @@ describe("managed runtime repair planning", () => {
       .toMatchObject({ manager: "rustup", tool: "rust", version: "1.88.0" });
   });
 
+  it("falls back to an available mise manager for an exact runtime pin", () => {
+    const root = "/workspace/node-app";
+    const inventory = {
+      ...makeInventory(root, [
+        { entryId: "runtime.node", entryName: "Node.js", probeId: "node", status: "unavailable" }
+      ]),
+      observations: [{ name: "mise", source: "executable" as const, location: "/home/user/.local/bin/mise" }],
+      versionManagers: [{
+        id: "mise", name: "mise", probeId: "mise", status: "available" as const,
+        version: "2026.1.0", resolvedExecutable: "/home/user/.local/bin/mise",
+        managedVersions: [], summary: "No managed versions found."
+      }]
+    };
+    const plan = new SetupPlanner().generateUnifiedPlan({
+      scanReport: makeScanReport(root),
+      dependencyAnalysis: makeDeps(),
+      environmentInventory: inventory,
+      requirements: [makeReq("runtime.node", "Node.js", {
+        versionConstraint: "22.14.0",
+        provenance: [{
+          source: "version-file", location: ".nvmrc", versionConstraint: "22.14.0",
+          detail: "Project pins Node.js 22.14.0."
+        }]
+      })],
+      platform: "linux",
+      architecture: "x64"
+    });
+    const action = plan.actions.find((candidate) => candidate.operation.kind === "managed-runtime-install");
+    expect(action?.operation).toMatchObject({
+      kind: "managed-runtime-install",
+      entryId: "runtime.node",
+      manager: "mise",
+      tool: "node",
+      version: "22.14.0",
+      cwd: root
+    });
+    expect(action?.risk).toBe("high");
+    expect(action?.approval).toBe("explicit");
+  });
+
   it("recognizes a target-qualified Rustup toolchain as the exact requested stable version", () => {
     const root = "/workspace/rust-app";
     const inventory = {
