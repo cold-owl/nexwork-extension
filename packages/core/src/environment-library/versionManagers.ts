@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { EnvironmentInventoryReport, EnvironmentPlatform, ManagedToolVersion, VersionManagerInventoryEntry } from "./types.js";
 import type { ToolchainProbe } from "../execution/toolchainProbe.js";
 
@@ -142,23 +143,54 @@ function isRecognizedListingOutput(id: string, output: string): boolean {
 }
 
 function normalizedName(name:string,platform:EnvironmentPlatform):string{return(platform==="windows"?name.replace(/\.(?:exe|cmd|bat)$/iu,""):name).trim().toLowerCase();}
+
+/**
+ * Return the executable selected by PATH/PATHEXT inventory order. Keep the
+ * wrapper path (not ProcessRunner's underlying host executable, such as
+ * node.exe for a .cmd shim) so a subsequent manager subcommand still invokes
+ * the same manager entry point.
+ */
+function effectiveManagerExecutable(
+  inventory: EnvironmentInventoryReport,
+  executable: string,
+  platform: EnvironmentPlatform
+): string | undefined {
+  const candidates = inventory.observations
+    .filter((observation) =>
+      observation.source === "executable" &&
+      normalizedName(observation.name, platform) === executable &&
+      typeof observation.location === "string" &&
+      path.isAbsolute(observation.location)
+    )
+    .sort((left, right) =>
+      (left.pathOrder ?? Number.MAX_SAFE_INTEGER) - (right.pathOrder ?? Number.MAX_SAFE_INTEGER) ||
+      (left.extensionOrder ?? Number.MAX_SAFE_INTEGER) - (right.extensionOrder ?? Number.MAX_SAFE_INTEGER) ||
+      (left.location ?? "").localeCompare(right.location ?? "")
+    );
+  return candidates[0]?.location;
+}
 export async function inspectVersionManagers(inventory:EnvironmentInventoryReport,root:string,probe:ToolchainProbe,platform:EnvironmentPlatform,signal?:AbortSignal):Promise<VersionManagerInventoryEntry[]> {
   const seen=new Set(inventory.observations.filter(x=>x.source==="executable").map(x=>normalizedName(x.name,platform)));
   const definitions=VERSION_MANAGER_DEFINITIONS.filter(x=>(!x.platforms||x.platforms.includes(platform))&&seen.has(x.executable));
   const results:VersionManagerInventoryEntry[]=[];
   for(const def of definitions){
     if(signal?.aborted){const e=new Error("Version manager inventory cancelled.");e.name="AbortError";throw e;}
-    const managerProbe=await probe.probeTool(def.probeId,root,undefined,signal);
+    const executablePath = effectiveManagerExecutable(inventory, def.executable, platform);
+    const managerProbe = executablePath
+      ? await probe.probeToolAtPath(def.probeId, executablePath, root, undefined, signal)
+      : await probe.probeTool(def.probeId,root,undefined,signal);
     const base:VersionManagerInventoryEntry={
       id:def.id,name:def.name,probeId:def.probeId,status:managerProbe.status,
       ...(managerProbe.version?{version:managerProbe.version}:{}),
-      ...(managerProbe.resolvedExecutable?{resolvedExecutable:managerProbe.resolvedExecutable}:{}),
+      ...(executablePath
+        ? { resolvedExecutable: executablePath }
+        : managerProbe.resolvedExecutable ? { resolvedExecutable: managerProbe.resolvedExecutable } : {}),
       managedVersions:[],
       summary:managerProbe.status==="available"?def.description:`${def.name} version probe reported ${managerProbe.status}.`,
       ...(managerProbe.error?{error:managerProbe.error}:{})
     };
     if(managerProbe.status!=="available"){results.push(base);continue;}
-    const listingExecutable = managerProbe.resolvedExecutable ?? def.executable;
+    const listingExecutable = executablePath ?? def.executable;
     const listing=await probe.probeOperation({
       kind:"read-only-check",
       executable:listingExecutable,

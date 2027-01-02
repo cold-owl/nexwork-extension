@@ -412,6 +412,66 @@ describe("EnvironmentLibrary", () => {
     expect(calls.some(call=>call.args.includes("install")||call.args.includes("use"))).toBe(false);
   });
 
+  it("reuses the selected Windows command shim instead of its underlying Node host executable", async () => {
+    const root = await fixture();
+    const scan = await new WorkspaceScanner().scan(root);
+    const shimPath = path.join(root, "tools", "mise.cmd");
+    const inventory = buildEnvironmentInventory(scan, undefined, {
+      scannedDirectories: 1,
+      scannedFiles: 1,
+      truncated: false,
+      observations: [{
+        name: "mise.cmd",
+        source: "executable",
+        location: shimPath,
+        pathOrder: 0,
+        extensionOrder: 0
+      }],
+      warnings: []
+    });
+    const calls: Array<{ executable: string; args: readonly string[] }> = [];
+    const fake = {
+      run: async (request: { executable: string; args: readonly string[] }) => {
+        calls.push(request);
+        return {
+          status: "succeeded" as const,
+          exitCode: 0,
+          stdout: request.args[0] === "--version"
+            ? "mise 2025.12.0"
+            : JSON.stringify({ node: [{ version: "22.14.0" }] }),
+          stderr: "",
+          // On Windows a .cmd shim is launched through node.exe internally.
+          // That low-level path must not replace the manager entry-point path.
+          resolvedExecutable: "C:\\Program Files\\nodejs\\node.exe",
+          durationMs: 1,
+          startedAt: new Date(0).toISOString(),
+          finishedAt: new Date(1).toISOString(),
+          timedOut: false,
+          cancelled: false,
+          stdoutTruncated: false,
+          stderrTruncated: false
+        };
+      }
+    } as unknown as ProcessRunner;
+
+    const report = await probeEnvironmentInventory(
+      inventory,
+      new EnvironmentLibrary(),
+      new ToolchainProbe({ processRunner: fake }),
+      "windows"
+    );
+
+    expect(report.versionManagers?.[0]).toMatchObject({
+      id: "mise",
+      status: "available",
+      resolvedExecutable: shimPath,
+      managedVersions: [{ tool: "node", version: "22.14.0", state: "installed" }]
+    });
+    expect(calls).toHaveLength(2);
+    expect(calls.every((call) => call.executable === shimPath)).toBe(true);
+    expect(calls[1]?.args).toEqual(["ls", "--installed", "--json"]);
+  });
+
   it("keeps valid empty listings distinct from empty or unrecognized output", async () => {
     const root = await fixture();
     const scan = await new WorkspaceScanner().scan(root);
