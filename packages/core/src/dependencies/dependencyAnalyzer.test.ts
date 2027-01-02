@@ -601,6 +601,43 @@ describe("DependencyAnalyzer", () => {
     ]));
   });
 
+  it("uses NuGet project assets as installed-version evidence without guessing absent packages", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "App.csproj"), [
+      "<Project>",
+      "  <ItemGroup>",
+      '    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />',
+      '    <PackageReference Include="Serilog" Version="4.0.1" />',
+      "  </ItemGroup>",
+      "</Project>"
+    ].join("\\n"));
+    await writeJson(path.join(root, "obj", "project.assets.json"), {
+      version: 3,
+      targets: {
+        "net8.0": {
+          "Newtonsoft.Json/13.0.1": { type: "package" }
+        }
+      },
+      libraries: {
+        "Newtonsoft.Json/13.0.1": { type: "package", path: "newtonsoft.json/13.0.1" }
+      }
+    });
+
+    const report = await analyze(root);
+    const newtonsoft = report.projects[0]?.dependencies.find((item) => item.name === "Newtonsoft.Json");
+    const serilog = report.projects[0]?.dependencies.find((item) => item.name === "Serilog");
+
+    expect(newtonsoft).toMatchObject({
+      installedStatus: "installed",
+      installedVersion: "13.0.1",
+      status: "installed"
+    });
+    expect(serilog).toMatchObject({
+      installedStatus: "unknown",
+      status: "unknown"
+    });
+  });
+
   it("analyzes NuGet, Maven, Gradle and Swift package dependencies", async () => {
     const nugetRoot = await fixture();
     await writeFile(path.join(nugetRoot, "App.csproj"), '<Project><ItemGroup><PackageReference Include="Newtonsoft.Json" Version="13.0.1" /></ItemGroup></Project>');

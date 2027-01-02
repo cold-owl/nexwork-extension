@@ -214,6 +214,14 @@ export class DependencyAnalyzer {
     );
     input.warnings.push(...composerInstalled.warnings);
     const composerMetadata = composerInstalled.packages;
+    const nugetInstalled = await readInstalledNuGetPackages(
+      project.root,
+      input.declarations,
+      maxMetadataFileBytes,
+      signal
+    );
+    input.warnings.push(...nugetInstalled.warnings);
+    const nugetMetadata = nugetInstalled.packages;
     const grouped = new Map<string, ParsedDeclaration[]>();
     for (const declaration of input.declarations) {
       throwIfAborted(signal, "Dependency analysis cancelled.");
@@ -231,6 +239,7 @@ export class DependencyAnalyzer {
         nodeMetadata,
         pythonMetadata,
         composerMetadata,
+        nugetMetadata,
         workspaceContext.packages
       )
     );
@@ -264,6 +273,7 @@ export class DependencyAnalyzer {
     nodeMetadata: Map<string, InstalledNodePackage>,
     pythonMetadata: Map<string, InstalledPythonPackage>,
     composerMetadata: Map<string, InstalledComposerPackage>,
+    nugetMetadata: Map<string, { name: string; version?: string }>,
     workspacePackages: Map<string, WorkspacePackage>
   ): DependencyRecord {
     const name = declarations[0]?.name ?? normalizedName;
@@ -287,7 +297,8 @@ export class DependencyAnalyzer {
     const nodePackage = nodeMetadata.get(normalizedName);
     const pythonPackage = pythonMetadata.get(normalizedName);
     const composerPackage = composerMetadata.get(normalizedName);
-    const installedVersion = workspace?.version ?? nodePackage?.version ?? pythonPackage?.version ?? composerPackage?.version;
+    const nugetPackage = nugetMetadata.get(normalizedName);
+    const installedVersion = workspace?.version ?? nodePackage?.version ?? pythonPackage?.version ?? composerPackage?.version ?? nugetPackage?.version;
     const installedStatus = workspace
       ? workspace.version ? "installed" : "unknown"
       : nodePackage
@@ -296,7 +307,9 @@ export class DependencyAnalyzer {
           ? pythonPackage.version ? "installed" : "unknown"
           : composerPackage
             ? composerPackage.version ? "installed" : "unknown"
-            : dependencyManager === "npm" || dependencyManager === "pnpm" ||
+            : nugetPackage
+              ? nugetPackage.version ? "installed" : "unknown"
+              : dependencyManager === "npm" || dependencyManager === "pnpm" ||
               dependencyManager === "yarn" || dependencyManager === "bun"
             ? "missing"
             : dependencyManager === "pip" || dependencyManager === "uv" ||
@@ -1778,6 +1791,72 @@ async function readInstalledComposerPackages(
     warnings.push({
       path: installedPath,
       message: error instanceof Error ? error.message : "Unable to read Composer installed package metadata",
+      kind: "malformed"
+    });
+  }
+  return { packages: result, warnings };
+}
+
+async function readInstalledNuGetPackages(
+  root: string,
+  declarations: readonly ParsedDeclaration[],
+  maxMetadataFileBytes?: number,
+  signal?: AbortSignal
+): Promise<{
+  packages: Map<string, { name: string; version?: string }>;
+  warnings: DependencyWarning[];
+}> {
+  const result = new Map<string, { name: string; version?: string }>();
+  const warnings: DependencyWarning[] = [];
+  const declaredNames = new Set(
+    declarations
+      .filter((declaration) => declaration.sourceKind === "nuget")
+      .map((declaration) => normalizePackageName(declaration.name))
+  );
+  if (declaredNames.size === 0) return { packages: result, warnings };
+
+  const installedPath = path.join(root, "obj", "project.assets.json");
+  try {
+    throwIfAborted(signal, "Dependency analysis cancelled.");
+    const parsed: unknown = parseJson(
+      await readUtf8FileBounded(installedPath, maxMetadataFileBytes)
+    );
+    if (!isRecord(parsed) || !isRecord(parsed.libraries)) {
+      throw new Error("NuGet project.assets.json does not contain a valid libraries map.");
+    }
+
+    const versionsByPackage = new Map<string, { name: string; versions: Set<string> }>();
+    for (const [packageKey, metadata] of Object.entries(parsed.libraries)) {
+      throwIfAborted(signal, "Dependency analysis cancelled.");
+      if (!isRecord(metadata) || readString(metadata.type)?.toLowerCase() !== "package") continue;
+      const separator = packageKey.lastIndexOf("/");
+      if (separator <= 0 || separator === packageKey.length - 1) continue;
+      const name = packageKey.slice(0, separator);
+      const version = packageKey.slice(separator + 1);
+      const normalized = normalizePackageName(name);
+      if (!declaredNames.has(normalized)) continue;
+      const item = versionsByPackage.get(normalized) ?? { name, versions: new Set<string>() };
+      item.versions.add(version);
+      versionsByPackage.set(normalized, item);
+    }
+
+    for (const [normalized, item] of versionsByPackage) {
+      if (item.versions.size === 1) {
+        result.set(normalized, { name: item.name, version: [...item.versions][0] });
+      } else {
+        warnings.push({
+          path: installedPath,
+          message: `NuGet package ${item.name} resolves to multiple versions across target frameworks; installed version is left unknown.`,
+          kind: "compatibility"
+        });
+      }
+    }
+  } catch (error) {
+    if (isErrorCode(error, "ENOENT")) return { packages: result, warnings };
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    warnings.push({
+      path: installedPath,
+      message: error instanceof Error ? error.message : "Unable to read NuGet restored package metadata",
       kind: "malformed"
     });
   }
