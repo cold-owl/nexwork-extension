@@ -186,7 +186,8 @@ export function resolveRepairDependencies(
       managedRuntimeTarget && managedRuntimeManager && exactManagedVersion &&
       managedRuntimeManager.managedVersions.some((managed) =>
         managed.tool === managedRuntimeTarget.tool && managed.state === "installed" &&
-        (managed.version === exactManagedVersion || managed.version.startsWith(`${exactManagedVersion}-`))
+        (managed.version === exactManagedVersion ||
+          (managedRuntimeManager.id === "rustup" && managed.version.startsWith(`${exactManagedVersion}-`)))
       )
     );
     const managedRuntime = managedRuntimeTarget && managedRuntimeManager && exactManagedVersion && !managerHasRequestedVersion

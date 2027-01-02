@@ -237,6 +237,38 @@ describe("managed Node.js runtime repair planning", () => {
     expect(result.requirements[0]?.status).toBe("manual");
     expect(result.requirements[0]?.resolvedManagedRuntime).toBeUndefined();
   });
+
+  it("does not treat a prerelease Node.js build as satisfying an exact stable pin", () => {
+    const root = "/workspace/node-app";
+    const inventory = {
+      ...makeInventory(root, [
+        { entryId: "runtime.node", entryName: "Node.js", probeId: "node", status: "unavailable" }
+      ]),
+      observations: [{ name: "fnm", source: "executable" as const, location: "/home/user/.cargo/bin/fnm" }],
+      versionManagers: [{
+        id: "fnm", name: "Fast Node Manager", probeId: "fnm", status: "available" as const,
+        version: "1.38.1", resolvedExecutable: "/home/user/.cargo/bin/fnm",
+        managedVersions: [{ tool: "node", version: "22.14.0-beta.1", state: "installed" as const }],
+        summary: "One prerelease Node.js version."
+      }]
+    };
+    const result = resolveRepairDependencies({
+      platform: "linux",
+      inventory,
+      requirements: [makeReq("runtime.node", "Node.js", {
+        versionConstraint: "22.14.0",
+        provenance: [{
+          source: "version-file", location: ".nvmrc", versionConstraint: "22.14.0",
+          detail: "Project pins stable Node.js 22.14.0."
+        }]
+      })]
+    });
+
+    expect(result.requirements[0]?.status).toBe("missing");
+    expect(result.requirements[0]?.resolvedManagedRuntime).toMatchObject({
+      entryId: "runtime.node", manager: "fnm", tool: "node", version: "22.14.0"
+    });
+  });
 });
 
 describe("managed Python runtime repair planning", () => {
