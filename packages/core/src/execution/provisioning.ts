@@ -159,6 +159,15 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
       { manager: "apk", packageId: "rust", additionalPackageIds: ["cargo"], requiresElevation: true }
     ]
   } },
+  { entryId: "runtime.erlang", displayName: "Erlang/OTP", packages: {
+    linux: { manager: "apt-get", packageId: "erlang", requiresElevation: true },
+    macos: { manager: "brew", packageId: "erlang" }
+  }, alternativePackages: {
+    linux: [
+      { manager: "dnf", packageId: "erlang", requiresElevation: true },
+      { manager: "pacman", packageId: "erlang", requiresElevation: true }
+    ]
+  } },
   { entryId: "runtime.go", displayName: "Go", packages: {
     windows: { manager: "winget", packageId: "GoLang.Go", versionStrategy: "winget-exact" },
     linux: { manager: "apt-get", packageId: "golang-go", requiresElevation: true, versionStrategy: "apt-exact" },

@@ -36,6 +36,15 @@ describe("EnvironmentProvisioner", () => {
       "runtime.swift",
       "runtime.dart"
     ]);
+
+    const windowsErlang = new EnvironmentProvisioner().resolve(
+      [{ entryId: "runtime.erlang" }],
+      "windows",
+      [],
+      ["winget"]
+    );
+    expect(windowsErlang.valid).toBe(false);
+    expect(windowsErlang.unresolved[0]?.entryId).toBe("runtime.erlang");
   });
 
   it("does not guess a unique mapping when an explicitly empty manager inventory is supplied", () => {
@@ -233,6 +242,19 @@ describe("EnvironmentProvisioner", () => {
       expect(graph.valid).toBe(false);
       expect(graph.unresolved[0]?.reason).toContain("cannot guarantee version");
     }
+
+    for (const [platform, manager] of [
+      ["linux", "apt-get"], ["linux", "dnf"], ["linux", "pacman"], ["macos", "brew"]
+    ] as const) {
+      const pinned = provisioner.resolve(
+        [{ entryId: "runtime.erlang", version: "27.3.4.21" }],
+        platform,
+        [],
+        [manager]
+      );
+      expect(pinned.valid, `${platform} via ${manager}`).toBe(false);
+      expect(pinned.unresolved[0]?.reason).toContain("cannot guarantee version");
+    }
   });
 
   it("supports Zypper and Alpine apk with curated package names and fixed arguments", () => {
@@ -377,6 +399,10 @@ describe("EnvironmentProvisioner", () => {
       ["runtime.deno", "macos", "brew", "deno"],
       ["runtime.dart", "windows", "winget", "Google.DartSDK", "3.13.6"],
       ["runtime.dart", "macos", "brew", "dart-sdk"],
+      ["runtime.erlang", "linux", "apt-get", "erlang"],
+      ["runtime.erlang", "linux", "dnf", "erlang"],
+      ["runtime.erlang", "linux", "pacman", "erlang"],
+      ["runtime.erlang", "macos", "brew", "erlang"],
       ["runtime.php", "windows", "winget", "PHP.PHP.8.4", "8.4.29"],
       ["runtime.php", "linux", "apt-get", "php-cli"],
       ["runtime.php", "linux", "dnf", "php-cli"],
