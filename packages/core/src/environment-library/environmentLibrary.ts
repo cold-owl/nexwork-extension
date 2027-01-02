@@ -830,7 +830,7 @@ export async function probeEnvironmentInventory(
   const nativeEvidence: NativeDevelopmentEvidence[] = workspaceNativeEntryIds.size > 0
     ? await probeNativeDevelopmentEvidence({
         platform,
-        architecture: inventory.runtimeArchitecture,
+        ...(inventory.runtimeArchitecture ? { architecture: inventory.runtimeArchitecture } : {}),
         entryIds: [...workspaceNativeEntryIds],
         maxRoots: budget.nativeEvidenceMaxRoots,
         ...(signal ? { signal } : {})
