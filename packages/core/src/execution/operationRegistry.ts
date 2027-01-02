@@ -1353,7 +1353,8 @@ const managedRuntimeInstallDefinition: OperationDefinition = {
     "the exact version manager executable is trusted",
     "an exact stable runtime version is pinned",
     "explicit approval is bound to this manager/tool/version tuple",
-    "mise operations use --no-config and never run use, task, hook, or activation commands"
+    "mise operations use --no-config and never run use, task, hook, or activation commands",
+    "mise runtime verification sets MISE_AUTO_INSTALL=0 so a missing version cannot trigger a second unapproved install"
   ],
   execute: async ({ action, workspaceRoot, processRunner, signal }) => {
     const operation = action.operation;
