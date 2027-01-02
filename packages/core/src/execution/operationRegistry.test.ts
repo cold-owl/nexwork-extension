@@ -323,7 +323,7 @@ describe("OperationRegistry", () => {
     expect(result.status).toBe("succeeded");
     expect(result.commandCompleted).toBe(true);
     expect(result.verificationStatus).toBe("verified");
-    expect(result.verificationDetails).toContain("active shell version and PATH were not changed");
+    expect(result.verificationDetails).toContain("Mise was run with --no-config");
   });
 
   it("fails Node.js verification if fnm executes a different runtime version", async () => {
