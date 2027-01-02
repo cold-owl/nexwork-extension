@@ -848,7 +848,14 @@ export async function probeEnvironmentInventory(
     ...inventory,
     probes: [...results.flat(), ...shadowResults.flat()],
     nativeEvidence,
-    versionManagers: await inspectVersionManagers(inventory, inventory.workspaceRoot, probe, platform, signal),
+    versionManagers: await inspectVersionManagers(
+      inventory,
+      inventory.workspaceRoot,
+      probe,
+      platform,
+      signal,
+      budget.probeConcurrency
+    ),
     warnings
   };
 }

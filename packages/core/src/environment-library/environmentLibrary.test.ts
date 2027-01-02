@@ -382,8 +382,14 @@ describe("EnvironmentLibrary", () => {
       ], warnings: []
     });
     const calls: Array<{executable:string;args:readonly string[]}> = [];
+    let activeManagerCommands = 0;
+    let maximumActiveManagerCommands = 0;
     const fake = { run: async (request:{executable:string;args:readonly string[]}) => {
       calls.push(request);
+      activeManagerCommands += 1;
+      maximumActiveManagerCommands = Math.max(maximumActiveManagerCommands, activeManagerCommands);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      activeManagerCommands -= 1;
       const managerName = request.executable.split(/[\\/]/u).at(-1);
       const isMise = managerName === "mise";
       const stdout = request.args[0] === "--version"
@@ -412,6 +418,7 @@ describe("EnvironmentLibrary", () => {
       expect.objectContaining({executable:"/usr/bin/rustup",args:["toolchain","list"]})
     ]));
     expect(calls.some(call=>call.args.includes("install")||call.args.includes("use"))).toBe(false);
+    expect(maximumActiveManagerCommands).toBe(2);
   });
 
   it("reuses the selected Windows command shim instead of its underlying Node host executable", async () => {

@@ -1,4 +1,5 @@
 import path from "node:path";
+import { mapWithConcurrency, throwIfAborted } from "../performance.js";
 import type { EnvironmentInventoryReport, EnvironmentPlatform, ManagedToolVersion, VersionManagerInventoryEntry } from "./types.js";
 import type { ToolchainProbe } from "../execution/toolchainProbe.js";
 
@@ -226,60 +227,83 @@ function effectiveManagerExecutable(
     );
   return candidates[0]?.location;
 }
-export async function inspectVersionManagers(inventory:EnvironmentInventoryReport,root:string,probe:ToolchainProbe,platform:EnvironmentPlatform,signal?:AbortSignal):Promise<VersionManagerInventoryEntry[]> {
-  const seen=new Set(inventory.observations.filter(x=>x.source==="executable").map(x=>normalizedName(x.name,platform)));
-  const definitions=VERSION_MANAGER_DEFINITIONS.filter(x=>(!x.platforms||x.platforms.includes(platform))&&seen.has(x.executable));
-  const results:VersionManagerInventoryEntry[]=[];
-  for(const def of definitions){
-    if(signal?.aborted){const e=new Error("Version manager inventory cancelled.");e.name="AbortError";throw e;}
-    const executablePath = effectiveManagerExecutable(inventory, def.executable, platform);
+export async function inspectVersionManagers(
+  inventory: EnvironmentInventoryReport,
+  root: string,
+  probe: ToolchainProbe,
+  platform: EnvironmentPlatform,
+  signal?: AbortSignal,
+  concurrency = 2
+): Promise<VersionManagerInventoryEntry[]> {
+  const seen = new Set(
+    inventory.observations
+      .filter((observation) => observation.source === "executable")
+      .map((observation) => normalizedName(observation.name, platform))
+  );
+  const definitions = VERSION_MANAGER_DEFINITIONS.filter((definition) =>
+    (!definition.platforms || definition.platforms.includes(platform)) &&
+    seen.has(definition.executable)
+  );
+
+  return mapWithConcurrency(definitions, concurrency, async (definition) => {
+    throwIfAborted(signal, "Version manager inventory cancelled.");
+    const executablePath = effectiveManagerExecutable(inventory, definition.executable, platform);
     const managerProbe = executablePath
-      ? await probe.probeToolAtPath(def.probeId, executablePath, root, undefined, signal)
-      : await probe.probeTool(def.probeId,root,undefined,signal);
-    const base:VersionManagerInventoryEntry={
-      id:def.id,name:def.name,probeId:def.probeId,status:managerProbe.status,
-      ...(managerProbe.version?{version:managerProbe.version}:{}),
+      ? await probe.probeToolAtPath(definition.probeId, executablePath, root, undefined, signal)
+      : await probe.probeTool(definition.probeId, root, undefined, signal);
+    const base: VersionManagerInventoryEntry = {
+      id: definition.id,
+      name: definition.name,
+      probeId: definition.probeId,
+      status: managerProbe.status,
+      ...(managerProbe.version ? { version: managerProbe.version } : {}),
       ...(executablePath
         ? { resolvedExecutable: executablePath }
         : managerProbe.resolvedExecutable ? { resolvedExecutable: managerProbe.resolvedExecutable } : {}),
-      managedVersions:[],
-      summary:managerProbe.status==="available"?def.description:`${def.name} version probe reported ${managerProbe.status}.`,
-      ...(managerProbe.error?{error:managerProbe.error}:{})
+      managedVersions: [],
+      summary: managerProbe.status === "available"
+        ? definition.description
+        : `${definition.name} version probe reported ${managerProbe.status}.`,
+      ...(managerProbe.error ? { error: managerProbe.error } : {})
     };
-    if(managerProbe.status!=="available"){results.push(base);continue;}
-    const listingExecutable = executablePath ?? def.executable;
-    const listing=await probe.probeOperation({
-      kind:"read-only-check",
-      executable:listingExecutable,
-      args:[...def.listArgs],
-      cwd:root
-    },root,undefined,signal);
-    if(listing.exitCode!==0||(listing.status!=="available"&&listing.status!=="unknown")){
-      results.push({...base,status:listing.status,summary:`${def.name} version listing failed.`,...(listing.error?{error:listing.error}:{})});
-      continue;
-    }
-    // Parse stdout only: stderr diagnostics must not be mistaken for versions.
-    const output=listing.stdout;
-    if (!isRecognizedListingOutput(def.id, output)) {
-      results.push({
+    if (managerProbe.status !== "available") return base;
+
+    const listing = await probe.probeOperation({
+      kind: "read-only-check",
+      executable: executablePath ?? definition.executable,
+      args: [...definition.listArgs],
+      cwd: root
+    }, root, undefined, signal);
+    if (listing.exitCode !== 0 ||
+        (listing.status !== "available" && listing.status !== "unknown")) {
+      return {
         ...base,
-        status:"unknown",
-        summary:`${def.name} returned empty or unrecognized listing output; managed versions could not be verified.`,
-        error:"Manager listing output was empty or did not match the expected read-only format."
-      });
-      continue;
+        status: listing.status,
+        summary: `${definition.name} version listing failed.`,
+        ...(listing.error ? { error: listing.error } : {})
+      };
     }
-    const managedVersions=parseManagedToolVersions(def.id,output);
-    const emptySummary = def.id === "asdf"
-      ? `${def.name} reported no selected versions.`
-      : `${def.name} reported no installed versions.`;
-    results.push({
+
+    // Parse stdout only: stderr diagnostics must not be mistaken for versions.
+    const output = listing.stdout;
+    if (!isRecognizedListingOutput(definition.id, output)) {
+      return {
+        ...base,
+        status: "unknown",
+        summary: `${definition.name} returned empty or unrecognized listing output; managed versions could not be verified.`,
+        error: "Manager listing output was empty or did not match the expected read-only format."
+      };
+    }
+    const managedVersions = parseManagedToolVersions(definition.id, output);
+    const emptySummary = definition.id === "asdf"
+      ? `${definition.name} reported no selected versions.`
+      : `${definition.name} reported no installed versions.`;
+    return {
       ...base,
       managedVersions,
-      summary:managedVersions.length
-        ? `${def.name} reports ${managedVersions.length} managed version(s).`
+      summary: managedVersions.length
+        ? `${definition.name} reports ${managedVersions.length} managed version(s).`
         : emptySummary
-    });
-  }
-  return results;
+    };
+  }, signal);
 }
