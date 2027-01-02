@@ -575,7 +575,7 @@ describe("EnvironmentLibrary", () => {
     });
     expect(calls).toHaveLength(2);
     expect(calls.every((call) => call.executable === shimPath)).toBe(true);
-    expect(calls[1]?.args).toEqual(["ls", "--installed", "--json"]);
+    expect(calls[1]?.args).toEqual(["--no-config", "ls", "--installed", "--json"]);
   });
 
   it("keeps valid empty listings distinct from empty or unrecognized output", async () => {
@@ -591,7 +591,7 @@ describe("EnvironmentLibrary", () => {
     let listingOutput = "{}";
     const fake = {
       run: async (request: { executable: string; args: readonly string[] }) => {
-        const listing = request.args[0] === "ls";
+        const listing = request.args.includes("ls");
         return {
           status: "succeeded" as const,
           exitCode: 0,
