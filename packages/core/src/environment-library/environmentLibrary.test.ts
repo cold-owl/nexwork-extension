@@ -382,14 +382,16 @@ describe("EnvironmentLibrary", () => {
     const calls: Array<{executable:string;args:readonly string[]}> = [];
     const fake = { run: async (request:{executable:string;args:readonly string[]}) => {
       calls.push(request);
+      const managerName = request.executable.split(/[\\/]/u).at(-1);
+      const isMise = managerName === "mise";
       const stdout = request.args[0] === "--version"
-        ? (request.executable === "mise" ? "mise 2025.12.0" : "rustup 1.28.2")
-        : (request.executable === "mise"
+        ? (isMise ? "mise 2025.12.0" : "rustup 1.28.2")
+        : (isMise
           ? JSON.stringify({node:[{version:"22.14.0"}],python:[{version:"3.13.1"}]})
           : "stable-x86_64-unknown-linux-gnu (default)");
       return {
         status:"succeeded" as const, exitCode:0, stdout, stderr:"",
-        resolvedExecutable:request.executable==="mise"?"/usr/bin/mise":"/usr/bin/rustup",
+        resolvedExecutable:isMise?"/usr/bin/mise":"/usr/bin/rustup",
         durationMs:1, startedAt:new Date(0).toISOString(), finishedAt:new Date(1).toISOString(),
         timedOut:false, cancelled:false, stdoutTruncated:false, stderrTruncated:false
       };
@@ -404,10 +406,73 @@ describe("EnvironmentLibrary", () => {
       ]})
     ]));
     expect(calls).toEqual(expect.arrayContaining([
-      expect.objectContaining({executable:"mise",args:["ls","--installed","--json"]}),
-      expect.objectContaining({executable:"rustup",args:["toolchain","list"]})
+      expect.objectContaining({executable:"/usr/bin/mise",args:["ls","--installed","--json"]}),
+      expect.objectContaining({executable:"/usr/bin/rustup",args:["toolchain","list"]})
     ]));
     expect(calls.some(call=>call.args.includes("install")||call.args.includes("use"))).toBe(false);
+  });
+
+  it("keeps valid empty listings distinct from empty or unrecognized output", async () => {
+    const root = await fixture();
+    const scan = await new WorkspaceScanner().scan(root);
+    const inventory = buildEnvironmentInventory(scan, undefined, {
+      scannedDirectories: 1,
+      scannedFiles: 0,
+      truncated: false,
+      observations: [{ name: "mise", source: "executable", location: "/usr/bin/mise" }],
+      warnings: []
+    });
+    let listingOutput = "{}";
+    const fake = {
+      run: async (request: { executable: string; args: readonly string[] }) => {
+        const listing = request.args[0] === "ls";
+        return {
+          status: "succeeded" as const,
+          exitCode: 0,
+          stdout: listing ? listingOutput : "mise 2025.12.0",
+          stderr: listing ? "warning: optional config unavailable" : "",
+          resolvedExecutable: "/usr/bin/mise",
+          durationMs: 1,
+          startedAt: new Date(0).toISOString(),
+          finishedAt: new Date(1).toISOString(),
+          timedOut: false,
+          cancelled: false,
+          stdoutTruncated: false,
+          stderrTruncated: false
+        };
+      }
+    } as unknown as ProcessRunner;
+    const probe = new ToolchainProbe({ processRunner: fake });
+
+    const validEmpty = await probeEnvironmentInventory(
+      inventory, new EnvironmentLibrary(), probe, "linux"
+    );
+    expect(validEmpty.versionManagers?.[0]).toMatchObject({
+      status: "available",
+      managedVersions: [],
+      summary: "mise reported no installed versions."
+    });
+    expect(validEmpty.versionManagers?.[0]?.error).toBeUndefined();
+
+    listingOutput = "";
+    const emptyOutput = await probeEnvironmentInventory(
+      inventory, new EnvironmentLibrary(), probe, "linux"
+    );
+    expect(emptyOutput.versionManagers?.[0]).toMatchObject({
+      status: "unknown",
+      managedVersions: [],
+      summary: expect.stringContaining("managed versions could not be verified")
+    });
+
+    listingOutput = JSON.stringify({ unexpected: [{ version: "99.0.0" }] });
+    const unknownShape = await probeEnvironmentInventory(
+      inventory, new EnvironmentLibrary(), probe, "linux"
+    );
+    expect(unknownShape.versionManagers?.[0]).toMatchObject({
+      status: "unknown",
+      managedVersions: [],
+      summary: expect.stringContaining("unrecognized listing output")
+    });
   });
 
   it("recognises and probes version-suffixed Python executables at their exact paths", async () => {

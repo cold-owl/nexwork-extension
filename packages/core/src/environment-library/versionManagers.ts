@@ -89,6 +89,58 @@ export function parseManagedToolVersions(id:string,output:string):ManagedToolVer
   }
   return out;
 }
+/**
+ * Recognize the manager's listing shape separately from its contents. A valid
+ * empty inventory (for example mise's {}) is different from empty output, an
+ * error object, or output this parser does not understand.
+ */
+function isRecognizedListingOutput(id: string, output: string): boolean {
+  const trimmed = output.trim();
+  if (!trimmed) return false;
+
+  if (id === "mise" || id === "uv") {
+    let data: unknown;
+    try {
+      data = JSON.parse(trimmed);
+    } catch {
+      return false;
+    }
+    if (id === "uv") {
+      return Array.isArray(data) ||
+        (isRecord(data) && Array.isArray(data.interpreters));
+    }
+    if (Array.isArray(data)) {
+      return data.length === 0 || data.some((row) =>
+        isRecord(row) && tool(row.tool ?? row.name ?? row.plugin) !== undefined
+      );
+    }
+    if (!isRecord(data)) return false;
+    const keys = Object.keys(data);
+    return keys.length === 0 || keys.some((key) => tool(key) !== undefined);
+  }
+
+  const lines = trimmed.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean);
+  switch (id) {
+    case "asdf":
+      return lines.some((line) =>
+        /no version set|not installed/iu.test(line) || /^\S+\s+\S+/u.test(line)
+      );
+    case "fnm":
+      return lines.some((line) => /\bv?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\b/u.test(line));
+    case "pyenv":
+      return lines.some((line) => pyenvVersion(line) !== undefined || /^system$/iu.test(line));
+    case "volta":
+      return /\b(node|npm|pnpm|yarn|bun|deno)\s*@?\s*v?\d+\.\d+\.\d+/iu.test(trimmed);
+    case "rustup":
+      return lines.some((line) =>
+        /no active toolchain/iu.test(line) ||
+        /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\s+\((?:default|active|overridden)\))*$/u.test(line)
+      );
+    default:
+      return false;
+  }
+}
+
 function normalizedName(name:string,platform:EnvironmentPlatform):string{return(platform==="windows"?name.replace(/\.(?:exe|cmd|bat)$/iu,""):name).trim().toLowerCase();}
 export async function inspectVersionManagers(inventory:EnvironmentInventoryReport,root:string,probe:ToolchainProbe,platform:EnvironmentPlatform,signal?:AbortSignal):Promise<VersionManagerInventoryEntry[]> {
   const seen=new Set(inventory.observations.filter(x=>x.source==="executable").map(x=>normalizedName(x.name,platform)));
@@ -106,15 +158,39 @@ export async function inspectVersionManagers(inventory:EnvironmentInventoryRepor
       ...(managerProbe.error?{error:managerProbe.error}:{})
     };
     if(managerProbe.status!=="available"){results.push(base);continue;}
-    const listing=await probe.probeOperation({kind:"read-only-check",executable:def.executable,args:[...def.listArgs],cwd:root},root,undefined,signal);
+    const listingExecutable = managerProbe.resolvedExecutable ?? def.executable;
+    const listing=await probe.probeOperation({
+      kind:"read-only-check",
+      executable:listingExecutable,
+      args:[...def.listArgs],
+      cwd:root
+    },root,undefined,signal);
     if(listing.exitCode!==0||(listing.status!=="available"&&listing.status!=="unknown")){
       results.push({...base,status:listing.status,summary:`${def.name} version listing failed.`,...(listing.error?{error:listing.error}:{})});
       continue;
     }
-    const output=listing.stdout+"\n"+listing.stderr;
+    // Parse stdout only: stderr diagnostics must not be mistaken for versions.
+    const output=listing.stdout;
+    if (!isRecognizedListingOutput(def.id, output)) {
+      results.push({
+        ...base,
+        status:"unknown",
+        summary:`${def.name} returned empty or unrecognized listing output; managed versions could not be verified.`,
+        error:"Manager listing output was empty or did not match the expected read-only format."
+      });
+      continue;
+    }
     const managedVersions=parseManagedToolVersions(def.id,output);
-    const unreadable=output.trim().length>0&&managedVersions.length===0;
-    results.push({...base,managedVersions,summary:unreadable?`${def.name} list output was not recognised; no versions were inferred.`:managedVersions.length?`${def.name} reports ${managedVersions.length} managed version(s).`:`${def.name} reported no installed versions.`,...(unreadable?{error:"Manager output was not recognised by the bounded parser."}:{})});
+    const emptySummary = def.id === "asdf"
+      ? `${def.name} reported no selected versions.`
+      : `${def.name} reported no installed versions.`;
+    results.push({
+      ...base,
+      managedVersions,
+      summary:managedVersions.length
+        ? `${def.name} reports ${managedVersions.length} managed version(s).`
+        : emptySummary
+    });
   }
   return results;
 }
