@@ -13,8 +13,8 @@ All notable changes to Nexwork DevSetup are documented in this file.
 - Main-branch CI pushes no longer cancel an already-running verification matrix; superseded pull-request runs remain cancellable.
 - Corrected security and provisioning documentation to match the child-process environment allowlist and the Dashboard-based provisioning workflow.
 - Native SDK/library evidence discovery now checks nested CMake package directories with bounded traversal, honors explicit Windows SDK and macOS SDK roots independently of generic OS-wide scanning, and selects Linux multiarch roots from the detected host architecture. Artifact presence remains unverified until a real compile/link check succeeds.
-
-### Changed
+- Version-manager inventory no longer treats the asdf `system` fallback as a managed version, records pyenv virtual-environment rows by their base interpreter version, and recognizes uv-managed PyPy interpreters without persisting their private install paths.
+- Interpreter argument guards reject attached and grouped evaluation forms (for example `-eCODE`, `-cCODE`, `-ic`, `/k`) as well as exact flags, while leaving ordinary compiler options untouched.
 
 ### Changed
 - Simplified the Files view welcome state and moved search/refresh guidance to the existing toolbar; the Command Palette now exposes only the primary Open Dashboard command.

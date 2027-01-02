@@ -7,7 +7,7 @@
 - The webview cannot access Node.js APIs directly.
 - Setup execution requires explicit approval and structured executable arguments. It does not interpolate shell strings.
 - Setup planning is pure and side-effect-free. It does not execute commands, modify files, install packages, or change system configuration.
-- Process execution uses `spawn` with `shell: false`, structured argument arrays, allowlisted executable names/paths, allowlisted environment variables, explicit working directories, output limits, timeouts, and cancellation.
+- Process execution uses `spawn` with `shell: false`, structured argument arrays, allowlisted executable names/paths, allowlisted environment variables, explicit working directories, output limits, timeouts, and cancellation. Interpreter evaluation guards reject exact, attached and grouped forms of registered eval/command flags; this is defense in depth, not OS-level sandboxing.
 - On POSIX platforms, child processes run in a detached process group so cancellation and timeouts terminate the process group. On Windows, Nexwork invokes `%SystemRoot%\System32\taskkill.exe /PID <pid> /T /F` (with `shell: false` and a fallback to `child.kill("SIGKILL")`) to terminate descendant process trees, plus a 2-second stream-drain guard so lingering handles cannot hang completion. This is **not** a Windows Job Object; a narrow race window exists between spawn/exit/PID reuse and tree termination.
 - Passing an explicitly empty `pathEnv` (`""`) disables `PATH` lookup rather than falling back to `process.env.PATH`.
 - JavaScript lifecycle scripts are disabled for package installation. Python package build backends may execute third-party code.
