@@ -483,6 +483,50 @@ describe("OperationRegistry", () => {
       .toBe('{"changed":true}');
   });
 
+  it("marks a successful install as failed when post-install validation fails", async () => {
+    const root = await fixture();
+    const commands = await commandDirectory(root);
+    await writeFile(path.join(root, "package.json"), JSON.stringify({
+      packageManager: "npm@10",
+      dependencies: { example: "1.0.0" }
+    }));
+    await writeFile(path.join(root, "package-lock.json"), "{}");
+    await fakeCommand(commands, "npm", `
+      const fs = require("node:fs");
+      const path = require("node:path");
+      const args = process.argv.slice(2);
+      if (args[0] === "ci") {
+        if (!args.includes("--ignore-scripts")) process.exit(4);
+        fs.writeFileSync(path.join(process.cwd(), "package-lock.json"), '{"changed":true}');
+        process.stdout.write("installed");
+      } else if (args[0] === "ls") {
+        process.exit(7);
+      } else if (args[0] === "--version") {
+        process.stdout.write("10.0.0");
+      } else {
+        process.exit(5);
+      }
+    `);
+    const processRunner = runner(root, commands, ["npm"]);
+    const setupAction = action(root, {
+      kind: "dependency-install",
+      packageManager: "npm",
+      args: ["install"],
+      cwd: root
+    });
+
+    const result = await new OperationRegistry().execute(
+      setupAction.operation,
+      registryContext(root, processRunner, setupAction)
+    );
+
+    expect(result.status).toBe("failed");
+    expect(result.commandCompleted).toBe(true);
+    expect(result.setupOperationCompleted).toBe(true);
+    expect(result.verificationStatus).toBe("failed");
+    expect(result.verificationDetails).toContain("verification failed");
+  });
+
   it("blocks package-manager mismatch and unsupported managers", async () => {
     const root = await fixture();
     await writeFile(path.join(root, "package.json"), JSON.stringify({

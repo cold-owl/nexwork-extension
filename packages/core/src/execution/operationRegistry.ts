@@ -1139,7 +1139,7 @@ function processResult(
   return {
     status: result.status === "cancelled"
       ? "cancelled"
-      : result.status === "succeeded"
+      : result.status === "succeeded" && details.verificationStatus !== "failed"
         ? "succeeded"
         : "failed",
     commandCompleted: completed,
