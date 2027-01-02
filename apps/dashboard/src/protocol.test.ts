@@ -122,7 +122,8 @@ describe("dashboard messaging protocol", () => {
         version: "0.16.5",
         managedVersions: [
           { tool: "node", version: "22.14.0", state: "selected" },
-          { tool: "python", version: "3.13.1", state: "installed" }
+          { tool: "python", version: "3.13.1", state: "installed" },
+          { tool: "node", version: "20.19.1", state: "cached" }
         ],
         summary: "asdf reports two managed versions."
       }],

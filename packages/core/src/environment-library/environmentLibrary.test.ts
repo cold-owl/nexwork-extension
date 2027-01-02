@@ -48,7 +48,7 @@ describe("EnvironmentLibrary", () => {
       "package-manager.opam", "package-manager.clojure-cli", "package-manager.leiningen",
       "package-manager.rebar3", "package-manager.julia", "build.dune", "build.zig",
       "developer-tool.nodenv", "developer-tool.rbenv", "developer-tool.goenv", "developer-tool.jenv",
-      "developer-tool.nvm-windows"
+      "developer-tool.nvm-windows", "developer-tool.n"
     ]) {
       expect(ENVIRONMENT_CATALOG.some((entry) => entry.id === id)).toBe(true);
     }
@@ -62,7 +62,7 @@ describe("EnvironmentLibrary", () => {
       "developer-tool.mise", "developer-tool.asdf", "developer-tool.fnm",
       "developer-tool.pyenv", "developer-tool.volta", "developer-tool.rustup",
       "developer-tool.nodenv", "developer-tool.rbenv", "developer-tool.goenv",
-      "developer-tool.jenv", "developer-tool.nvm-windows"
+      "developer-tool.jenv", "developer-tool.nvm-windows", "developer-tool.n"
     ]) {
       expect(library.find(id)?.probeIds, id).toEqual([]);
     }
@@ -747,6 +747,65 @@ describe("EnvironmentLibrary", () => {
     expect(report.versionManagers?.[0]?.version).toBeUndefined();
     expect(report.versionManagers?.[0]?.error).toBeUndefined();
     expect(calls.map((call) => call.args)).toEqual([["version"], ["list"]]);
+  });
+
+  it("reports n versions as cached without treating them as installed", async () => {
+    const root = await fixture();
+    const scan = await new WorkspaceScanner().scan(root);
+    const executablePath = path.join(root, "tools", "n");
+    const inventory = buildEnvironmentInventory(scan, undefined, {
+      scannedDirectories: 1,
+      scannedFiles: 1,
+      truncated: false,
+      observations: [{
+        name: "n",
+        source: "executable",
+        location: executablePath,
+        pathOrder: 0,
+        extensionOrder: 0
+      }],
+      warnings: []
+    });
+    const calls: Array<{ executable: string; args: readonly string[] }> = [];
+    const fake = {
+      run: async (request: { executable: string; args: readonly string[] }) => {
+        calls.push(request);
+        const listing = request.args[0] === "ls";
+        return {
+          status: "succeeded" as const,
+          exitCode: 0,
+          stdout: listing ? "v22.14.0\nnode/20.19.1\n" : "n 11.0.0",
+          stderr: "",
+          resolvedExecutable: executablePath,
+          durationMs: 1,
+          startedAt: new Date(0).toISOString(),
+          finishedAt: new Date(1).toISOString(),
+          timedOut: false,
+          cancelled: false,
+          stdoutTruncated: false,
+          stderrTruncated: false
+        };
+      }
+    } as unknown as ProcessRunner;
+
+    const report = await probeEnvironmentInventory(
+      inventory,
+      new EnvironmentLibrary(),
+      new ToolchainProbe({ processRunner: fake }),
+      "linux"
+    );
+
+    expect(report.versionManagers?.[0]).toMatchObject({
+      id: "n",
+      status: "available",
+      version: "11.0.0",
+      resolvedExecutable: executablePath,
+      managedVersions: [
+        { tool: "node", version: "22.14.0", state: "cached" },
+        { tool: "node", version: "20.19.1", state: "cached" }
+      ]
+    });
+    expect(calls.map((call) => call.args)).toEqual([["--version"], ["ls"]]);
   });
 
   it("recognises and probes version-suffixed Python executables at their exact paths", async () => {

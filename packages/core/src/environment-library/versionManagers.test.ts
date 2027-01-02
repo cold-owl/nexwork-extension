@@ -57,6 +57,16 @@ describe("version manager inventory", () => {
     ]);
   });
 
+  it("parses n cache versions as cached rather than installed runtimes", () => {
+    expect(parseManagedToolVersions(
+      "n",
+      "v22.14.0\nnode/20.19.1\n"
+    )).toEqual([
+      { tool: "node", version: "22.14.0", state: "cached" },
+      { tool: "node", version: "20.19.1", state: "cached" }
+    ]);
+  });
+
   it("parses NVM for Windows installed Node versions and its default marker", () => {
     expect(parseManagedToolVersions(
       "nvm-windows",

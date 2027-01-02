@@ -61,7 +61,7 @@ export interface EnvironmentInventoryReport {
     status: string;
     version?: string;
     resolvedExecutable?: string;
-    managedVersions: Array<{ tool: string; version: string; state: "installed" | "selected" }>;
+    managedVersions: Array<{ tool: string; version: string; state: "installed" | "selected" | "cached" }>;
     summary: string;
     error?: string;
   }>;
@@ -667,7 +667,7 @@ function isEnvironmentInventoryReport(value: unknown): value is EnvironmentInven
           isRecord(item) &&
           typeof item.tool === "string" &&
           typeof item.version === "string" &&
-          ["installed", "selected"].includes(item.state as string)
+          ["installed", "selected", "cached"].includes(item.state as string)
         )
       ))) ||
       (value.nativeEvidence !== undefined && (!Array.isArray(value.nativeEvidence) || !value.nativeEvidence.every((item) =>

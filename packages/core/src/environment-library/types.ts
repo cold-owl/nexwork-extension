@@ -181,7 +181,7 @@ export type NativeDevelopmentEvidenceStatus =
   | "search-incomplete"
   | "not-found";
 
-export type ManagedToolVersionState = "installed" | "selected";
+export type ManagedToolVersionState = "installed" | "selected" | "cached";
 
 export interface ManagedToolVersion {
   tool: string;

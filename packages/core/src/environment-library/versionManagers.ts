@@ -19,7 +19,8 @@ export const VERSION_MANAGER_DEFINITIONS: readonly VersionManagerDefinition[] = 
   { id: "rbenv", name: "rbenv", probeId: "rbenv", executable: "rbenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active Ruby versions managed by rbenv." },
   { id: "goenv", name: "goenv", probeId: "goenv", executable: "goenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active Go versions managed by goenv." },
   { id: "jenv", name: "jenv", probeId: "jenv", executable: "jenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active JDK aliases managed by jenv." },
-  { id: "nvm-windows", name: "NVM for Windows", probeId: "nvm", executable: "nvm", listArgs: ["list"], platforms: ["windows"], description: "Installed and default Node.js versions managed by NVM for Windows." }
+  { id: "nvm-windows", name: "NVM for Windows", probeId: "nvm", executable: "nvm", listArgs: ["list"], platforms: ["windows"], description: "Installed and default Node.js versions managed by NVM for Windows." },
+  { id: "n", name: "n", probeId: "n", executable: "n", listArgs: ["ls"], platforms: ["linux", "macos"], description: "Downloaded Node.js versions cached by n; these are not necessarily installed as the active runtime." }
 ] as const;
 
 const TOOL_KEYS: Readonly<Record<string,string>> = {
@@ -75,6 +76,13 @@ export function parseManagedToolVersions(id:string,output:string):ManagedToolVer
     for(const line of output.split(/\r?\n/u)){
       const match=/^\s*(\*)?\s*v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b/u.exec(line);
       if(match) add(out,seen,"node",version(match[2]),match[1] ? "selected" : "installed");
+    }
+    return out;
+  }
+  if(id==="n"){
+    for(const line of output.split(/\r?\n/u)){
+      const match=/^\s*(?:node\/)?v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\s*$/u.exec(line);
+      if(match) add(out,seen,"node",version(match[1]),"cached");
     }
     return out;
   }
@@ -164,6 +172,10 @@ function isRecognizedListingOutput(id: string, output: string): boolean {
       return lines.some((line) =>
         /no installations recognized|no installed versions/iu.test(line) ||
         /^\s*\*?\s*v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\b/u.test(line)
+      );
+    case "n":
+      return lines.some((line) =>
+        /^\s*(?:node\/)?v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\s*$/u.test(line)
       );
     case "asdf":
       return lines.some((line) => {
@@ -303,7 +315,9 @@ export async function inspectVersionManagers(
     const managedVersions = parseManagedToolVersions(definition.id, output);
     const emptySummary = definition.id === "asdf"
       ? `${definition.name} reported no selected versions.`
-      : `${definition.name} reported no installed versions.`;
+      : definition.id === "n"
+        ? `${definition.name} reported no cached versions.`
+        : `${definition.name} reported no installed versions.`;
     return {
       ...base,
       status: "available",
