@@ -56,6 +56,18 @@ describe("EnvironmentLibrary", () => {
       .toBe(ENVIRONMENT_CATALOG.length);
   });
 
+  it("keeps version managers on their dedicated inventory path without duplicate catalogue probes", () => {
+    const library = new EnvironmentLibrary();
+    for (const id of [
+      "developer-tool.mise", "developer-tool.asdf", "developer-tool.fnm",
+      "developer-tool.pyenv", "developer-tool.volta", "developer-tool.rustup",
+      "developer-tool.nodenv", "developer-tool.rbenv", "developer-tool.goenv",
+      "developer-tool.jenv", "developer-tool.nvm-windows"
+    ]) {
+      expect(library.find(id)?.probeIds, id).toEqual([]);
+    }
+  });
+
   it("registers a read-only Deno runtime probe for inventory and provisioning verification", () => {
     const library = new EnvironmentLibrary();
     const deno = library.find("runtime.deno");
