@@ -600,6 +600,73 @@ describe("EnvironmentLibrary", () => {
     });
   });
 
+  it("inventories NVM for Windows with local-only version and list commands", async () => {
+    const root = await fixture();
+    const scan = await new WorkspaceScanner().scan(root);
+    const executablePath = path.join(root, "tools", "nvm.exe");
+    const inventory = buildEnvironmentInventory(scan, undefined, {
+      scannedDirectories: 1,
+      scannedFiles: 1,
+      truncated: false,
+      observations: [{
+        name: "nvm.exe",
+        source: "executable",
+        location: executablePath,
+        pathOrder: 0,
+        extensionOrder: 0
+      }],
+      warnings: []
+    });
+    const calls: Array<{ executable: string; args: readonly string[] }> = [];
+    const fake = {
+      run: async (request: { executable: string; args: readonly string[] }) => {
+        calls.push(request);
+        const listing = request.args[0] === "list";
+        return {
+          status: "succeeded" as const,
+          exitCode: 0,
+          stdout: listing
+            ? "* 24.1.0 (default)\n  22.14.0"
+            : "1.1.12",
+          stderr: "",
+          resolvedExecutable: executablePath,
+          durationMs: 1,
+          startedAt: new Date(0).toISOString(),
+          finishedAt: new Date(1).toISOString(),
+          timedOut: false,
+          cancelled: false,
+          stdoutTruncated: false,
+          stderrTruncated: false
+        };
+      }
+    } as unknown as ProcessRunner;
+
+    const report = await probeEnvironmentInventory(
+      inventory,
+      new EnvironmentLibrary(),
+      new ToolchainProbe({ processRunner: fake }),
+      "windows"
+    );
+
+    expect(report.versionManagers).toEqual([
+      expect.objectContaining({
+        id: "nvm-windows",
+        status: "available",
+        version: "1.1.12",
+        resolvedExecutable: executablePath,
+        managedVersions: [
+          { tool: "node", version: "24.1.0", state: "selected" },
+          { tool: "node", version: "22.14.0", state: "installed" }
+        ]
+      })
+    ]);
+    expect(calls.map((call) => call.args)).toEqual([["version"], ["list"]]);
+    expect(calls.every((call) => call.executable === executablePath)).toBe(true);
+    expect(calls.some((call) => [
+      "available", "install", "use", "uninstall", "on", "off"
+    ].includes(call.args[1] ?? ""))).toBe(false);
+  });
+
   it("recognises and probes version-suffixed Python executables at their exact paths", async () => {
     const root = await fixture();
     await writeFile(path.join(root, "main.py"), "print('fixture')\\n");
