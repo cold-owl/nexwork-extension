@@ -594,6 +594,9 @@ export class EnvironmentProvisioner {
         const process = await this.processRunner.run({
           executable: command.executable, args: command.args,
           cwd: root, workspaceRoot: root, timeoutMs: 15 * 60 * 1000,
+          ...(action.manager === "brew"
+            ? { envOverrides: { HOMEBREW_NO_INSTALL_UPGRADE: "1" } }
+            : {}),
           ...(options.signal ? { signal: options.signal } : {})
         });
         if (process.status !== "succeeded") {

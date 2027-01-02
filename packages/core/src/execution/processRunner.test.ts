@@ -238,6 +238,30 @@ describe("ProcessRunner", () => {
     }
   });
 
+  it("allows only the fixed Homebrew no-upgrade override", async () => {
+    const root = await fixture();
+    const scriptPath = await script(
+      root,
+      "process.stdout.write(JSON.stringify({brew: process.env.HOMEBREW_NO_INSTALL_UPGRADE ?? 'none', secret: process.env.NEXWORK_TEST_SECRET ?? 'none'}))"
+    );
+    process.env.NEXWORK_TEST_SECRET = "do-not-inherit";
+    try {
+      const result = await runner().run({
+        executable: process.execPath,
+        args: [scriptPath],
+        cwd: root,
+        workspaceRoot: root,
+        envOverrides: {
+          HOMEBREW_NO_INSTALL_UPGRADE: "1",
+          NEXWORK_TEST_SECRET: "must-not-pass"
+        }
+      });
+      expect(JSON.parse(result.stdout)).toEqual({ brew: "1", secret: "none" });
+    } finally {
+      delete process.env.NEXWORK_TEST_SECRET;
+    }
+  });
+
   it("does not inherit unallowlisted environment variables", async () => {
     const root = await fixture();
     const scriptPath = await script(

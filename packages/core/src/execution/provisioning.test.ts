@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ENVIRONMENT_CATALOG } from "../environment-library/catalog.js";
 import type { ProcessRunner } from "./processRunner.js";
+import type { ProcessRequest, ProcessResult } from "./types.js";
 import { TOOLCHAIN_DEFINITIONS } from "./toolchainProbe.js";
 import {
   EnvironmentProvisioner,
@@ -542,6 +543,48 @@ describe("EnvironmentProvisioner approval gates", () => {
     expect(graph.valid).toBe(false);
     expect(graph.actions).toHaveLength(0);
     expect(graph.unresolved[0]?.reason).toContain("detected package manager");
+  });
+
+  it("prevents Homebrew installs from upgrading existing formulas", async () => {
+    const requests: ProcessRequest[] = [];
+    const processResult: ProcessResult = {
+      status: "succeeded",
+      exitCode: 0,
+      stdout: "",
+      stderr: "",
+      resolvedExecutable: "brew",
+      durationMs: 1,
+      startedAt: "2027-01-02T00:00:00.000Z",
+      finishedAt: "2027-01-02T00:00:01.000Z",
+      timedOut: false,
+      cancelled: false,
+      stdoutTruncated: false,
+      stderrTruncated: false
+    };
+    const fakeRunner = {
+      run: async (request: ProcessRequest): Promise<ProcessResult> => {
+        requests.push(request);
+        return processResult;
+      }
+    } as unknown as ProcessRunner;
+    const provisioner = new EnvironmentProvisioner({ processRunner: fakeRunner });
+    const graph = provisioner.resolve(
+      [{ entryId: "package-manager.rebar3" }],
+      "linux",
+      [],
+      ["brew"]
+    );
+    expect(graph.valid).toBe(true);
+
+    const results = await provisioner.execute(graph, {
+      workspaceRoot: process.cwd(),
+      approve: async () => true,
+      verify: async () => ({ verified: true, details: "registered version probe passed" })
+    });
+
+    expect(results[0]?.status).toBe("succeeded");
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.envOverrides).toEqual({ HOMEBREW_NO_INSTALL_UPGRADE: "1" });
   });
 
   it("does not invoke an installer when explicit approval is declined", async () => {
