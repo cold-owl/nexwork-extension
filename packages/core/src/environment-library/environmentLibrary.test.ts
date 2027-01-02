@@ -434,7 +434,7 @@ describe("EnvironmentLibrary", () => {
       })
     ]));
     expect(calls).toEqual(expect.arrayContaining([
-      expect.objectContaining({executable:"/usr/bin/mise",args:["ls","--installed","--json"]}),
+      expect.objectContaining({executable:"/usr/bin/mise",args:["--no-config","ls","--installed","--json"]}),
       expect.objectContaining({executable:"/usr/bin/rustup",args:["toolchain","list"]}),
       expect.objectContaining({executable:"/usr/bin/rustup",args:["show","active-toolchain"]})
     ]));

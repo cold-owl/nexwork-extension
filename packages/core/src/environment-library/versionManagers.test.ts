@@ -3,6 +3,11 @@ import { parseManagedToolVersions, VERSION_MANAGER_DEFINITIONS } from "./version
 import { TOOLCHAIN_DEFINITIONS } from "../execution/toolchainProbe.js";
 
 describe("version manager inventory", () => {
+  it("runs mise inventory without loading project or global configuration", () => {
+    expect(VERSION_MANAGER_DEFINITIONS.find((manager) => manager.id === "mise")?.listArgs)
+      .toEqual(["--no-config", "ls", "--installed", "--json"]);
+  });
+
   it("maps each manager to a registered read-only version probe", () => {
     for (const manager of VERSION_MANAGER_DEFINITIONS) {
       expect(TOOLCHAIN_DEFINITIONS[manager.probeId], manager.id).toBeDefined();

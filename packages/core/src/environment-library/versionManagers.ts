@@ -9,7 +9,7 @@ export interface VersionManagerDefinition {
   listArgs: readonly string[]; platforms?: readonly EnvironmentPlatform[]; description: string;
 }
 export const VERSION_MANAGER_DEFINITIONS: readonly VersionManagerDefinition[] = [
-  { id: "mise", name: "mise", probeId: "mise", executable: "mise", listArgs: ["ls", "--installed", "--json"], description: "Installed runtimes and tools managed by mise." },
+  { id: "mise", name: "mise", probeId: "mise", executable: "mise", listArgs: ["--no-config", "ls", "--installed", "--json"], description: "Installed runtimes and tools managed by mise, without loading project or global configuration." },
   { id: "asdf", name: "asdf", probeId: "asdf", executable: "asdf", listArgs: ["current"], platforms: ["linux", "macos"], description: "Runtime versions selected by asdf." },
   { id: "fnm", name: "Fast Node Manager", probeId: "fnm", executable: "fnm", listArgs: ["list"], description: "Installed Node.js versions managed by fnm." },
   { id: "pyenv", name: "pyenv", probeId: "pyenv", executable: "pyenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active Python versions managed by pyenv." },
