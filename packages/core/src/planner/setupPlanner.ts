@@ -304,16 +304,18 @@ export function createSetupPlan(
           .filter((id): id is string => Boolean(id));
         const runtimeName = managed.tool === "rust" ? "Rust"
           : managed.tool === "node" ? "Node.js" : "Python";
-        const runtimeImpact = managed.entryId === "runtime.rust"
-          ? "The global default Rust toolchain and PATH will not be changed."
-          : managed.entryId === "runtime.node"
-            ? "The active Node.js version, Corepack state and PATH will not be changed."
-            : "No global Python alias or PATH entry will be created; verification runs through uv without syncing project dependencies.";
+        const runtimeImpact = managed.manager === "mise"
+          ? "The exact runtime is installed into mise's managed data directory with configuration loading disabled; no project config, default version, shell activation or PATH is changed."
+          : managed.entryId === "runtime.rust"
+            ? "The global default Rust toolchain and PATH will not be changed."
+            : managed.entryId === "runtime.node"
+              ? "The active Node.js version, Corepack state and PATH will not be changed."
+              : "No global Python alias or PATH entry will be created; verification runs through uv without syncing project dependencies.";
         const operation: SetupPlanAction["operation"] = managed.entryId === "runtime.node"
           ? {
               kind: "managed-runtime-install",
               entryId: "runtime.node",
-              manager: "fnm",
+              manager: managed.manager,
               tool: "node",
               version: managed.version,
               cwd: input.scanReport.workspaceRoot
@@ -322,7 +324,7 @@ export function createSetupPlan(
             ? {
                 kind: "managed-runtime-install",
                 entryId: "runtime.python",
-                manager: "uv",
+                manager: managed.manager,
                 tool: "python",
                 version: managed.version,
                 cwd: input.scanReport.workspaceRoot
@@ -330,7 +332,7 @@ export function createSetupPlan(
             : {
                 kind: "managed-runtime-install",
                 entryId: "runtime.rust",
-                manager: "rustup",
+                manager: managed.manager,
                 tool: "rust",
                 version: managed.version,
                 cwd: input.scanReport.workspaceRoot
@@ -346,11 +348,13 @@ export function createSetupPlan(
             risk: "high", approval: "explicit", prerequisites,
             expectedOutcome: `${runtimeName} ${managed.version} will be installed and independently verified. ${runtimeImpact}`,
             operation, affectedFiles: [], reversibility: "partially-reversible",
-            rollbackStrategy: managed.entryId === "runtime.rust"
-              ? `No automatic rollback. Remove this exact toolchain with rustup toolchain uninstall ${managed.version}.`
-              : managed.entryId === "runtime.node"
-                ? `No automatic rollback. Remove this exact runtime with fnm uninstall ${managed.version}.`
-                : `No automatic rollback. Remove this exact Python installation with uv python uninstall ${managed.version}.`,
+            rollbackStrategy: managed.manager === "mise"
+              ? `No automatic rollback. Remove this exact managed runtime with mise uninstall ${managed.tool}@${managed.version}.`
+              : managed.entryId === "runtime.rust"
+                ? `No automatic rollback. Remove this exact toolchain with rustup toolchain uninstall ${managed.version}.`
+                : managed.entryId === "runtime.node"
+                  ? `No automatic rollback. Remove this exact runtime with fnm uninstall ${managed.version}.`
+                  : `No automatic rollback. Remove this exact Python installation with uv python uninstall ${managed.version}.`,
             diagnostic: { status: "confirmed", evidence: req.provenance.map((item) => item.detail), source: "scan" },
             excludable: true, optional: req.optional
           }));
