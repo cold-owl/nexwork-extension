@@ -195,7 +195,7 @@ describe("native development artifact evidence", () => {
     });
     const sdk = evidence[0];
 
-    expect(sdk?.status).toBe("headers-and-link-metadata");
+    expect(sdk?.status, JSON.stringify({ sdk, root, include, lib, version })).toBe("headers-and-link-metadata");
     expect(sdk?.packageConfigs).toContain(path.join(include, "WindowsTargetPlatformVersion.txt"));
     expect(sdk?.libraries).toHaveLength(2);
     expect(sdk?.verified).toBe(false);
