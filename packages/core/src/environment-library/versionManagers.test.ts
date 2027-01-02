@@ -38,6 +38,25 @@ describe("version manager inventory", () => {
     )).toEqual([]);
   });
 
+  it("parses jenv JDK aliases and preserves the active selection", () => {
+    expect(parseManagedToolVersions(
+      "jenv",
+      "* system (set by /home/user/.jenv/version)\n21\n21.0\n21.0.2\nopenjdk64-21.0.2"
+    )).toEqual([
+      { tool: "java", version: "21", state: "installed" },
+      { tool: "java", version: "21.0", state: "installed" },
+      { tool: "java", version: "21.0.2", state: "installed" },
+      { tool: "java", version: "openjdk64-21.0.2", state: "installed" }
+    ]);
+    expect(parseManagedToolVersions(
+      "jenv",
+      "* openjdk64-21.0.2 (set by /workspace/.java-version)\n21.0.2"
+    )).toEqual([
+      { tool: "java", version: "openjdk64-21.0.2", state: "selected" },
+      { tool: "java", version: "21.0.2", state: "installed" }
+    ]);
+  });
+
   it("parses nodenv, rbenv and goenv installed and active version rows", () => {
     expect(parseManagedToolVersions(
       "nodenv",

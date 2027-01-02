@@ -16,7 +16,8 @@ export const VERSION_MANAGER_DEFINITIONS: readonly VersionManagerDefinition[] = 
   { id: "uv", name: "uv", probeId: "uv", executable: "uv", listArgs: ["python", "list", "--only-installed", "--managed-python", "--no-config", "--output-format", "json"], description: "Python versions installed and managed by uv, excluding system interpreters." },
   { id: "nodenv", name: "nodenv", probeId: "nodenv", executable: "nodenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active Node.js versions managed by nodenv." },
   { id: "rbenv", name: "rbenv", probeId: "rbenv", executable: "rbenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active Ruby versions managed by rbenv." },
-  { id: "goenv", name: "goenv", probeId: "goenv", executable: "goenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active Go versions managed by goenv." }
+  { id: "goenv", name: "goenv", probeId: "goenv", executable: "goenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active Go versions managed by goenv." },
+  { id: "jenv", name: "jenv", probeId: "jenv", executable: "jenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active JDK aliases managed by jenv." }
 ] as const;
 
 const TOOL_KEYS: Readonly<Record<string,string>> = {
@@ -72,8 +73,8 @@ export function parseManagedToolVersions(id:string,output:string):ManagedToolVer
     for(const line of output.split(/\r?\n/u)){const s=line.trim();if(!s||/no version set|not installed/iu.test(s))continue;const cols=s.split(/\s+/u);if(cols.length>1)add(out,seen,tool(cols[0]),version(cols[1]),"selected");}
     return out;
   }
-  if(id==="nodenv"||id==="rbenv"||id==="goenv"){
-    const managedTool = id==="nodenv" ? "node" : id==="rbenv" ? "ruby" : "go";
+  if(id==="nodenv"||id==="rbenv"||id==="goenv"||id==="jenv"){
+    const managedTool = id==="nodenv" ? "node" : id==="rbenv" ? "ruby" : id==="goenv" ? "go" : "java";
     for(const line of output.split(/\r?\n/u)){
       const row=line.trim();
       if(!row)continue;
@@ -162,6 +163,7 @@ function isRecognizedListingOutput(id: string, output: string): boolean {
     case "nodenv":
     case "rbenv":
     case "goenv":
+    case "jenv":
       return lines.some((line) => {
         const row = line.replace(/^\*\s*/u, "").trim();
         const candidate = row.split(/\s+/u)[0];

@@ -52,6 +52,7 @@ export const TOOLCHAIN_DEFINITIONS: Readonly<Record<string, ToolchainDefinition>
   nodenv: { tool: "nodenv", executable: "nodenv", args: ["--version"] },
   rbenv: { tool: "rbenv", executable: "rbenv", args: ["--version"] },
   goenv: { tool: "goenv", executable: "goenv", args: ["--version"] },
+  jenv: { tool: "jenv", executable: "jenv", args: ["--version"] },
   go: { tool: "go", executable: "go", args: ["version"] },
   dotnet: { tool: "dotnet", executable: "dotnet", args: ["--version"] },
   php: { tool: "php", executable: "php", args: ["--version"] },
