@@ -1352,7 +1352,8 @@ const managedRuntimeInstallDefinition: OperationDefinition = {
   preconditions: [
     "the exact version manager executable is trusted",
     "an exact stable runtime version is pinned",
-    "explicit approval is bound to this manager/tool/version tuple"
+    "explicit approval is bound to this manager/tool/version tuple",
+    "mise operations use --no-config and never run use, task, hook, or activation commands"
   ],
   execute: async ({ action, workspaceRoot, processRunner, signal }) => {
     const operation = action.operation;
@@ -1455,7 +1456,7 @@ const managedRuntimeInstallDefinition: OperationDefinition = {
       setupOperationCompleted: verified,
       verificationStatus: verified ? "verified" : "failed",
       verificationDetails: verified
-        ? `${operation.manager} confirms ${runtimeName} ${operation.version}, and the manager executed its compiler/runtime at that exact version. ${operation.tool === "rust" ? "The global default toolchain was not changed." : operation.tool === "node" ? "The active shell version and PATH were not changed." : "No project dependencies were synced, and no global Python alias or PATH entry was created."}`
+        ? `${operation.manager} confirms ${runtimeName} ${operation.version}, and the manager executed its compiler/runtime at that exact version. ${operation.manager === "mise" ? "Mise was run with --no-config; project/global tool configuration, active shell selection and PATH were not changed." : operation.tool === "rust" ? "The global default toolchain was not changed." : operation.tool === "node" ? "The active shell version and PATH were not changed." : "No project dependencies were synced, and no global Python alias or PATH entry was created."}`
         : `${operation.manager} listed ${runtimeName} ${operation.version}, but exact runtime verification failed (reported ${actualVersion ?? "no parseable version"}).`,
       ...(install.exitCode !== undefined ? { exitCode: install.exitCode } : {}),
       durationMs: install.durationMs + listing.durationMs + verification.durationMs,
