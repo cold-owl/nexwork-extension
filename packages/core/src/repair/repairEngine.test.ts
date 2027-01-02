@@ -1525,8 +1525,12 @@ describe("requirement extraction", () => {
     });
     const nodeRequirement = extracted.find((item) => item.entryId === "runtime.node");
     expect(nodeRequirement).toBeDefined();
-    expect(nodeRequirement?.provenance.map((item) => item.versionConstraint).sort())
-      .toEqual(["^20.0.0", "^22.0.0"]);
+    expect(nodeRequirement?.provenance
+      .map((item) => item.versionConstraint)
+      .filter((version): version is string => Boolean(version))
+      .sort()).toEqual(["^20.0.0", "^22.0.0"]);
+    expect(nodeRequirement?.provenance.filter((item) => item.source === "language"))
+      .toHaveLength(2);
 
     const resolved = resolveRepairDependencies({
       platform: "windows",
