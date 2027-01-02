@@ -224,7 +224,7 @@ function createSearchRoots(options: NativeEvidenceProbeOptions): {
   }
   if (platform === "windows" && env.WindowsSdkDir && isAbsolutePath(env.WindowsSdkDir, platform)) {
     const sdkVersionValue = env.WindowsSDKVersion?.replace(/[\\/]+$/u, "");
-    const sdkVersion = sdkVersionValue && /^\\d+(?:\\.\\d+){2,3}$/u.test(sdkVersionValue)
+    const sdkVersion = sdkVersionValue && /^[0-9]+(?:[.][0-9]+){2,3}$/u.test(sdkVersionValue)
       ? sdkVersionValue
       : undefined;
     const sdkInclude = pathImpl.join(env.WindowsSdkDir, "Include", ...(sdkVersion ? [sdkVersion] : []));
