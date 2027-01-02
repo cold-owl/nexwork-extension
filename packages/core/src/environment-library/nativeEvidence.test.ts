@@ -139,6 +139,68 @@ describe("native development artifact evidence", () => {
     expect(cuda?.verified).toBe(false);
   });
 
+  it("finds CMake package configs in package-specific subdirectories", async () => {
+    const root = await fixture();
+    const includeRoot = path.join(root, "include");
+    const cmakeRoot = path.join(root, "lib", "cmake");
+    await mkdir(path.join(includeRoot, "openssl"), { recursive: true });
+    await mkdir(path.join(cmakeRoot, "OpenSSL"), { recursive: true });
+    await writeFile(path.join(includeRoot, "openssl", "ssl.h"), "/* OpenSSL fixture */");
+    await writeFile(path.join(cmakeRoot, "OpenSSL", "OpenSSLConfig.cmake"), "# OpenSSL config");
+
+    const evidence = await probeNativeDevelopmentEvidence({
+      platform: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux",
+      environment: {},
+      includeRoots: [includeRoot],
+      libraryRoots: [],
+      packageConfigRoots: [cmakeRoot],
+      includeStandardRoots: false,
+      entryIds: ["library.openssl"]
+    });
+    const openssl = evidence[0];
+
+    expect(openssl?.status).toBe("headers-and-link-metadata");
+    expect(openssl?.packageConfigs).toContain(path.join(cmakeRoot, "OpenSSL", "OpenSSLConfig.cmake"));
+    expect(openssl?.verified).toBe(false);
+    expect(openssl?.summary).toContain("real compile/link check is still required");
+  });
+
+  it.skipIf(process.platform !== "win32")("finds the Windows SDK version marker under its selected version directory", async () => {
+    const root = await fixture();
+    const version = "10.0.26100.0";
+    const include = path.join(root, "Include", version);
+    const lib = path.join(root, "Lib", version);
+    for (const directory of [
+      path.join(include, "um"),
+      path.join(include, "shared"),
+      path.join(include, "ucrt"),
+      path.join(lib, "um", "x64"),
+      path.join(lib, "onecore", "x64")
+    ]) {
+      await mkdir(directory, { recursive: true });
+    }
+    await writeFile(path.join(include, "um", "Windows.h"), "");
+    await writeFile(path.join(include, "shared", "sal.h"), "");
+    await writeFile(path.join(include, "ucrt", "stdio.h"), "");
+    await writeFile(path.join(include, "WindowsTargetPlatformVersion.txt"), version);
+    await writeFile(path.join(lib, "um", "x64", "kernel32.lib"), "");
+    await writeFile(path.join(lib, "onecore", "x64", "onecore.lib"), "");
+
+    const evidence = await probeNativeDevelopmentEvidence({
+      platform: "windows",
+      architecture: "x64",
+      environment: { WindowsSdkDir: root, WindowsSDKVersion: version + "\\" },
+      includeStandardRoots: false,
+      entryIds: ["sdk.windows"]
+    });
+    const sdk = evidence[0];
+
+    expect(sdk?.status).toBe("headers-and-link-metadata");
+    expect(sdk?.packageConfigs).toContain(path.join(include, "WindowsTargetPlatformVersion.txt"));
+    expect(sdk?.libraries).toHaveLength(2);
+    expect(sdk?.verified).toBe(false);
+  });
+
   it("honours cancellation before searching native roots", async () => {
     const controller = new AbortController();
     controller.abort();

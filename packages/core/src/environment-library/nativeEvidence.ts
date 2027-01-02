@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { throwIfAborted } from "../performance.js";
 import type {
@@ -249,7 +249,7 @@ function createSearchRoots(options: NativeEvidenceProbeOptions): {
           pathImpl.join(sdkLib, "ucrt", sdkArch),
           pathImpl.join(sdkLib, "onecore", sdkArch)
         );
-        configRoots.push(pathImpl.join(sdkRoot, "Include"));
+        configRoots.push(sdkInclude);
       }
     }
   
@@ -267,15 +267,17 @@ function createSearchRoots(options: NativeEvidenceProbeOptions): {
 async function findFiles(
   roots: readonly string[],
   candidates: readonly string[],
+  platform: EnvironmentPlatform,
   signal?: AbortSignal
 ): Promise<string[]> {
+  const pathImpl = platformPath(platform);
   const found: string[] = [];
   for (const root of roots) {
     throwIfAborted(signal, "Native evidence scan cancelled.");
     for (const relative of candidates) {
       throwIfAborted(signal, "Native evidence scan cancelled.");
       try {
-        const candidate = path.join(root, relative);
+        const candidate = pathImpl.join(root, relative);
         const info = await stat(candidate);
         if (info.isFile()) found.push(candidate);
       } catch {
@@ -284,6 +286,58 @@ async function findFiles(
     }
   }
   return [...new Set(found)];
+}
+
+/**
+ * CMake package files are commonly nested one or two levels below lib/cmake
+ * (for example lib/cmake/Qt6/Qt6Config.cmake). Search directory entries only,
+ * never follow symlinks, and cap the total directories visited so a large or
+ * unusual system prefix cannot turn this probe into an unbounded filesystem walk.
+ */
+async function findPackageConfigs(
+  roots: readonly string[],
+  candidates: readonly string[],
+  platform: EnvironmentPlatform,
+  signal?: AbortSignal
+): Promise<string[]> {
+  const pathImpl = platformPath(platform);
+  const candidateNames = new Set(candidates.map((candidate) =>
+    platform === "windows" ? candidate.toLowerCase() : candidate
+  ));
+  const found = new Set<string>();
+  const maxDirectories = 128;
+  const maxDepth = 3;
+  let visitedDirectories = 0;
+
+  const visit = async (directory: string, depth: number): Promise<void> => {
+    throwIfAborted(signal, "Native evidence scan cancelled.");
+    if (visitedDirectories >= maxDirectories) return;
+    visitedDirectories += 1;
+    let entries;
+    try {
+      entries = await readdir(directory, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      throwIfAborted(signal, "Native evidence scan cancelled.");
+      const candidate = pathImpl.join(directory, entry.name);
+      const key = platform === "windows" ? entry.name.toLowerCase() : entry.name;
+      if (entry.isFile() && candidateNames.has(key)) found.add(candidate);
+    }
+    if (depth >= maxDepth || visitedDirectories >= maxDirectories) return;
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      if (visitedDirectories >= maxDirectories) break;
+      await visit(pathImpl.join(directory, entry.name), depth + 1);
+    }
+  };
+
+  for (const root of roots) {
+    if (visitedDirectories >= maxDirectories) break;
+    await visit(root, 0);
+  }
+  return [...found].sort();
 }
 
 function summarize(
@@ -340,9 +394,9 @@ export async function probeNativeDevelopmentEvidence(
   for (const profile of profiles) {
     throwIfAborted(options.signal, "Native evidence scan cancelled.");
     const [headers, libraries, packageConfigs] = await Promise.all([
-      findFiles(roots.includeRoots, profile.headers, options.signal),
-      findFiles(roots.libraryRoots, profile.libraries ?? [], options.signal),
-      findFiles([...roots.configRoots, ...roots.libraryRoots], profile.packageConfigs ?? [], options.signal)
+      findFiles(roots.includeRoots, profile.headers, platform, options.signal),
+      findFiles(roots.libraryRoots, profile.libraries ?? [], platform, options.signal),
+      findPackageConfigs([...roots.configRoots, ...roots.libraryRoots], profile.packageConfigs ?? [], platform, options.signal)
     ]);
     const result = summarize(headers, libraries, packageConfigs);
     results.push({
