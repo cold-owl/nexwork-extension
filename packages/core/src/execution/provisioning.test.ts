@@ -268,6 +268,17 @@ describe("EnvironmentProvisioner", () => {
       expect(pinned.valid, `${platform} via ${manager}`).toBe(false);
       expect(pinned.unresolved[0]?.reason).toContain("cannot guarantee version");
     }
+
+    for (const platform of ["linux", "macos"] as const) {
+      const pinnedRebar3 = provisioner.resolve(
+        [{ entryId: "package-manager.rebar3", version: "3.27.0" }],
+        platform,
+        [],
+        ["brew"]
+      );
+      expect(pinnedRebar3.valid, platform).toBe(false);
+      expect(pinnedRebar3.unresolved[0]?.reason).toContain("cannot guarantee version");
+    }
   });
 
   it("supports Zypper and Alpine apk with curated package names and fixed arguments", () => {
@@ -420,6 +431,8 @@ describe("EnvironmentProvisioner", () => {
       ["runtime.elixir", "linux", "dnf", "elixir"],
       ["runtime.elixir", "linux", "pacman", "elixir"],
       ["runtime.elixir", "macos", "brew", "elixir"],
+      ["package-manager.rebar3", "linux", "brew", "rebar3"],
+      ["package-manager.rebar3", "macos", "brew", "rebar3"],
       ["runtime.php", "windows", "winget", "PHP.PHP.8.4", "8.4.29"],
       ["runtime.php", "linux", "apt-get", "php-cli"],
       ["runtime.php", "linux", "dnf", "php-cli"],

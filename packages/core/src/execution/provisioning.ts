@@ -168,6 +168,10 @@ export const PROVISIONING_CATALOG: readonly ProvisioningPackage[] = [
       { manager: "pacman", packageId: "elixir", requiresElevation: true }
     ]
   } },
+  { entryId: "package-manager.rebar3", displayName: "Rebar3", packages: {
+    linux: { manager: "brew", packageId: "rebar3" },
+    macos: { manager: "brew", packageId: "rebar3" }
+  } },
   { entryId: "runtime.erlang", displayName: "Erlang/OTP", packages: {
     linux: { manager: "apt-get", packageId: "erlang", requiresElevation: true },
     macos: { manager: "brew", packageId: "erlang" }
