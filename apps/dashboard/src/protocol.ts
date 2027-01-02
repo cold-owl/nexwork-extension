@@ -68,11 +68,12 @@ export interface EnvironmentInventoryReport {
   nativeEvidence?: Array<{
     entryId: string;
     entryName: string;
-    status: "headers-and-link-metadata" | "headers-only" | "link-metadata-only" | "version-marker-only" | "not-found";
+    status: "headers-and-link-metadata" | "headers-only" | "link-metadata-only" | "version-marker-only" | "search-incomplete" | "not-found";
     headers: string[];
     libraries: string[];
     packageConfigs: string[];
     versionFiles: string[];
+    packageConfigSearchTruncated: boolean;
     summary: string;
     verified: false;
   }>;
@@ -673,11 +674,12 @@ function isEnvironmentInventoryReport(value: unknown): value is EnvironmentInven
         isRecord(item) &&
         typeof item.entryId === "string" &&
         typeof item.entryName === "string" &&
-        ["headers-and-link-metadata", "headers-only", "link-metadata-only", "version-marker-only", "not-found"].includes(item.status as string) &&
+        ["headers-and-link-metadata", "headers-only", "link-metadata-only", "version-marker-only", "search-incomplete", "not-found"].includes(item.status as string) &&
         isStringArray(item.headers) &&
         isStringArray(item.libraries) &&
         isStringArray(item.packageConfigs) &&
         isStringArray(item.versionFiles) &&
+        typeof item.packageConfigSearchTruncated === "boolean" &&
         typeof item.summary === "string" &&
         item.verified === false
       ))) ||

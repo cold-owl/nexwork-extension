@@ -341,13 +341,21 @@ async function findFiles(
  * never follow symlinks, and cap the total directories visited so a large or
  * unusual system prefix cannot turn this probe into an unbounded filesystem walk.
  */
+interface PackageConfigSearchResult {
+  files: string[];
+  truncated: boolean;
+}
+
 async function findPackageConfigs(
   roots: readonly string[],
   candidates: readonly string[],
   platform: EnvironmentPlatform,
   signal?: AbortSignal
-): Promise<string[]> {
+): Promise<PackageConfigSearchResult> {
   const pathImpl = platformPath(platform);
+  if (roots.length === 0 || candidates.length === 0) {
+    return { files: [], truncated: false };
+  }
   const candidateNames = new Set(candidates.map((candidate) =>
     platform === "windows" ? candidate.toLowerCase() : candidate
   ));
@@ -355,10 +363,14 @@ async function findPackageConfigs(
   const maxDirectories = 128;
   const maxDepth = 3;
   let visitedDirectories = 0;
+  let truncated = false;
 
   const visit = async (directory: string, depth: number): Promise<void> => {
     throwIfAborted(signal, "Native evidence scan cancelled.");
-    if (visitedDirectories >= maxDirectories) return;
+    if (visitedDirectories >= maxDirectories) {
+      truncated = true;
+      return;
+    }
     visitedDirectories += 1;
     let entries;
     try {
@@ -366,38 +378,60 @@ async function findPackageConfigs(
     } catch {
       return;
     }
-    for (const entry of entries) {
+    const orderedEntries = [...entries].sort((left, right) =>
+      left.name < right.name ? -1 : left.name > right.name ? 1 : 0
+    );
+    for (const entry of orderedEntries) {
       throwIfAborted(signal, "Native evidence scan cancelled.");
       const candidate = pathImpl.join(directory, entry.name);
       const key = platform === "windows" ? entry.name.toLowerCase() : entry.name;
       if (entry.isFile() && candidateNames.has(key)) found.add(candidate);
     }
-    if (depth >= maxDepth || visitedDirectories >= maxDirectories) return;
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      if (visitedDirectories >= maxDirectories) break;
+
+    const directories = orderedEntries.filter((entry) => entry.isDirectory());
+    if (depth >= maxDepth) {
+      if (directories.length > 0) truncated = true;
+      return;
+    }
+    for (const entry of directories) {
+      if (visitedDirectories >= maxDirectories) {
+        truncated = true;
+        break;
+      }
       await visit(pathImpl.join(directory, entry.name), depth + 1);
     }
   };
 
   for (const root of roots) {
-    if (visitedDirectories >= maxDirectories) break;
+    if (visitedDirectories >= maxDirectories) {
+      truncated = true;
+      break;
+    }
     await visit(root, 0);
   }
-  return [...found].sort();
+  return { files: [...found].sort(), truncated };
 }
 
 function summarize(
   headers: readonly string[],
   libraries: readonly string[],
   packageConfigs: readonly string[],
-  versionFiles: readonly string[]
+  versionFiles: readonly string[],
+  packageConfigSearchTruncated: boolean
 ): { status: NativeDevelopmentEvidenceStatus; summary: string } {
   const linkMetadataFound = libraries.length > 0 || packageConfigs.length > 0;
   if (headers.length > 0 && linkMetadataFound) {
     return {
       status: "headers-and-link-metadata",
-      summary: "Header files and library/package metadata were found. A real compile/link check is still required."
+      summary: packageConfigSearchTruncated
+        ? "Header and link metadata files were found, but package-config discovery reached its search cap. A real compile/link check is still required."
+        : "Header files and library/package metadata were found. A real compile/link check is still required."
+    };
+  }
+  if (packageConfigSearchTruncated && !linkMetadataFound) {
+    return {
+      status: "search-incomplete",
+      summary: "Package-config discovery reached its depth or directory cap. No absence conclusion can be drawn from the incomplete search."
     };
   }
   if (headers.length > 0) {
@@ -449,13 +483,14 @@ export async function probeNativeDevelopmentEvidence(
   const results = [];
   for (const profile of profiles) {
     throwIfAborted(options.signal, "Native evidence scan cancelled.");
-    const [headers, libraries, packageConfigs, versionFiles] = await Promise.all([
+    const [headers, libraries, packageConfigSearch, versionFiles] = await Promise.all([
       findFiles(roots.includeRoots, profile.headers, platform, options.signal),
       findFiles(roots.libraryRoots, profile.libraries ?? [], platform, options.signal),
-      findPackageConfigs([...roots.configRoots, ...roots.libraryRoots], profile.packageConfigs ?? [], platform, options.signal),
+      findPackageConfigs(roots.configRoots, profile.packageConfigs ?? [], platform, options.signal),
       findFiles([...roots.configRoots, ...roots.includeRoots], profile.versionFiles ?? [], platform, options.signal)
     ]);
-    const result = summarize(headers, libraries, packageConfigs, versionFiles);
+    const packageConfigs = packageConfigSearch.files;
+    const result = summarize(headers, libraries, packageConfigs, versionFiles, packageConfigSearch.truncated);
     results.push({
       entryId: profile.entryId,
       entryName: profile.entryName,
@@ -464,6 +499,7 @@ export async function probeNativeDevelopmentEvidence(
       libraries,
       packageConfigs,
       versionFiles,
+      packageConfigSearchTruncated: packageConfigSearch.truncated,
       summary: result.summary,
       verified: false as const
     });

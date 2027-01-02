@@ -175,6 +175,7 @@ describe("dashboard messaging protocol", () => {
         libraries: [],
         packageConfigs: [],
         versionFiles: ["C:\\Windows Kits\\Include\\10.0.26100.0\\WindowsTargetPlatformVersion.txt"],
+        packageConfigSearchTruncated: false,
         summary: "Header files and an SDK version marker were found, but no matching library or package metadata was found.",
         verified: false
       }],
@@ -217,6 +218,16 @@ describe("dashboard messaging protocol", () => {
       environmentInventory: {
         ...environmentInventory,
         nativeEvidence: [{ ...environmentInventory.nativeEvidence[0], status: "verified" }]
+      }
+    })).toBe(false);
+    expect(isIncomingMessage({
+      type: "scan-result",
+      report,
+      dependencies,
+      plan,
+      environmentInventory: {
+        ...environmentInventory,
+        nativeEvidence: [{ ...environmentInventory.nativeEvidence[0], packageConfigSearchTruncated: "yes" }]
       }
     })).toBe(false);
   });

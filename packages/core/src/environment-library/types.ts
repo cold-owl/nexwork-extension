@@ -178,6 +178,7 @@ export type NativeDevelopmentEvidenceStatus =
   | "headers-only"
   | "link-metadata-only"
   | "version-marker-only"
+  | "search-incomplete"
   | "not-found";
 
 export type ManagedToolVersionState = "installed" | "selected";
@@ -208,6 +209,7 @@ export interface NativeDevelopmentEvidence {
   libraries: string[];
   packageConfigs: string[];
   versionFiles: string[];
+  packageConfigSearchTruncated: boolean;
   summary: string;
   /** These artifacts are evidence only; a successful compile/link is still required. */
   verified: false;

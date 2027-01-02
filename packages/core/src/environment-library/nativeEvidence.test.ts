@@ -131,6 +131,7 @@ describe("native development artifact evidence", () => {
     expect(evidence.map((item) => item.entryId).sort()).toEqual([...entryIds].sort());
     expect(evidence.every((item) => item.status === "headers-and-link-metadata")).toBe(true);
     expect(evidence.every((item) => item.verified === false)).toBe(true);
+    expect(evidence.every((item) => item.packageConfigSearchTruncated === false)).toBe(true);
     expect(evidence.every((item) => item.summary.includes("real compile/link check is still required"))).toBe(true);
   });
 
@@ -183,6 +184,38 @@ describe("native development artifact evidence", () => {
     expect(qt?.verified).toBe(false);
   });
 
+  it("reports incomplete package-config discovery instead of claiming metadata is absent", async () => {
+    const root = await fixture();
+    const includeRoot = path.join(root, "include");
+    const configRoot = path.join(root, "cmake");
+    await mkdir(path.join(includeRoot, "openssl"), { recursive: true });
+    await mkdir(configRoot, { recursive: true });
+    await writeFile(path.join(includeRoot, "openssl", "ssl.h"), "/* OpenSSL fixture */");
+
+    for (let index = 0; index < 140; index += 1) {
+      await mkdir(path.join(configRoot, `package-${String(index).padStart(3, "0")}`), { recursive: true });
+    }
+    const lastPackage = path.join(configRoot, "zz-last-package");
+    await mkdir(lastPackage, { recursive: true });
+    await writeFile(path.join(lastPackage, "OpenSSLConfig.cmake"), "# deliberately beyond traversal cap");
+
+    const evidence = await probeNativeDevelopmentEvidence({
+      platform: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux",
+      environment: {},
+      includeRoots: [includeRoot],
+      packageConfigRoots: [configRoot],
+      includeStandardRoots: false,
+      entryIds: ["library.openssl"]
+    });
+    const openssl = evidence[0];
+
+    expect(openssl?.status).toBe("search-incomplete");
+    expect(openssl?.packageConfigSearchTruncated).toBe(true);
+    expect(openssl?.headers).toHaveLength(1);
+    expect(openssl?.packageConfigs).toEqual([]);
+    expect(openssl?.summary).toContain("No absence conclusion");
+  });
+
   it("finds CMake package configs in package-specific subdirectories", async () => {
     const root = await fixture();
     const includeRoot = path.join(root, "include");
@@ -206,6 +239,7 @@ describe("native development artifact evidence", () => {
     expect(openssl?.status).toBe("headers-and-link-metadata");
     expect(openssl?.packageConfigs).toContain(path.join(cmakeRoot, "OpenSSL", "OpenSSLConfig.cmake"));
     expect(openssl?.verified).toBe(false);
+    expect(openssl?.packageConfigSearchTruncated).toBe(false);
     expect(openssl?.summary).toContain("real compile/link check is still required");
   });
 
