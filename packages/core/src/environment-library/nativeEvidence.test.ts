@@ -159,6 +159,30 @@ describe("native development artifact evidence", () => {
     expect(cuda?.verified).toBe(false);
   });
 
+  it("honors CMake *_DIR variables that point directly to config directories", async () => {
+    const root = await fixture();
+    const includeRoot = path.join(root, "include");
+    const configRoot = path.join(root, "qt", "lib", "cmake", "Qt6");
+    await mkdir(path.join(includeRoot, "QtCore"), { recursive: true });
+    await mkdir(configRoot, { recursive: true });
+    await writeFile(path.join(includeRoot, "QtCore", "qglobal.h"), "/* Qt fixture */");
+    await writeFile(path.join(configRoot, "Qt6Config.cmake"), "# Qt config");
+
+    const evidence = await probeNativeDevelopmentEvidence({
+      platform: process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux",
+      environment: { Qt6_DIR: configRoot },
+      includeRoots: [includeRoot],
+      libraryRoots: [],
+      includeStandardRoots: false,
+      entryIds: ["library.qt"]
+    });
+    const qt = evidence[0];
+
+    expect(qt?.status).toBe("headers-and-link-metadata");
+    expect(qt?.packageConfigs).toContain(path.join(configRoot, "Qt6Config.cmake"));
+    expect(qt?.verified).toBe(false);
+  });
+
   it("finds CMake package configs in package-specific subdirectories", async () => {
     const root = await fixture();
     const includeRoot = path.join(root, "include");

@@ -197,6 +197,21 @@ function createSearchRoots(options: NativeEvidenceProbeOptions): {
     ...splitPathList(env.DYLD_LIBRARY_PATH, platform)
   );
 
+  // *_DIR variables conventionally point at the directory containing the
+  // package's *Config.cmake file, not at its installation prefix.
+  configRoots.push(
+    ...splitPathList(env.OpenSSL_DIR, platform),
+    ...splitPathList(env.Boost_DIR, platform),
+    ...splitPathList(env.Eigen3_DIR, platform),
+    ...splitPathList(env.Qt6_DIR, platform),
+    ...splitPathList(env.Qt5_DIR, platform),
+    ...splitPathList(env.SDL2_DIR, platform),
+    ...splitPathList(env.CURL_DIR, platform),
+    ...splitPathList(env.Protobuf_DIR, platform),
+    ...splitPathList(env.ZLIB_DIR, platform),
+    ...splitPathList(env.SQLite3_DIR, platform)
+  );
+
   const prefixes = [
     ...splitPathList(env.CMAKE_PREFIX_PATH, platform),
     ...splitPathList(env.VCPKG_ROOT, platform),
