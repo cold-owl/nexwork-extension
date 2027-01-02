@@ -640,6 +640,7 @@ describe("OperationRegistry", () => {
           : path.join(venv, "bin", "python");
         await mkdir(path.dirname(python), { recursive: true });
         await writeFile(python, "fake");
+        if (process.platform !== "win32") await chmod(python, 0o755);
         if (manager === "pip") {
           await writeFile(path.join(root, "requirements.txt"), "example==1.0\n");
         } else if (manager === "uv") {
