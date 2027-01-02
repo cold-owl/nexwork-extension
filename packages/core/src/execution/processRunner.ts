@@ -152,9 +152,9 @@ const ALLOWED_ENV_OVERRIDES = [
 ] as const;
 
 const BLOCKED_ARGUMENTS_BY_EXECUTABLE: Readonly<Record<string, readonly string[]>> = {
-  node: ["-e", "--eval", "-p", "--print"],
-  nodejs: ["-e", "--eval", "-p", "--print"],
-  bun: ["-e", "--eval", "-p", "--print"],
+  node: ["-e", "--eval", "-p", "--print", "-r", "--require", "--import", "--loader", "--experimental-loader"],
+  nodejs: ["-e", "--eval", "-p", "--print", "-r", "--require", "--import", "--loader", "--experimental-loader"],
+  bun: ["-e", "--eval", "-p", "--print", "-r", "--require", "--preload"],
   python: ["-c"],
   python3: ["-c"],
   py: ["-c"],

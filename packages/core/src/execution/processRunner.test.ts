@@ -151,6 +151,21 @@ describe("ProcessRunner", () => {
       "node"
     )).toThrow();
     expect(() => validateArguments(
+      ["--require=./startup.cjs"],
+      blockedArgumentsForExecutable("node"),
+      "node"
+    )).toThrow();
+    expect(() => validateArguments(
+      ["--import", "./startup.mjs"],
+      blockedArgumentsForExecutable("node"),
+      "node"
+    )).toThrow();
+    expect(() => validateArguments(
+      ["--preload=./startup.js"],
+      blockedArgumentsForExecutable("bun"),
+      "bun"
+    )).toThrow();
+    expect(() => validateArguments(
       ["-cprint(1)"],
       blockedArgumentsForExecutable("python"),
       "python"
