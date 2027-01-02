@@ -154,7 +154,7 @@ const ALLOWED_ENV_OVERRIDES = [
 const BLOCKED_ARGUMENTS_BY_EXECUTABLE: Readonly<Record<string, readonly string[]>> = {
   node: ["-e", "--eval", "-p", "--print"],
   nodejs: ["-e", "--eval", "-p", "--print"],
-  bun: ["-e", "--eval"],
+  bun: ["-e", "--eval", "-p", "--print"],
   python: ["-c"],
   python3: ["-c"],
   py: ["-c"],
@@ -162,9 +162,9 @@ const BLOCKED_ARGUMENTS_BY_EXECUTABLE: Readonly<Record<string, readonly string[]
   sh: ["-c"],
   dash: ["-c"],
   zsh: ["-c"],
-  pwsh: ["-c", "-command", "-encodedcommand"],
-  powershell: ["-c", "-command", "-encodedcommand"],
-  cmd: ["/c"],
+  pwsh: ["-c", "-command", "-enc", "-encodedcommand"],
+  powershell: ["-c", "-command", "-enc", "-encodedcommand"],
+  cmd: ["/c", "/k"],
   ruby: ["-e"],
   perl: ["-e"],
   php: ["-r"],
@@ -234,7 +234,11 @@ export class ProcessRunner {
         nodeExecutable: this.options.nodeExecutable ?? process.execPath
       });
       const args = [...resolved.argsPrefix, ...request.args];
-      validateArguments(args, this.options.blockedArgumentPatterns ?? blockedArgumentsForExecutable(request.executable));
+      validateArguments(
+        args,
+        this.options.blockedArgumentPatterns ?? blockedArgumentsForExecutable(request.executable),
+        request.executable
+      );
       const result = await spawnProcess({
         executable: resolved.executable,
         args,
@@ -368,24 +372,63 @@ export async function validateWorkingDirectory(
 }
 
 export function blockedArgumentsForExecutable(executable: string): readonly string[] {
+  return BLOCKED_ARGUMENTS_BY_EXECUTABLE[normalizedExecutableName(executable)] ?? [];
+}
+
+function normalizedExecutableName(executable: string): string {
   const basename = executable.split(/[\\/]/u).filter(Boolean).at(-1) ?? executable;
-  const normalized = basename.toLowerCase().replace(/\.(?:exe|cmd|bat)$/u, "");
-  return BLOCKED_ARGUMENTS_BY_EXECUTABLE[normalized] ?? [];
+  return basename.toLowerCase().replace(/\.(?:exe|cmd|bat)$/u, "");
+}
+
+function isBlockedArgument(
+  argument: string,
+  pattern: string,
+  executableName: string
+): boolean {
+  const arg = argument.toLowerCase();
+  const blocked = pattern.toLowerCase();
+  if (arg === blocked) return true;
+
+  // Long option values may be attached with '=' or ':' instead of a separate token.
+  if (blocked.startsWith("--") &&
+      (arg.startsWith(`${blocked}=`) || arg.startsWith(`${blocked}:`))) {
+    return true;
+  }
+  if (blocked.startsWith("-") && !blocked.startsWith("--") && blocked.length === 2 &&
+      arg.startsWith(blocked) && arg.length > blocked.length) {
+    return true;
+  }
+  if (blocked.startsWith("/") && arg.startsWith(blocked) && arg.length > blocked.length) {
+    return true;
+  }
+
+  // POSIX shells accept grouped short options; -ic and -xc both contain -c.
+  const isPosixShell = ["bash", "sh", "dash", "zsh"].includes(executableName);
+  if (isPosixShell && blocked === "-c" && /^-[^-]*c/u.test(arg)) {
+    return true;
+  }
+  // PowerShell accepts abbreviated parameter names and ':'-attached values.
+  if (["pwsh", "powershell"].includes(executableName) &&
+      (arg.startsWith("-command:") || arg.startsWith("-encodedcommand:"))) {
+    return true;
+  }
+  return false;
 }
 
 export function validateArguments(
   args: readonly string[],
-  blockedPatterns: readonly string[] = []
+  blockedPatterns: readonly string[] = [],
+  executable = ""
 ): void {
   if (!Array.isArray(args) || args.some((arg) => typeof arg !== "string")) {
     throw new Error("Arguments must be an array of strings.");
   }
-  const blocked = new Set(blockedPatterns.map((pattern) => pattern.toLowerCase()));
+  const executableName = normalizedExecutableName(executable);
   for (const arg of args) {
     if (arg.includes("\0")) {
       throw new Error("Arguments cannot contain null bytes.");
     }
-    if (blocked.has(arg.toLowerCase())) {
+    if (blockedPatterns.some((pattern) => isBlockedArgument(arg, pattern, executableName))) {
       throw new Error(`Argument ${arg} is blocked by the process policy.`);
     }
   }

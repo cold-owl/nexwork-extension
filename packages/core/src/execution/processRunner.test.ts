@@ -130,12 +130,53 @@ describe("ProcessRunner", () => {
     expect(blockedArgumentsForExecutable("node.exe")).toContain("--eval");
     expect(blockedArgumentsForExecutable("python3")).toContain("-c");
     expect(blockedArgumentsForExecutable("C:\\Windows\\System32\\cmd.exe")).toContain("/c");
+    expect(blockedArgumentsForExecutable("cmd.exe")).toContain("/k");
     expect(blockedArgumentsForExecutable("gcc")).toEqual([]);
 
-    expect(() => validateArguments(["-e"], blockedArgumentsForExecutable("node"))).toThrow();
-    expect(() => validateArguments(["-c"], blockedArgumentsForExecutable("python"))).toThrow();
-    expect(() => validateArguments(["-c"], blockedArgumentsForExecutable("gcc"))).not.toThrow();
-    expect(() => validateArguments(["/C"], blockedArgumentsForExecutable("cmd.exe"))).toThrow();
+    expect(() => validateArguments(["-e"], blockedArgumentsForExecutable("node"), "node")).toThrow();
+    expect(() => validateArguments(["-c"], blockedArgumentsForExecutable("python"), "python")).toThrow();
+    expect(() => validateArguments(["-c"], blockedArgumentsForExecutable("gcc"), "gcc")).not.toThrow();
+    expect(() => validateArguments(["/C"], blockedArgumentsForExecutable("cmd.exe"), "cmd.exe")).toThrow();
+  });
+
+  it("blocks attached and grouped interpreter evaluation forms", () => {
+    expect(() => validateArguments(
+      ["-eprocess.exit(1)"],
+      blockedArgumentsForExecutable("node"),
+      "node"
+    )).toThrow();
+    expect(() => validateArguments(
+      ["--eval=process.exit(1)"],
+      blockedArgumentsForExecutable("node"),
+      "node"
+    )).toThrow();
+    expect(() => validateArguments(
+      ["-cprint(1)"],
+      blockedArgumentsForExecutable("python"),
+      "python"
+    )).toThrow();
+    expect(() => validateArguments(
+      ["-ic", "echo unsafe"],
+      blockedArgumentsForExecutable("bash"),
+      "bash"
+    )).toThrow();
+    expect(() => validateArguments(
+      ["/k", "echo unsafe"],
+      blockedArgumentsForExecutable("cmd.exe"),
+      "cmd.exe"
+    )).toThrow();
+    expect(() => validateArguments(
+      ["--experimental-strip-types"],
+      blockedArgumentsForExecutable("node"),
+      "node"
+    )).not.toThrow();
+  });
+
+  it("blocks PowerShell command abbreviations and attached values", () => {
+    const patterns = blockedArgumentsForExecutable("pwsh.exe");
+    expect(() => validateArguments(["-Command:Write-Output unsafe"], patterns, "pwsh.exe")).toThrow();
+    expect(() => validateArguments(["-EncodedCommand", "ZXZpbA=="], patterns, "pwsh.exe")).toThrow();
+    expect(() => validateArguments(["-NoLogo"], patterns, "pwsh.exe")).not.toThrow();
   });
 
   it("blocks evaluation arguments and working-directory traversal", async () => {
