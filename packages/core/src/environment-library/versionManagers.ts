@@ -371,19 +371,45 @@ export async function inspectVersionManagers(
         error: "Manager listing output was empty or did not match the expected read-only format."
       };
     }
-    const managedVersions = parseManagedToolVersions(definition.id, output);
+    let managedVersions = parseManagedToolVersions(definition.id, output);
+    let activeRustToolchain: string | undefined;
+    if (definition.id === "rustup") {
+      const active = await probe.probeOperation({
+        kind: "read-only-check",
+        executable: executablePath ?? definition.executable,
+        args: ["show", "active-toolchain"],
+        cwd: root
+      }, root, undefined, signal);
+      if (active.exitCode === 0 &&
+          (active.status === "available" || active.status === "unknown")) {
+        const firstToken = active.stdout.trim().split(/\s+/u)[0];
+        activeRustToolchain = firstToken ? version(firstToken) : undefined;
+      }
+      if (activeRustToolchain) {
+        managedVersions = managedVersions.map((item) =>
+          item.tool === "rust" && item.version === activeRustToolchain
+            ? { ...item, state: "selected" }
+            : item
+        );
+      }
+    }
     const emptySummary = definition.id === "asdf"
       ? `${definition.name} reported no selected versions.`
       : definition.id === "n"
         ? `${definition.name} reported no cached versions.`
         : `${definition.name} reported no installed versions.`;
+    const summary = managedVersions.length
+      ? definition.id === "rustup"
+        ? activeRustToolchain && managedVersions.some((item) => item.tool === "rust" && item.state === "selected")
+          ? `${definition.name} reports ${managedVersions.length} installed toolchain(s); the workspace-active toolchain is selected.`
+          : `${definition.name} reports ${managedVersions.length} installed toolchain(s); the active workspace toolchain could not be matched.`
+        : `${definition.name} reports ${managedVersions.length} managed version(s).`
+      : emptySummary;
     return {
       ...base,
       status: "available",
       managedVersions,
-      summary: managedVersions.length
-        ? `${definition.name} reports ${managedVersions.length} managed version(s).`
-        : emptySummary
+      summary
     };
   }, signal);
 }

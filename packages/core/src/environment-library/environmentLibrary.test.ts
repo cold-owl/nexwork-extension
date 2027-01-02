@@ -406,9 +406,11 @@ describe("EnvironmentLibrary", () => {
       const isMise = managerName === "mise";
       const stdout = request.args[0] === "--version"
         ? (isMise ? "mise 2025.12.0" : "rustup 1.28.2")
-        : (isMise
+        : isMise
           ? JSON.stringify({node:[{version:"22.14.0"}],python:[{version:"3.13.1"}]})
-          : "stable-x86_64-unknown-linux-gnu (default)");
+          : request.args[0] === "toolchain"
+            ? "stable-x86_64-unknown-linux-gnu (default)\nnightly-2025-01-01-x86_64-unknown-linux-gnu"
+            : "nightly-2025-01-01-x86_64-unknown-linux-gnu (overridden by '/workspace/rust-toolchain.toml')";
       return {
         status:"succeeded" as const, exitCode:0, stdout, stderr:"",
         resolvedExecutable:isMise?"/usr/bin/mise":"/usr/bin/rustup",
@@ -421,13 +423,20 @@ describe("EnvironmentLibrary", () => {
       expect.objectContaining({id:"mise",status:"available",version:"2025.12.0",managedVersions:expect.arrayContaining([
         {tool:"node",version:"22.14.0",state:"installed"},{tool:"python",version:"3.13.1",state:"installed"}
       ])}),
-      expect.objectContaining({id:"rustup",status:"available",managedVersions:[
-        {tool:"rust",version:"stable-x86_64-unknown-linux-gnu",state:"installed"}
-      ]})
+      expect.objectContaining({
+        id:"rustup",
+        status:"available",
+        summary: expect.stringContaining("workspace-active toolchain is selected"),
+        managedVersions:[
+          {tool:"rust",version:"stable-x86_64-unknown-linux-gnu",state:"installed"},
+          {tool:"rust",version:"nightly-2025-01-01-x86_64-unknown-linux-gnu",state:"selected"}
+        ]
+      })
     ]));
     expect(calls).toEqual(expect.arrayContaining([
       expect.objectContaining({executable:"/usr/bin/mise",args:["ls","--installed","--json"]}),
-      expect.objectContaining({executable:"/usr/bin/rustup",args:["toolchain","list"]})
+      expect.objectContaining({executable:"/usr/bin/rustup",args:["toolchain","list"]}),
+      expect.objectContaining({executable:"/usr/bin/rustup",args:["show","active-toolchain"]})
     ]));
     expect(calls.some(call=>call.args.includes("install")||call.args.includes("use"))).toBe(false);
     expect(maximumActiveManagerCommands).toBe(2);
