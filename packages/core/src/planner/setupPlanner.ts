@@ -1684,7 +1684,7 @@ function describeOperation(operation: SetupPlanAction["operation"]): string {
       return "No executable operation is performed.";
     case "managed-runtime-install":
       if (operation.manager === "mise") {
-        return `Installs exact ${operation.tool} ${operation.version} with mise using --no-config. It does not load project/global mise configuration, edit configuration files, run mise tasks/hooks, change the active shell selection or PATH. The fixed runtime command is independently verified after installation.`;
+        return `Installs exact ${operation.tool} ${operation.version} with mise using --no-config. It does not load project/global mise configuration, edit configuration files, run mise tasks/hooks, change the active shell selection or PATH. Verification uses MISE_AUTO_INSTALL=0 so a missing version cannot trigger another installer run.`;
       }
       if (operation.manager === "rustup") {
         return `Installs exact Rust ${operation.version} through the already-detected rustup manager after approval. Does not run project code, install plugins, change the default toolchain, or edit PATH. Post-install verification is required.`;
