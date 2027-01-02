@@ -611,6 +611,11 @@ describe("DependencyAnalyzer", () => {
       "  </ItemGroup>",
       "</Project>"
     ].join("\n"));
+    // A same-named Node package must not override the NuGet restored version.
+    await writeJson(path.join(root, "node_modules", "Newtonsoft.Json", "package.json"), {
+      name: "Newtonsoft.Json",
+      version: "99.0.0"
+    });
     await writeJson(path.join(root, "obj", "project.assets.json"), {
       version: 3,
       targets: {
@@ -632,6 +637,7 @@ describe("DependencyAnalyzer", () => {
       installedVersion: "13.0.1",
       status: "installed"
     });
+    expect(newtonsoft?.installedVersion).not.toBe("99.0.0");
     expect(serilog).toMatchObject({
       installedStatus: "unknown",
       status: "unknown"

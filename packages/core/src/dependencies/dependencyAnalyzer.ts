@@ -294,29 +294,31 @@ export class DependencyAnalyzer {
       requestedRanges[0] ?? "*",
       dependencyManager
     );
-    const nodePackage = nodeMetadata.get(normalizedName);
-    const pythonPackage = pythonMetadata.get(normalizedName);
-    const composerPackage = composerMetadata.get(normalizedName);
-    const nugetPackage = nugetMetadata.get(normalizedName);
-    const installedVersion = workspace?.version ?? nodePackage?.version ?? pythonPackage?.version ?? composerPackage?.version ?? nugetPackage?.version;
+    const isNodeManager = ["npm", "pnpm", "yarn", "bun"].includes(dependencyManager);
+    const isPythonManager = ["pip", "uv", "poetry", "pipenv"].includes(dependencyManager);
+    const isComposerManager = dependencyManager === "composer";
+    const isNugetManager = dependencyManager === "nuget";
+    const nodePackage = isNodeManager ? nodeMetadata.get(normalizedName) : undefined;
+    const pythonPackage = isPythonManager ? pythonMetadata.get(normalizedName) : undefined;
+    const composerPackage = isComposerManager ? composerMetadata.get(normalizedName) : undefined;
+    const nugetPackage = isNugetManager ? nugetMetadata.get(normalizedName) : undefined;
+    const installedVersion = workspace?.version ??
+      nodePackage?.version ??
+      pythonPackage?.version ??
+      composerPackage?.version ??
+      nugetPackage?.version;
     const installedStatus = workspace
       ? workspace.version ? "installed" : "unknown"
-      : nodePackage
-        ? nodePackage.version ? "installed" : "unknown"
-        : pythonPackage
-          ? pythonPackage.version ? "installed" : "unknown"
-          : composerPackage
-            ? composerPackage.version ? "installed" : "unknown"
-            : nugetPackage
-              ? nugetPackage.version ? "installed" : "unknown"
-              : dependencyManager === "npm" || dependencyManager === "pnpm" ||
-              dependencyManager === "yarn" || dependencyManager === "bun"
-            ? "missing"
-            : dependencyManager === "pip" || dependencyManager === "uv" ||
-                  dependencyManager === "poetry" || dependencyManager === "pipenv"
-                ? input.pythonEnvironmentStatus === "available"
-                  ? pythonPackage ? "installed" : "missing"
-                  : "unknown"
+      : isNodeManager
+        ? nodePackage ? nodePackage.version ? "installed" : "unknown" : "missing"
+        : isPythonManager
+          ? input.pythonEnvironmentStatus === "available"
+            ? pythonPackage ? pythonPackage.version ? "installed" : "unknown" : "missing"
+            : "unknown"
+          : isComposerManager
+            ? composerPackage ? composerPackage.version ? "installed" : "unknown" : "unknown"
+            : isNugetManager
+              ? nugetPackage ? nugetPackage.version ? "installed" : "unknown" : "unknown"
               : "unknown";
     const lockfileStatus = workspace
       ? "unknown"
@@ -346,8 +348,8 @@ export class DependencyAnalyzer {
       input,
       nodePackage,
       pythonPackage,
-      nodeMetadata,
-      pythonMetadata,
+      isNodeManager ? nodeMetadata : new Map<string, InstalledNodePackage>(),
+      isPythonManager ? pythonMetadata : new Map<string, InstalledPythonPackage>(),
       workspacePackages,
       normalizedName
     );
