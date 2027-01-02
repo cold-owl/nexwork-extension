@@ -131,6 +131,24 @@ describe("managed runtime install command", () => {
       executable: "uv",
       args: ["run", "--no-project", "--no-sync", "--no-python-downloads", "--no-config", "--no-env-file", "--managed-python", "--python", "3.12.8", "--", "python", "--version"]
     });
+    expect(buildManagedRuntimeInstallCommand({
+      entryId: "runtime.node", manager: "mise", tool: "node", version: "22.14.0"
+    })).toEqual({ executable: "mise", args: ["--no-config", "install", "node@22.14.0"] });
+    expect(buildManagedRuntimeVerificationCommand({
+      entryId: "runtime.node", manager: "mise", tool: "node", version: "22.14.0"
+    })).toEqual({
+      executable: "mise",
+      args: ["--no-config", "exec", "node@22.14.0", "--", "node", "--version"]
+    });
+    expect(buildManagedRuntimeInstallCommand({
+      entryId: "runtime.python", manager: "mise", tool: "python", version: "3.12.8"
+    })).toEqual({ executable: "mise", args: ["--no-config", "install", "python@3.12.8"] });
+    expect(buildManagedRuntimeVerificationCommand({
+      entryId: "runtime.rust", manager: "mise", tool: "rust", version: "1.88.0"
+    })).toEqual({
+      executable: "mise",
+      args: ["--no-config", "exec", "rust@1.88.0", "--", "rustc", "--version"]
+    });
     expect(() => buildManagedRuntimeInstallCommand({
       entryId: "runtime.rust", manager: "rustup", tool: "rust", version: "stable"
     })).toThrow(/exact stable semantic version/);
@@ -273,6 +291,39 @@ describe("OperationRegistry", () => {
     expect(result.commandCompleted).toBe(true);
     expect(result.verificationStatus).toBe("verified");
     expect(result.verificationDetails).toContain("no global Python alias or PATH entry was created");
+  });
+
+  it("installs and verifies an exact mise runtime without loading config or selecting a default", async () => {
+    const root = await fixture();
+    const commands = await commandDirectory(root);
+    await fakeCommand(commands, "mise", `
+      const args = process.argv.slice(2);
+      if (args.join(" ") === "--no-config install node@22.14.0") {
+        process.stdout.write("installed");
+      } else if (args.join(" ") === "--no-config ls --installed --json") {
+        process.stdout.write(JSON.stringify({ node: [{ version: "22.14.0" }] }));
+      } else if (args.join(" ") === "--no-config exec node@22.14.0 -- node --version") {
+        process.stdout.write("v22.14.0");
+      } else {
+        process.exit(9);
+      }
+    `);
+    const setupAction = action(root, {
+      kind: "managed-runtime-install",
+      entryId: "runtime.node",
+      manager: "mise",
+      tool: "node",
+      version: "22.14.0",
+      cwd: root
+    });
+    const result = await new OperationRegistry().execute(
+      setupAction.operation,
+      registryContext(root, runner(root, commands, ["mise"]), setupAction)
+    );
+    expect(result.status).toBe("succeeded");
+    expect(result.commandCompleted).toBe(true);
+    expect(result.verificationStatus).toBe("verified");
+    expect(result.verificationDetails).toContain("active shell version and PATH were not changed");
   });
 
   it("fails Node.js verification if fnm executes a different runtime version", async () => {
