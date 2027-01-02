@@ -674,6 +674,69 @@ describe("EnvironmentLibrary", () => {
     ].includes(call.args[1] ?? ""))).toBe(false);
   });
 
+  it("recognizes NVM for Windows when its manager version command is unavailable", async () => {
+    const root = await fixture();
+    const scan = await new WorkspaceScanner().scan(root);
+    const executablePath = path.join(root, "tools", "nvm.exe");
+    const inventory = buildEnvironmentInventory(scan, undefined, {
+      scannedDirectories: 1,
+      scannedFiles: 1,
+      truncated: false,
+      observations: [{
+        name: "nvm.exe",
+        source: "executable",
+        location: executablePath,
+        pathOrder: 0,
+        extensionOrder: 0
+      }],
+      warnings: []
+    });
+    const calls: Array<{ executable: string; args: readonly string[] }> = [];
+    const fake = {
+      run: async (request: { executable: string; args: readonly string[] }) => {
+        calls.push(request);
+        const versionCommand = request.args[0] === "version";
+        return {
+          status: versionCommand ? "failed" as const : "succeeded" as const,
+          exitCode: versionCommand ? 1 : 0,
+          stdout: versionCommand
+            ? "Unknown command: version"
+            : "* 24.1.0 (default)\n  22.14.0",
+          stderr: "",
+          resolvedExecutable: executablePath,
+          durationMs: 1,
+          startedAt: new Date(0).toISOString(),
+          finishedAt: new Date(1).toISOString(),
+          timedOut: false,
+          cancelled: false,
+          stdoutTruncated: false,
+          stderrTruncated: false,
+          ...(versionCommand ? { error: "Unsupported manager subcommand." } : {})
+        };
+      }
+    } as unknown as ProcessRunner;
+
+    const report = await probeEnvironmentInventory(
+      inventory,
+      new EnvironmentLibrary(),
+      new ToolchainProbe({ processRunner: fake }),
+      "windows"
+    );
+
+    expect(report.versionManagers?.[0]).toMatchObject({
+      id: "nvm-windows",
+      status: "available",
+      resolvedExecutable: executablePath,
+      managedVersions: [
+        { tool: "node", version: "24.1.0", state: "selected" },
+        { tool: "node", version: "22.14.0", state: "installed" }
+      ]
+    });
+    expect(report.versionManagers?.[0]?.version).toBeUndefined();
+    expect(report.versionManagers?.[0]?.error).toBeUndefined();
+    expect(calls.map((call) => call.args)).toEqual([["version"], ["list"]]);
+  });
+
   it("recognises and probes version-suffixed Python executables at their exact paths", async () => {
     const root = await fixture();
     await writeFile(path.join(root, "main.py"), "print('fixture')\\n");

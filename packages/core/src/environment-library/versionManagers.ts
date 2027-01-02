@@ -264,9 +264,15 @@ export async function inspectVersionManagers(
       summary: managerProbe.status === "available"
         ? definition.description
         : `${definition.name} version probe reported ${managerProbe.status}.`,
-      ...(managerProbe.error ? { error: managerProbe.error } : {})
+      // An unknown/unparseable version does not prove the manager is absent.
+      // The fixed local listing command below can independently verify it.
+      ...(managerProbe.status !== "unknown" && managerProbe.error
+        ? { error: managerProbe.error }
+        : {})
     };
-    if (managerProbe.status !== "available") return base;
+    if (managerProbe.status !== "available" && managerProbe.status !== "unknown") {
+      return base;
+    }
 
     const listing = await probe.probeOperation({
       kind: "read-only-check",
@@ -300,6 +306,7 @@ export async function inspectVersionManagers(
       : `${definition.name} reported no installed versions.`;
     return {
       ...base,
+      status: "available",
       managedVersions,
       summary: managedVersions.length
         ? `${definition.name} reports ${managedVersions.length} managed version(s).`
