@@ -2,7 +2,11 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { linuxMultiarchTriplet, probeNativeDevelopmentEvidence } from "./nativeEvidence.js";
+import {
+  linuxMultiarchTriplet,
+  probeNativeDevelopmentEvidence,
+  windowsSdkLibraryArchitecture
+} from "./nativeEvidence.js";
 
 const temporaryDirectories: string[] = [];
 
@@ -25,6 +29,14 @@ describe("native development artifact evidence", () => {
     expect(linuxMultiarchTriplet("arm")).toBe("arm-linux-gnueabihf");
     expect(linuxMultiarchTriplet("ia32")).toBe("i386-linux-gnu");
     expect(linuxMultiarchTriplet("riscv64")).toBeUndefined();
+  });
+
+  it("maps Windows SDK library directories only for known host architectures", () => {
+    expect(windowsSdkLibraryArchitecture("x64")).toBe("x64");
+    expect(windowsSdkLibraryArchitecture("ia32")).toBe("x86");
+    expect(windowsSdkLibraryArchitecture("arm64")).toBe("arm64");
+    expect(windowsSdkLibraryArchitecture("arm")).toBe("arm");
+    expect(windowsSdkLibraryArchitecture("riscv64")).toBeUndefined();
   });
 
   it("reports headers and link metadata without claiming a successful compile or link", async () => {
@@ -204,9 +216,36 @@ describe("native development artifact evidence", () => {
     const sdk = evidence[0];
 
     expect(sdk?.status, JSON.stringify({ sdk, root, include, lib, version })).toBe("headers-and-link-metadata");
-    expect(sdk?.packageConfigs).toContain(path.join(include, "WindowsTargetPlatformVersion.txt"));
+    expect(sdk?.versionFiles).toContain(path.join(include, "WindowsTargetPlatformVersion.txt"));
+    expect(sdk?.packageConfigs).toEqual([]);
     expect(sdk?.libraries).toHaveLength(2);
     expect(sdk?.verified).toBe(false);
+  });
+
+  it.skipIf(process.platform !== "win32")("does not assume x64 SDK libraries for an unknown Windows architecture", async () => {
+    const root = await fixture();
+    const version = "10.0.26100.0";
+    const include = path.join(root, "Include", version);
+    const lib = path.join(root, "Lib", version);
+    await mkdir(path.join(include, "um"), { recursive: true });
+    await mkdir(path.join(lib, "um", "x64"), { recursive: true });
+    await writeFile(path.join(include, "um", "Windows.h"), "");
+    await writeFile(path.join(include, "WindowsTargetPlatformVersion.txt"), version);
+    await writeFile(path.join(lib, "um", "x64", "kernel32.lib"), "");
+
+    const evidence = await probeNativeDevelopmentEvidence({
+      platform: "windows",
+      architecture: "riscv64",
+      environment: { WindowsSdkDir: root, WindowsSDKVersion: version },
+      includeStandardRoots: false,
+      entryIds: ["sdk.windows"]
+    });
+    const sdk = evidence[0];
+
+    expect(sdk?.status).toBe("headers-only");
+    expect(sdk?.libraries).toEqual([]);
+    expect(sdk?.versionFiles).toContain(path.join(include, "WindowsTargetPlatformVersion.txt"));
+    expect(sdk?.summary).toContain("no matching library or package metadata");
   });
 
   it("honours cancellation before searching native roots", async () => {

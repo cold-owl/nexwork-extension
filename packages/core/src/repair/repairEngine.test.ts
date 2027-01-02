@@ -1029,6 +1029,7 @@ describe("requirement extraction", () => {
         headers: ["/usr/include/openssl/ssl.h"],
         libraries: [],
         packageConfigs: [],
+        versionFiles: [],
         summary: "Header files were found, but no matching library or package metadata was found.",
         verified: false as const
       }]

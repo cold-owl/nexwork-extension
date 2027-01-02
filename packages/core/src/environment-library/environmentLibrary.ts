@@ -838,7 +838,9 @@ export async function probeEnvironmentInventory(
     : [];
   for (const item of nativeEvidence.filter((candidate) =>
     workspaceNativeEntryIds.has(candidate.entryId) &&
-    (candidate.status === "headers-only" || candidate.status === "link-metadata-only")
+    (candidate.status === "headers-only" ||
+      candidate.status === "link-metadata-only" ||
+      candidate.status === "version-marker-only")
   )) {
     warnings.push(`${item.entryName}: ${item.summary}`);
   }

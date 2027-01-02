@@ -29,6 +29,7 @@ interface NativeEvidenceProfile {
   headers: readonly string[];
   libraries?: readonly string[];
   packageConfigs?: readonly string[];
+  versionFiles?: readonly string[];
 }
 
 const PROFILES: readonly NativeEvidenceProfile[] = [
@@ -106,7 +107,7 @@ const PROFILES: readonly NativeEvidenceProfile[] = [
     platforms: ["windows"],
     headers: ["Windows.h", "stdio.h", "sal.h"],
     libraries: ["kernel32.lib", "onecore.lib"],
-    packageConfigs: ["WindowsTargetPlatformVersion.txt"]
+    versionFiles: ["WindowsTargetPlatformVersion.txt"]
   }
 ];
 
@@ -132,6 +133,16 @@ export function linuxMultiarchTriplet(architecture: string): string | undefined 
     case "arm64": return "aarch64-linux-gnu";
     case "arm": return "arm-linux-gnueabihf";
     case "ia32": return "i386-linux-gnu";
+    default: return undefined;
+  }
+}
+
+export function windowsSdkLibraryArchitecture(architecture: string): string | undefined {
+  switch (architecture) {
+    case "x64": return "x64";
+    case "ia32": return "x86";
+    case "arm64": return "arm64";
+    case "arm": return "arm";
     default: return undefined;
   }
 }
@@ -229,7 +240,7 @@ function createSearchRoots(options: NativeEvidenceProbeOptions): {
       : undefined;
     const sdkInclude = pathImpl.join(env.WindowsSdkDir, "Include", ...(sdkVersion ? [sdkVersion] : []));
     const sdkLib = pathImpl.join(env.WindowsSdkDir, "Lib", ...(sdkVersion ? [sdkVersion] : []));
-    const sdkArch = arch === "arm64" ? "arm64" : arch === "ia32" ? "x86" : "x64";
+    const sdkArch = windowsSdkLibraryArchitecture(arch);
     includeRoots.push(
       pathImpl.join(sdkInclude, "um"),
       pathImpl.join(sdkInclude, "shared"),
@@ -237,11 +248,13 @@ function createSearchRoots(options: NativeEvidenceProbeOptions): {
       pathImpl.join(sdkInclude, "winrt"),
       pathImpl.join(sdkInclude, "cppwinrt")
     );
-    libraryRoots.push(
-      pathImpl.join(sdkLib, "um", sdkArch),
-      pathImpl.join(sdkLib, "ucrt", sdkArch),
-      pathImpl.join(sdkLib, "onecore", sdkArch)
-    );
+    if (sdkArch) {
+      libraryRoots.push(
+        pathImpl.join(sdkLib, "um", sdkArch),
+        pathImpl.join(sdkLib, "ucrt", sdkArch),
+        pathImpl.join(sdkLib, "onecore", sdkArch)
+      );
+    }
     configRoots.push(sdkInclude);
   }
 
@@ -362,7 +375,8 @@ async function findPackageConfigs(
 function summarize(
   headers: readonly string[],
   libraries: readonly string[],
-  packageConfigs: readonly string[]
+  packageConfigs: readonly string[],
+  versionFiles: readonly string[]
 ): { status: NativeDevelopmentEvidenceStatus; summary: string } {
   const linkMetadataFound = libraries.length > 0 || packageConfigs.length > 0;
   if (headers.length > 0 && linkMetadataFound) {
@@ -374,7 +388,9 @@ function summarize(
   if (headers.length > 0) {
     return {
       status: "headers-only",
-      summary: "Header files were found, but no matching library or package metadata was found in the searched roots."
+      summary: versionFiles.length > 0
+        ? "Header files and an SDK version marker were found, but no matching library or package metadata was found in the searched roots."
+        : "Header files were found, but no matching library or package metadata was found in the searched roots."
     };
   }
   if (linkMetadataFound) {
@@ -383,9 +399,15 @@ function summarize(
       summary: "Library or package metadata was found, but no matching headers were found in the searched roots."
     };
   }
+  if (versionFiles.length > 0) {
+    return {
+      status: "version-marker-only",
+      summary: "An SDK version marker was found, but no matching headers or link metadata were found in the searched roots."
+    };
+  }
   return {
     status: "not-found",
-    summary: "No known header, library or package metadata files were found in the bounded standard search roots."
+    summary: "No known header, library, package metadata or SDK version marker files were found in the bounded search roots."
   };
 }
 
@@ -412,12 +434,13 @@ export async function probeNativeDevelopmentEvidence(
   const results = [];
   for (const profile of profiles) {
     throwIfAborted(options.signal, "Native evidence scan cancelled.");
-    const [headers, libraries, packageConfigs] = await Promise.all([
+    const [headers, libraries, packageConfigs, versionFiles] = await Promise.all([
       findFiles(roots.includeRoots, profile.headers, platform, options.signal),
       findFiles(roots.libraryRoots, profile.libraries ?? [], platform, options.signal),
-      findPackageConfigs([...roots.configRoots, ...roots.libraryRoots], profile.packageConfigs ?? [], platform, options.signal)
+      findPackageConfigs([...roots.configRoots, ...roots.libraryRoots], profile.packageConfigs ?? [], platform, options.signal),
+      findFiles([...roots.configRoots, ...roots.includeRoots], profile.versionFiles ?? [], platform, options.signal)
     ]);
-    const result = summarize(headers, libraries, packageConfigs);
+    const result = summarize(headers, libraries, packageConfigs, versionFiles);
     results.push({
       entryId: profile.entryId,
       entryName: profile.entryName,
@@ -425,6 +448,7 @@ export async function probeNativeDevelopmentEvidence(
       headers,
       libraries,
       packageConfigs,
+      versionFiles,
       summary: result.summary,
       verified: false as const
     });
