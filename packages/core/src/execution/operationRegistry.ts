@@ -1331,18 +1331,18 @@ function isErrorCode(error: unknown, code: string): boolean {
 
 const managedRuntimeInstallDefinition: OperationDefinition = {
   identifier: "managed-runtime-install",
-  inputSchema: "rustup/rust exact Rust version, fnm/node exact Node.js version, or uv/python exact Python version, cwd",
+  inputSchema: "rustup/rust, fnm/node, uv/python, or mise exact stable runtime version, cwd",
   validate: (operation) => {
     if (operation.kind !== "managed-runtime-install" ||
         typeof operation.cwd !== "string" ||
         !isExactManagedRuntimeVersion(operation.version)) return false;
     switch (operation.entryId) {
       case "runtime.rust":
-        return operation.manager === "rustup" && operation.tool === "rust";
+        return (operation.manager === "rustup" || operation.manager === "mise") && operation.tool === "rust";
       case "runtime.node":
-        return operation.manager === "fnm" && operation.tool === "node";
+        return (operation.manager === "fnm" || operation.manager === "mise") && operation.tool === "node";
       case "runtime.python":
-        return operation.manager === "uv" && operation.tool === "python";
+        return (operation.manager === "uv" || operation.manager === "mise") && operation.tool === "python";
       default:
         return false;
     }
@@ -1399,7 +1399,9 @@ const managedRuntimeInstallDefinition: OperationDefinition = {
       ? ["toolchain", "list"]
       : operation.manager === "uv"
         ? ["python", "list", "--only-installed", "--managed-python", "--no-config", "--output-format", "json"]
-        : ["list"];
+        : operation.manager === "mise"
+          ? ["--no-config", "ls", "--installed", "--json"]
+          : ["list"];
     const listing = await processRunner.run({
       executable: operation.manager,
       args: listingArgs,
