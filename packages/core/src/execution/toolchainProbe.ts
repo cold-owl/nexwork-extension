@@ -286,7 +286,7 @@ export function parseVersionOutput(tool: string, output: string): string | undef
     clojure: /Clojure CLI version\s+([0-9]+(?:\.[0-9]+)+)/iu,
     lein: /Leiningen\s+([0-9]+(?:\.[0-9]+)+)/iu,
     rebar3: /rebar\s+([0-9]+(?:\.[0-9]+)+)/iu,
-    erl: /emulator version\\s+([0-9]+(?:\\.[0-9]+)+)/iu,
+    erl: /emulator version\s+([0-9]+(?:\.[0-9]+)+)/iu,
     julia: /^julia version\s+([0-9]+(?:\.[0-9]+)+)/imu,
   };
   const match = patterns[tool]?.exec(output);
