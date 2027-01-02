@@ -1268,10 +1268,9 @@ describe("requirement extraction", () => {
     expect(byId.get("package-manager.nimble")?.provenance).toEqual([
       expect.objectContaining({ manifestKind: "nimble", location: path.join(root, "sample.nimble") })
     ]);
-    expect(byId.get("package-manager.opam")?.provenance).toEqual(expect.arrayContaining([
-      expect.objectContaining({ manifestKind: "ocaml-dune", location: path.join(root, "dune-project") }),
+    expect(byId.get("package-manager.opam")?.provenance).toEqual([
       expect.objectContaining({ manifestKind: "ocaml-opam", location: path.join(root, "project.opam") })
-    ]));
+    ]);
     expect(byId.get("package-manager.rebar3")?.provenance).toEqual(expect.arrayContaining([
       expect.objectContaining({ manifestKind: "erlang-rebar", location: path.join(root, "rebar.config") }),
       expect.objectContaining({ manifestKind: "erlang-rebar", location: path.join(root, "rebar.lock") })
@@ -1283,7 +1282,12 @@ describe("requirement extraction", () => {
     ]));
     expect(byId.get("build.zig")?.category).toBe("build-system");
     expect(byId.get("build.dune")?.category).toBe("build-system");
-    expect(byId.get("language.zig")?.optional).toBe(true);
+    for (const entryId of [
+      "language.zig", "language.nim", "language.ocaml", "language.clojure",
+      "language.julia", "language.scala", "language.elixir", "language.haskell"
+    ]) {
+      expect(byId.get(entryId)?.optional, entryId).toBe(false);
+    }
   });
 
   it("infers required runtimes from source-only project languages", async () => {
