@@ -107,8 +107,19 @@ function isRecognizedListingOutput(id: string, output: string): boolean {
       return false;
     }
     if (id === "uv") {
-      return Array.isArray(data) ||
-        (isRecord(data) && Array.isArray(data.interpreters));
+      const rows = Array.isArray(data)
+        ? data
+        : isRecord(data) && Array.isArray(data.interpreters)
+          ? data.interpreters
+          : undefined;
+      return rows !== undefined && (
+        rows.length === 0 ||
+        rows.every((row) =>
+          isRecord(row) &&
+          typeof row.implementation === "string" &&
+          typeof row.version === "string"
+        )
+      );
     }
     if (Array.isArray(data)) {
       return data.length === 0 || data.some((row) =>
@@ -123,9 +134,14 @@ function isRecognizedListingOutput(id: string, output: string): boolean {
   const lines = trimmed.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean);
   switch (id) {
     case "asdf":
-      return lines.some((line) =>
-        /no version set|not installed/iu.test(line) || /^\S+\s+\S+/u.test(line)
-      );
+      return lines.some((line) => {
+        if (/no version set|not installed/iu.test(line)) return true;
+        const [plugin, selected] = line.split(/\s+/u);
+        return tool(plugin) !== undefined && (
+          version(selected) !== undefined ||
+          /^(?:system|latest|none)$/iu.test(selected ?? "")
+        );
+      });
     case "fnm":
       return lines.some((line) => /\bv?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\b/u.test(line));
     case "pyenv":

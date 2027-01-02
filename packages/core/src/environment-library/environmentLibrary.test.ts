@@ -420,13 +420,22 @@ describe("EnvironmentLibrary", () => {
       scannedDirectories: 1,
       scannedFiles: 1,
       truncated: false,
-      observations: [{
-        name: "mise.cmd",
-        source: "executable",
-        location: shimPath,
-        pathOrder: 0,
-        extensionOrder: 0
-      }],
+      observations: [
+        {
+          name: "mise.cmd",
+          source: "executable",
+          location: shimPath,
+          pathOrder: 0,
+          extensionOrder: 1
+        },
+        {
+          name: "mise.exe",
+          source: "executable",
+          location: path.join(root, "later", "mise.exe"),
+          pathOrder: 1,
+          extensionOrder: 0
+        }
+      ],
       warnings: []
     });
     const calls: Array<{ executable: string; args: readonly string[] }> = [];
@@ -532,6 +541,60 @@ describe("EnvironmentLibrary", () => {
       status: "unknown",
       managedVersions: [],
       summary: expect.stringContaining("unrecognized listing output")
+    });
+  });
+
+  it("does not treat generic asdf headings as an empty installed inventory", async () => {
+    const root = await fixture();
+    const scan = await new WorkspaceScanner().scan(root);
+    const inventory = buildEnvironmentInventory(scan, undefined, {
+      scannedDirectories: 1,
+      scannedFiles: 1,
+      truncated: false,
+      observations: [{
+        name: "asdf",
+        source: "executable",
+        location: "/usr/bin/asdf",
+        pathOrder: 0,
+        extensionOrder: 0
+      }],
+      warnings: []
+    });
+    let listingOutput = "Name Version Source";
+    const fake = {
+      run: async (request: { executable: string; args: readonly string[] }) => ({
+        status: "succeeded" as const,
+        exitCode: 0,
+        stdout: request.args[0] === "version" ? "asdf 0.16.5" : listingOutput,
+        stderr: "",
+        resolvedExecutable: "/usr/bin/asdf",
+        durationMs: 1,
+        startedAt: new Date(0).toISOString(),
+        finishedAt: new Date(1).toISOString(),
+        timedOut: false,
+        cancelled: false,
+        stdoutTruncated: false,
+        stderrTruncated: false
+      })
+    } as unknown as ProcessRunner;
+
+    const probe = new ToolchainProbe({ processRunner: fake });
+    const unknown = await probeEnvironmentInventory(
+      inventory, new EnvironmentLibrary(), probe, "linux"
+    );
+    expect(unknown.versionManagers?.[0]).toMatchObject({
+      status: "unknown",
+      summary: expect.stringContaining("unrecognized listing output")
+    });
+
+    listingOutput = "nodejs system /workspace/.tool-versions";
+    const systemFallback = await probeEnvironmentInventory(
+      inventory, new EnvironmentLibrary(), probe, "linux"
+    );
+    expect(systemFallback.versionManagers?.[0]).toMatchObject({
+      status: "available",
+      managedVersions: [],
+      summary: "asdf reported no selected versions."
     });
   });
 
