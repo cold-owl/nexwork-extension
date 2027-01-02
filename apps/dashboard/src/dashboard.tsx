@@ -23,6 +23,7 @@ declare const acquireVsCodeApi: () => {
     | { type: "cancel-scan" }
     | { type: "exclude-action"; planId: string; actionId: string }
     | { type: "include-action"; planId: string; actionId: string }
+    | { type: "set-optional-actions-excluded"; planId: string; excluded: boolean }
     | { type: "approve-and-run"; planId: string }
     | { type: "cancel-execution" }): void;
 };
@@ -117,6 +118,16 @@ function Dashboard(): ReactElement {
   const includeAction = (actionId: string): void => {
     if (plan) {
       vscode.postMessage({ type: "include-action", planId: plan.id, actionId });
+    }
+  };
+
+  const setOptionalActionsExcluded = (excluded: boolean): void => {
+    if (plan) {
+      vscode.postMessage({
+        type: "set-optional-actions-excluded",
+        planId: plan.id,
+        excluded
+      });
     }
   };
 
@@ -230,6 +241,9 @@ function Dashboard(): ReactElement {
   const actionGroups = plan
     ? groupSetupActions(plan.actions)
     : { changes: [], checks: [], excluded: [] };
+  const optionalActions = plan?.actions.filter((action) => action.optional && action.excludable) ?? [];
+  const allOptionalActionsExcluded = optionalActions.length > 0 &&
+    optionalActions.every((action) => action.excluded);
   const recentHistory = history.slice(-20).reverse();
 
   return (
@@ -926,6 +940,17 @@ function Dashboard(): ReactElement {
                 </details>
               )}
               <div className="execution-controls" role="group" aria-label="Apply reviewed setup">
+                {optionalActions.length > 0 && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => setOptionalActionsExcluded(!allOptionalActionsExcluded)}
+                    disabled={executing || scanning || plan.stale}
+                    aria-label={allOptionalActionsExcluded ? "Restore all optional actions" : "Skip all optional actions"}
+                  >
+                    {allOptionalActionsExcluded ? "Restore optional actions" : `Skip all optional (${optionalActions.length})`}
+                  </button>
+                )}
                 <span className="muted-summary">{plan.summary.includedActions} actions selected</span>
                 <button
                   type="button"

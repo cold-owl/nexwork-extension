@@ -10,10 +10,24 @@ describe("webview protocol", () => {
     expect(isWebviewMessage({ type: "cancel-scan" })).toBe(true);
     expect(isWebviewMessage({ type: "exclude-action", planId: "plan", actionId: "action" })).toBe(true);
     expect(isWebviewMessage({ type: "include-action", planId: "plan", actionId: "action" })).toBe(true);
+    expect(isWebviewMessage({
+      type: "set-optional-actions-excluded",
+      planId: "plan",
+      excluded: true
+    })).toBe(true);
   });
 
   it("rejects malformed and obsolete execution messages", () => {
     expect(isWebviewMessage({ type: "approve-and-run" })).toBe(false);
+    expect(isWebviewMessage({
+      type: "set-optional-actions-excluded",
+      planId: "plan",
+      excluded: "true"
+    })).toBe(false);
+    expect(isWebviewMessage({
+      type: "set-optional-actions-excluded",
+      excluded: true
+    })).toBe(false);
     expect(isWebviewMessage({ type: "approve-action", planId: "plan", actionId: "action" })).toBe(false);
     expect(isWebviewMessage({ type: "start-execution", planId: "plan" })).toBe(false);
     expect(isWebviewMessage({ type: "run-preflight", planId: "plan" })).toBe(false);

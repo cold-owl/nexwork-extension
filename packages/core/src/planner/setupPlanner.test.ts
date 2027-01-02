@@ -398,6 +398,37 @@ describe("SetupPlanner", () => {
       .find((item) => item.id === lockfile?.id)?.excluded).toBe(false);
   });
 
+  it("bulk-excludes and restores only actions marked optional and excludable", async () => {
+    const root = await fixture();
+    await writeJson(path.join(root, "package.json"), {
+      packageManager: "npm@10",
+      dependencies: { missing: "^1" }
+    });
+    const input = await analyze(root);
+    const planner = new SetupPlanner({ now: fixedNow });
+    const plan = planner.generatePlan(input.scanReport, input.dependencyAnalysis);
+    const optionalIds = plan.actions
+      .filter((item) => item.optional && item.excludable)
+      .map((item) => item.id);
+    const protectedIds = plan.actions
+      .filter((item) => !item.optional || !item.excludable)
+      .map((item) => item.id);
+
+    expect(optionalIds.length).toBeGreaterThan(0);
+    const excluded = planner.setOptionalActionsExcluded(plan.id, true);
+    expect(excluded?.actions.filter((item) => optionalIds.includes(item.id))
+      .every((item) => item.excluded)).toBe(true);
+    expect(excluded?.actions.filter((item) => protectedIds.includes(item.id))
+      .every((item) => !item.excluded)).toBe(true);
+    expect(excluded?.summary.excludedActions).toBe(optionalIds.length);
+
+    const restored = planner.setOptionalActionsExcluded(plan.id, false);
+    expect(restored?.actions.filter((item) => optionalIds.includes(item.id))
+      .every((item) => !item.excluded)).toBe(true);
+    expect(restored?.summary.excludedActions).toBe(0);
+    expect(planner.setOptionalActionsExcluded("missing-plan", true)).toBeUndefined();
+  });
+
   it("detects cycles, impossible prerequisites, duplicates and contradictions", () => {
     const cycleA = action("a", "verify-runtime", ["b"]);
     const cycleB = action("b", "verify-package-manager", ["a"]);

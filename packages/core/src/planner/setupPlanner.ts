@@ -157,6 +157,24 @@ export class SetupPlanner {
     return plan;
   }
 
+  setOptionalActionsExcluded(planId: string, excluded: boolean): SetupPlan | undefined {
+    const plan = this.plans.get(planId);
+    if (!plan) {
+      return undefined;
+    }
+    let changed = false;
+    for (const action of plan.actions) {
+      if (action.optional && action.excludable && action.excluded !== excluded) {
+        action.excluded = excluded;
+        changed = true;
+      }
+    }
+    if (changed) {
+      recomputePlan(plan);
+    }
+    return plan;
+  }
+
   getPlanState(planId: string): string | undefined {
     return this.plans.get(planId)?.stateFingerprint;
   }

@@ -4,6 +4,7 @@ export type WebviewMessage =
   | { type: "cancel-scan" }
   | { type: "exclude-action"; planId: string; actionId: string }
   | { type: "include-action"; planId: string; actionId: string }
+  | { type: "set-optional-actions-excluded"; planId: string; excluded: boolean }
   | { type: "approve-and-run"; planId: string }
   | { type: "cancel-execution" }
 ;
@@ -33,6 +34,9 @@ export function isWebviewMessage(value: unknown): value is WebviewMessage {
   if (value.type === "exclude-action" || value.type === "include-action") {
     return typeof value.planId === "string" &&
       typeof value.actionId === "string";
+  }
+  if (value.type === "set-optional-actions-excluded") {
+    return typeof value.planId === "string" && typeof value.excluded === "boolean";
   }
   return false;
 }

@@ -337,6 +337,13 @@ export class NexworkDashboardProvider implements vscode.WebviewViewProvider {
       } catch (error) {
         await this.postError(error instanceof Error ? error.message : "Unable to include action.");
       }
+    } else if (message.type === "set-optional-actions-excluded") {
+      const plan = this.setupPlanner.setOptionalActionsExcluded(message.planId, message.excluded);
+      if (plan) {
+        await this.postPlanUpdated(plan);
+      } else {
+        await this.postError("The requested plan was not found.");
+      }
     } else if (message.type === "approve-and-run") {
       await this.approveAndRun(message.planId);
     } else if (message.type === "cancel-execution") {
