@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -714,7 +714,7 @@ describe("OperationRegistry", () => {
     expect(result.setupOperationCompleted).toBe(false);
     expect(result.verificationStatus).toBe("failed");
     expect(result.recoveryStatus).toBe("restored");
-    await expect(readFile(path.join(root, ".venv", "invalid"))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(stat(path.join(root, ".venv"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("creates a file with snapshot-backed verification and blocks real .env writes", async () => {
