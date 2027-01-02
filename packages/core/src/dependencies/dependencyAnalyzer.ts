@@ -1858,7 +1858,10 @@ async function readInstalledNuGetPackages(
 
     for (const [normalized, item] of versionsByPackage) {
       if (item.versions.size === 1) {
-        result.set(normalized, { name: item.name, version: [...item.versions][0] });
+        const [version] = item.versions;
+        if (version !== undefined) {
+          result.set(normalized, { name: item.name, version });
+        }
       } else {
         warnings.push({
           path: installedPath,
