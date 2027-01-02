@@ -1537,6 +1537,9 @@ const environmentProvisionDefinition: OperationDefinition = {
       cwd: operation.cwd,
       workspaceRoot,
       timeoutMs: 15 * 60 * 1000,
+      ...(operation.manager === "brew"
+        ? { envOverrides: { HOMEBREW_NO_INSTALL_UPGRADE: "1" } }
+        : {}),
       ...(signal ? { signal } : {})
     });
     const stdout = redactSecrets(result.stdout);

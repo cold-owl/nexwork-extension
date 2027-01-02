@@ -345,6 +345,59 @@ describe("OperationRegistry", () => {
     })).toBe(false);
   });
 
+  it("prevents unified Homebrew provisioning from upgrading existing formulas", async () => {
+    const root = await fixture();
+    const requests: ProcessRequest[] = [];
+    const recordingRunner = {
+      run: async (request: ProcessRequest): Promise<ProcessResult> => {
+        requests.push(request);
+        return {
+          status: "succeeded",
+          exitCode: 0,
+          stdout: request.executable === "node" ? "v22.14.0" : "",
+          stderr: "",
+          resolvedExecutable: request.executable,
+          durationMs: 1,
+          startedAt: "2027-01-02T00:00:00.000Z",
+          finishedAt: "2027-01-02T00:00:01.000Z",
+          timedOut: false,
+          cancelled: false,
+          stdoutTruncated: false,
+          stderrTruncated: false
+        };
+      }
+    } as unknown as ProcessRunner;
+    const setupAction = action(root, {
+      kind: "environment-provision",
+      entryId: "runtime.node",
+      displayName: "Node.js LTS",
+      platform: "macos",
+      manager: "brew",
+      packageId: "node",
+      requiresElevation: false,
+      probeIds: ["node"],
+      cwd: root
+    });
+    const result = await new OperationRegistry().execute(
+      setupAction.operation,
+      {
+        ...registryContext(root, recordingRunner, setupAction),
+        toolchainProbe: new ToolchainProbe({ processRunner: recordingRunner })
+      }
+    );
+
+    expect(result.status).toBe("succeeded");
+    expect(requests[0]).toMatchObject({
+      executable: "brew",
+      args: ["install", "node"],
+      envOverrides: { HOMEBREW_NO_INSTALL_UPGRADE: "1" }
+    });
+    expect(requests[1]).toMatchObject({
+      executable: "node",
+      args: ["--version"]
+    });
+  });
+
   it("blocks machine-scope WinGet installs unless the VS Code host is already elevated", async () => {
     const root = await fixture();
     const setupAction = action(root, {
