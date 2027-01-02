@@ -80,7 +80,7 @@ The core includes a deterministic, bundled catalogue covering more than 100 entr
 
 ## Unsupported
 
-- Global package or toolchain installation, except the narrow exact Rust version install through an already-present rustup manager described above.
+- Global package or toolchain installation outside the curated package-manager mappings and the narrow exact stable runtime installers described above. The only manager-native installs are approved exact Rust through rustup, Node.js through fnm, and Python through uv; these do not activate or switch the selected runtime.
 - PATH modification.
 - Real `.env` creation/update.
 - Arbitrary shell commands.
