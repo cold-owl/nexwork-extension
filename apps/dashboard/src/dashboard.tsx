@@ -14,7 +14,7 @@ import {
   type SetupPlan,
   type SetupPlanAction
 } from "./protocol.js";
-import { groupSetupActions } from "./presentation.js";
+import { computeOverallStatus, groupSetupActions } from "./presentation.js";
 
 declare const acquireVsCodeApi: () => {
   postMessage(message:
@@ -173,6 +173,7 @@ function Dashboard(): ReactElement {
       dependencies.summary.conflicts +
       dependencies.summary.invalidRanges
     : 0;
+  const dependencyUnknownCount = dependencies?.summary.unknown ?? 0;
   const activeExecutionRun = executionRun && plan && executionRun.planId === plan.id
     ? executionRun
     : null;
@@ -180,6 +181,7 @@ function Dashboard(): ReactElement {
     plan,
     importantWarningCount,
     dependencyProblemCount,
+    dependencyUnknownCount,
     activeExecutionRun
   );
   const sortedProjects = report
@@ -1428,43 +1430,6 @@ const KNOWN_LIFECYCLE_STATES = new Set([
 
 function knownLifecycleState(state: string): string {
   return KNOWN_LIFECYCLE_STATES.has(state) ? state : "unknown";
-}
-
-function computeOverallStatus(
-  plan: SetupPlan | null,
-  warningCount: number,
-  dependencyProblems: number,
-  executionRun: ExecutionRun | null
-): { label: string; tone: string } {
-  if (executionRun?.operations.some((operation) => operation.probeStatus === "blocked-by-policy") ||
-      (plan?.repair?.summary.blockedByPolicy ?? 0) > 0) {
-    return { label: "Blocked by policy", tone: "blocked" };
-  }
-  if (plan?.summary.readiness === "blocked" || executionRun?.status === "blocked") {
-    return { label: "Blocked", tone: "blocked" };
-  }
-  const hasVerificationFailure = Object.values(executionRun?.actionStates ?? {})
-    .some((state) => state === "verification_failed");
-  const hasRepairProblems = Boolean(
-    plan?.repair && (
-      plan.repair.summary.missing > 0 ||
-      plan.repair.summary.incompatible > 0 ||
-      plan.repair.summary.conflicts > 0 ||
-      plan.repair.conflicts.length > 0
-    )
-  );
-  if (executionRun?.status === "failed" ||
-      hasVerificationFailure ||
-      hasRepairProblems ||
-      dependencyProblems > 0 ||
-      (plan?.summary.confirmedProblems ?? 0) > 0 ||
-      warningCount > 0) {
-    return { label: "Needs attention", tone: "warning" };
-  }
-  if (plan?.summary.readiness === "ready") {
-    return { label: "Healthy", tone: "ready" };
-  }
-  return { label: "Unknown", tone: "unknown" };
 }
 
 function baseName(filePath: string): string {

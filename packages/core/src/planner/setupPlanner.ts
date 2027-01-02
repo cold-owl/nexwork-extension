@@ -1864,7 +1864,9 @@ function summarizeActions(
       ? "unknown"
       : confirmedProblems > 0 || probableProblems > 0
         ? "needs-attention"
-        : "ready";
+        : unknownStates > 0
+          ? "unknown"
+          : "ready";
   return {
     readiness,
     totalActions: actions.length,

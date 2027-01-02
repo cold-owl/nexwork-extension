@@ -548,7 +548,7 @@ describe("SetupPlanner", () => {
     expect(plan.actions.every((item) => item.ecosystem === "typescript")).toBe(true);
     expect(plan.actions.some((item) => item.type === "create-lockfile")).toBe(false);
     expect(plan.actions.some((item) => item.type === "workspace-bootstrap")).toBe(false);
-    expect(plan.summary.readiness).toBe("ready");
+    expect(plan.summary.readiness).toBe("unknown");
   });
 
   it("classifies optional script validation as low-risk informational recommendation requiring approval", async () => {
@@ -573,7 +573,7 @@ describe("SetupPlanner", () => {
     }
     expect(plan.summary.confirmedProblems).toBe(0);
     expect(plan.summary.probableProblems).toBe(0);
-    expect(plan.summary.readiness).toBe("ready");
+    expect(plan.summary.readiness).toBe("unknown");
   });
 
   it("reuses workspace-root runtime and package-manager probes for matching monorepo members", async () => {

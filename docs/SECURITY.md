@@ -23,7 +23,7 @@
 - The extension re-scans workspace and dependency state before approval and execution, marks stale plans, revokes stale approvals, and notifies the dashboard.
 - Approval records are in-memory and invalidate on extension-host restart; they are not implicitly restored.
 - Executable name resolution is restricted to trusted executable roots. Workspace-local executable replacement is rejected; in the VS Code adapter, only validated project-local `.venv/bin/python` (POSIX) or `.venv/Scripts/python.exe` (Windows) paths are permitted inside workspace folders.
-- The process environment removes user-level `HOME`/`USERPROFILE` exposure.
+- Child processes inherit only the default environment allowlist, not the full VS Code process environment. `HOME` (POSIX) and `USERPROFILE` (Windows) are intentionally retained because user-scoped package managers and runtime managers need the normal user profile for caches and managed installations; unrelated environment variables and secret-bearing values are not inherited by default.
 - File writes verify workspace containment before creating parent directories, reject symbolic-link targets, check file identity and expected hashes, and use atomic temp-file + `fsync` + rename updates with post-write byte verification on all platforms.
 - Real environment files (`.env` and `.env.*` except `.env.example`, `.env.sample`, `.env.template`) are blocked from automated writes.
 - Recovery snapshots reject symlink targets, validate snapshot IDs against path traversal, write atomically, validate original hashes, and reject corrupted or missing snapshots.
