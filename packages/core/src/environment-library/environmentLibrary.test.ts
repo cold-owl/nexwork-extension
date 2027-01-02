@@ -47,7 +47,8 @@ describe("EnvironmentLibrary", () => {
       "library.protobuf", "library.sqlite", "package-manager.nimble",
       "package-manager.opam", "package-manager.clojure-cli", "package-manager.leiningen",
       "package-manager.rebar3", "package-manager.julia", "build.dune", "build.zig",
-      "developer-tool.nodenv", "developer-tool.rbenv", "developer-tool.goenv", "developer-tool.jenv"
+      "developer-tool.nodenv", "developer-tool.rbenv", "developer-tool.goenv", "developer-tool.jenv",
+      "developer-tool.nvm-windows"
     ]) {
       expect(ENVIRONMENT_CATALOG.some((entry) => entry.id === id)).toBe(true);
     }

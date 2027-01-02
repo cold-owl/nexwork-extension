@@ -57,6 +57,25 @@ describe("version manager inventory", () => {
     ]);
   });
 
+  it("parses NVM for Windows installed Node versions and its default marker", () => {
+    expect(parseManagedToolVersions(
+      "nvm-windows",
+      [
+        "* 24.1.0 (default)",
+        "  22.14.0",
+        "  v20.19.1"
+      ].join("\n")
+    )).toEqual([
+      { tool: "node", version: "24.1.0", state: "selected" },
+      { tool: "node", version: "22.14.0", state: "installed" },
+      { tool: "node", version: "20.19.1", state: "installed" }
+    ]);
+    expect(parseManagedToolVersions(
+      "nvm-windows",
+      "No installations recognized."
+    )).toEqual([]);
+  });
+
   it("parses nodenv, rbenv and goenv installed and active version rows", () => {
     expect(parseManagedToolVersions(
       "nodenv",

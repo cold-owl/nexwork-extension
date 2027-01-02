@@ -63,6 +63,7 @@ const DEFAULT_EXECUTABLE_NAMES = [
   "rbenv",
   "goenv",
   "jenv",
+  "nvm",
   "go",
   "dotnet",
   "php",

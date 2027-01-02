@@ -17,7 +17,8 @@ export const VERSION_MANAGER_DEFINITIONS: readonly VersionManagerDefinition[] = 
   { id: "nodenv", name: "nodenv", probeId: "nodenv", executable: "nodenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active Node.js versions managed by nodenv." },
   { id: "rbenv", name: "rbenv", probeId: "rbenv", executable: "rbenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active Ruby versions managed by rbenv." },
   { id: "goenv", name: "goenv", probeId: "goenv", executable: "goenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active Go versions managed by goenv." },
-  { id: "jenv", name: "jenv", probeId: "jenv", executable: "jenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active JDK aliases managed by jenv." }
+  { id: "jenv", name: "jenv", probeId: "jenv", executable: "jenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active JDK aliases managed by jenv." },
+  { id: "nvm-windows", name: "NVM for Windows", probeId: "nvm", executable: "nvm", listArgs: ["list"], platforms: ["windows"], description: "Installed and default Node.js versions managed by NVM for Windows." }
 ] as const;
 
 const TOOL_KEYS: Readonly<Record<string,string>> = {
@@ -67,6 +68,13 @@ export function parseManagedToolVersions(id:string,output:string):ManagedToolVer
     };
     if(Array.isArray(data)){for(const row of data)if(isRecord(row))addRow(row.tool??row.name??row.plugin,row);}
     else if(isRecord(data))for(const [key,row]of Object.entries(data)){if(Array.isArray(row))row.forEach(v=>addRow(key,v));else addRow(key,row);}
+    return out;
+  }
+  if(id==="nvm-windows"){
+    for(const line of output.split(/\r?\n/u)){
+      const match=/^\s*(\*)?\s*v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b/u.exec(line);
+      if(match) add(out,seen,"node",version(match[2]),match[1] ? "selected" : "installed");
+    }
     return out;
   }
   if(id==="asdf"){
@@ -151,6 +159,11 @@ function isRecognizedListingOutput(id: string, output: string): boolean {
 
   const lines = trimmed.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean);
   switch (id) {
+    case "nvm-windows":
+      return lines.some((line) =>
+        /no installations recognized|no installed versions/iu.test(line) ||
+        /^\s*\*?\s*v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\b/u.test(line)
+      );
     case "asdf":
       return lines.some((line) => {
         if (/no version set|not installed/iu.test(line)) return true;
