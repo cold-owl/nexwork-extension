@@ -25,7 +25,7 @@ Nexwork is a VS Code extension for preparing and maintaining the tools a project
 - Per-platform structured setup guides with typed read-only probe references and existing Nexwork operation references; no arbitrary guide shell commands
 - Package manager detection from package manager metadata and lockfiles
 - Editor-independent dependency intelligence with normalized production/development declarations
-- npm, pnpm, Yarn, Bun, pip/uv/Poetry, CMake, Conan, Go modules, Cargo, Composer, Bundler, Deno, Dart Pub, NuGet including `Directory.Packages.props`, Maven, Gradle build scripts and `libs.versions.toml` aliases/bundles, SwiftPM, vcpkg, Bazel, SBT, Mix and Cabal dependency declaration analysis, with supported lockfile correlation (installed-state verification remains ecosystem-specific)
+- npm, pnpm, Yarn, Bun, pip/uv/Poetry, CMake, Conan, Go modules, Cargo, Composer, Bundler, Deno, Dart Pub, NuGet including `Directory.Packages.props`, Maven, Gradle build scripts and `libs.versions.toml` aliases/bundles, SwiftPM, vcpkg, Bazel, SBT, Mix and Cabal dependency declaration analysis, with supported lockfile correlation and NuGet restored-package evidence from `obj/project.assets.json` (installed-state verification remains ecosystem-specific)
 - PHP runtime requirement extraction from .php-version and Composer platform constraints
 - Deno, Dart and Swift toolchain requirements from version files and ecosystem manifests; Go's go.mod directive is treated as a minimum version
 - Local Composer installed versions from the declared project's standard `vendor/composer/installed.json`, without executing Composer; absent packages/vendor metadata remain unknown

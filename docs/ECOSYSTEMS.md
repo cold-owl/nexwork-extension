@@ -35,6 +35,7 @@ The core includes a deterministic, bundled catalogue covering more than 100 entr
 - Scala SBT, Elixir Mix and Haskell Cabal dependency declaration analysis; local installed-state completeness varies by ecosystem
 - .php-version and Composer PHP platform constraints feed runtime requirement extraction; automated PHP provisioning remains provider-dependent
 - Composer local installed-state reads standard `vendor/composer/installed.json` for declared packages only; missing package entries are unknown rather than assumed missing
+- NuGet local installed-state reads the standard project-local `obj/project.assets.json` `libraries` map for declared package references. Packages found there receive a restored version; packages absent from the assets map and projects without that file remain unknown, not missing. A package resolved to different versions across target frameworks remains unknown with a warning.
 - Deno .deno-version, Dart .dart-version/pubspec SDK constraints and Swift .swift-version/Package.swift tools-version feed the repair requirement graph
 - Go's go.mod and go.work `go` directives are interpreted as minimum supported toolchain versions, not exact pins
 

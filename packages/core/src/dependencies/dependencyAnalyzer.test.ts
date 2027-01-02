@@ -651,7 +651,8 @@ describe("DependencyAnalyzer", () => {
     const nuget = await analyze(nugetRoot);
     expect(nuget.projects[0]?.packageManager).toBe("nuget");
     expect(nuget.projects[0]?.dependencies[0]).toMatchObject({
-      name: "Newtonsoft.Json", packageManager: "nuget", lockfileStatus: "matched", lockfileVersion: "13.0.1"
+      name: "Newtonsoft.Json", packageManager: "nuget", lockfileStatus: "matched", lockfileVersion: "13.0.1",
+      installedStatus: "unknown", status: "declared"
     });
 
     const mavenRoot = await fixture();
