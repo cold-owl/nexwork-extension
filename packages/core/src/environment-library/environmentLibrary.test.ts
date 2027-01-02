@@ -433,6 +433,67 @@ describe("EnvironmentLibrary", () => {
     expect(maximumActiveManagerCommands).toBe(2);
   });
 
+  it("does not run Rustup toolchain listing on old or unrecognized manager versions", async () => {
+    const root = await fixture();
+    const scan = await new WorkspaceScanner().scan(root);
+    const inventory = buildEnvironmentInventory(scan, undefined, {
+      scannedDirectories: 1,
+      scannedFiles: 1,
+      truncated: false,
+      observations: [{
+        name: "rustup",
+        source: "executable",
+        location: "/usr/bin/rustup"
+      }],
+      warnings: []
+    });
+    let managerVersion = "rustup 1.27.1";
+    const calls: Array<{ executable: string; args: readonly string[] }> = [];
+    const fake = {
+      run: async (request: { executable: string; args: readonly string[] }) => {
+        calls.push(request);
+        return {
+          status: "succeeded" as const,
+          exitCode: 0,
+          stdout: managerVersion,
+          stderr: "",
+          resolvedExecutable: "/usr/bin/rustup",
+          durationMs: 1,
+          startedAt: new Date(0).toISOString(),
+          finishedAt: new Date(1).toISOString(),
+          timedOut: false,
+          cancelled: false,
+          stdoutTruncated: false,
+          stderrTruncated: false
+        };
+      }
+    } as unknown as ProcessRunner;
+    const probe = new ToolchainProbe({ processRunner: fake });
+
+    const oldVersion = await probeEnvironmentInventory(
+      inventory, new EnvironmentLibrary(), probe, "linux"
+    );
+    expect(oldVersion.versionManagers?.[0]).toMatchObject({
+      status: "unknown",
+      version: "1.27.1",
+      managedVersions: [],
+      summary: expect.stringContaining("toolchain listing was skipped")
+    });
+    expect(calls.map((call) => call.args)).toEqual([["--version"]]);
+
+    managerVersion = "rustup development build";
+    calls.length = 0;
+    const unrecognized = await probeEnvironmentInventory(
+      inventory, new EnvironmentLibrary(), probe, "linux"
+    );
+    expect(unrecognized.versionManagers?.[0]).toMatchObject({
+      status: "unknown",
+      managedVersions: [],
+      summary: expect.stringContaining("toolchain listing was skipped")
+    });
+    expect(calls.map((call) => call.args)).toEqual([["--version"]]);
+  });
+
   it("reuses the selected Windows command shim instead of its underlying Node host executable", async () => {
     const root = await fixture();
     const scan = await new WorkspaceScanner().scan(root);

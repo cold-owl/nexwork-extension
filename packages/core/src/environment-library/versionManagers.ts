@@ -1,4 +1,5 @@
 import path from "node:path";
+import semver from "semver";
 import { mapWithConcurrency, throwIfAborted } from "../performance.js";
 import type { EnvironmentInventoryReport, EnvironmentPlatform, ManagedToolVersion, VersionManagerInventoryEntry } from "./types.js";
 import type { ToolchainProbe } from "../execution/toolchainProbe.js";
@@ -329,6 +330,19 @@ export async function inspectVersionManagers(
     };
     if (managerProbe.status !== "available" && managerProbe.status !== "unknown") {
       return base;
+    }
+    if (definition.id === "rustup") {
+      const safeListingVersion = managerProbe.version
+        ? semver.valid(managerProbe.version)
+        : null;
+      if (!safeListingVersion || semver.lt(safeListingVersion, "1.28.0")) {
+        return {
+          ...base,
+          status: "unknown",
+          summary: "Rustup version is older than 1.28.0 or could not be parsed; toolchain listing was skipped because older Rustup clients may automatically install a missing active toolchain.",
+          error: "Update Rustup to version 1.28.0 or later before Nexwork inventories installed toolchains."
+        };
+      }
     }
 
     const listing = await probe.probeOperation({
