@@ -1183,6 +1183,20 @@ function dependencyManagerFor(
     }
     return "pip";
   }
+  if (sourceKinds.has("package-json")) {
+    if (input.packageManagerField) return input.packageManagerField;
+    const javascriptManagers = [...new Set(
+      input.lockfileManagers.filter((manager) =>
+        manager === "npm" || manager === "pnpm" || manager === "yarn" || manager === "bun"
+      )
+    )];
+    if (javascriptManagers.length === 1) return javascriptManagers[0]!;
+    if (input.packageManager === "npm" || input.packageManager === "pnpm" ||
+        input.packageManager === "yarn" || input.packageManager === "bun") {
+      return input.packageManager;
+    }
+    return "unknown";
+  }
   if (input.packageManager !== "multiple") {
     return input.packageManager;
   }

@@ -611,6 +611,22 @@ describe("DependencyAnalyzer", () => {
       "  </ItemGroup>",
       "</Project>"
     ].join("\n"));
+    await writeJson(path.join(root, "package.json"), {
+      name: "mixed-workspace",
+      dependencies: { react: "^19.0.0" }
+    });
+    await writeJson(path.join(root, "package-lock.json"), {
+      name: "mixed-workspace",
+      lockfileVersion: 3,
+      packages: {
+        "": { name: "mixed-workspace", version: "1.0.0" },
+        "node_modules/react": { version: "19.0.0" }
+      }
+    });
+    await writeJson(path.join(root, "node_modules", "react", "package.json"), {
+      name: "react",
+      version: "19.0.0"
+    });
     // A same-named Node package must not override the NuGet restored version.
     await writeJson(path.join(root, "node_modules", "Newtonsoft.Json", "package.json"), {
       name: "Newtonsoft.Json",
@@ -631,6 +647,7 @@ describe("DependencyAnalyzer", () => {
     const report = await analyze(root);
     const newtonsoft = report.projects[0]?.dependencies.find((item) => item.name === "Newtonsoft.Json");
     const serilog = report.projects[0]?.dependencies.find((item) => item.name === "Serilog");
+    const react = report.projects[0]?.dependencies.find((item) => item.name === "react");
 
     expect(newtonsoft).toMatchObject({
       installedStatus: "installed",
@@ -641,6 +658,12 @@ describe("DependencyAnalyzer", () => {
     expect(serilog).toMatchObject({
       installedStatus: "unknown",
       status: "unknown"
+    });
+    expect(react).toMatchObject({
+      packageManager: "npm",
+      installedStatus: "installed",
+      installedVersion: "19.0.0",
+      status: "installed"
     });
   });
 
