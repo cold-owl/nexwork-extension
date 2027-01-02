@@ -20,6 +20,7 @@ const RUNTIME_MANIFEST_KINDS: Readonly<Record<string, readonly string[]>> = {
   "runtime.python": ["python-version", "pyproject", "tool-versions", "mise-config"],
   "runtime.rust": ["rust-toolchain", "cargo", "tool-versions", "mise-config"],
   "runtime.go": ["go-mod", "go-work", "go-version", "tool-versions", "mise-config"],
+  "runtime.erlang": ["tool-versions", "mise-config"],
   "runtime.dotnet": ["global-json", "dotnet-project", "mise-config"],
   "runtime.java": [
     "maven", "gradle", "java-version", "tool-versions", "mise-config",
@@ -70,7 +71,9 @@ const LANGUAGE_RUNTIME_REQUIREMENTS: Readonly<Record<string, string>> = {
   swift: "runtime.swift",
   scala: "runtime.java",
   kotlin: "runtime.java",
-  clojure: "runtime.java"
+  clojure: "runtime.java",
+  elixir: "runtime.erlang",
+  erlang: "runtime.erlang"
 };
 
 const LANGUAGE_TOOL_REQUIREMENTS: Readonly<Record<string, string>> = {

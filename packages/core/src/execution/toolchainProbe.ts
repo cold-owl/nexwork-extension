@@ -103,6 +103,7 @@ export const TOOLCHAIN_DEFINITIONS: Readonly<Record<string, ToolchainDefinition>
   clojure: { tool: "clojure", executable: "clojure", args: ["--version"] },
   lein: { tool: "lein", executable: "lein", args: ["version"] },
   rebar3: { tool: "rebar3", executable: "rebar3", args: ["version"] },
+  erl: { tool: "erl", executable: "erl", args: ["-version"] },
   julia: { tool: "julia", executable: "julia", args: ["--startup-file=no", "--version"] },
   sqlite3: { tool: "sqlite3", executable: "sqlite3", args: ["--version"] }
 };
@@ -230,7 +231,7 @@ export class ToolchainProbe {
 }
 
 const STRICT_VERSION_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
-  "java", "javac", "go", "php", "ruby", "dart", "flutter", "deno", "swift", "kubectl", "zig", "nim", "nimble", "ocamlc", "opam", "dune", "clojure", "lein", "rebar3", "julia"
+  "java", "javac", "go", "php", "ruby", "dart", "flutter", "deno", "swift", "kubectl", "zig", "nim", "nimble", "ocamlc", "opam", "dune", "clojure", "lein", "rebar3", "julia", "erl"
 ]);
 
 export function parseVersionOutput(tool: string, output: string): string | undefined {
@@ -285,6 +286,7 @@ export function parseVersionOutput(tool: string, output: string): string | undef
     clojure: /Clojure CLI version\s+([0-9]+(?:\.[0-9]+)+)/iu,
     lein: /Leiningen\s+([0-9]+(?:\.[0-9]+)+)/iu,
     rebar3: /rebar\s+([0-9]+(?:\.[0-9]+)+)/iu,
+    erl: /emulator version\\s+([0-9]+(?:\\.[0-9]+)+)/iu,
     julia: /^julia version\s+([0-9]+(?:\.[0-9]+)+)/imu,
   };
   const match = patterns[tool]?.exec(output);

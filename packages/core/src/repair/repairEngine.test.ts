@@ -1320,6 +1320,22 @@ describe("requirement extraction", () => {
     expect(extracted.filter((requirement) => requirement.entryId === "runtime.dotnet")).toHaveLength(1);
   });
 
+  it("requires the Erlang runtime for confirmed Erlang and Elixir source projects", async () => {
+    const root = await makeTempDir();
+    const scan = makeScanReport(root, {
+      projects: [
+        { root: path.join(root, "erlang"), languages: ["erlang"], manifests: [], frameworks: [], packageManagers: [] },
+        { root: path.join(root, "elixir"), languages: ["elixir"], manifests: [], frameworks: [], packageManagers: [] }
+      ]
+    });
+
+    const extracted = await extractEnvironmentRequirements(scan);
+    const runtime = extracted.find((requirement) => requirement.entryId === "runtime.erlang");
+
+    expect(runtime?.optional).toBe(false);
+    expect(runtime?.provenance.filter((item) => item.source === "language")).toHaveLength(2);
+  });
+
   it("keeps runtimes inferred only from project metadata optional", async () => {
     const root = await makeTempDir();
     const scan = makeScanReport(root, {

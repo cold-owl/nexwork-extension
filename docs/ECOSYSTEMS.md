@@ -22,7 +22,8 @@ The core includes a deterministic, bundled catalogue covering more than 100 entr
 - npm, pnpm, Yarn, and Bun lockfile detection
 - Python source, `pyproject.toml`, `requirements.txt`, and `Pipfile`
 - C/C++ source files, CMake, Make, Conan and vcpkg manifest detection
-- Java, Rust, Go, C#, PHP, Ruby, Dart, Kotlin, Swift, Scala, Elixir, Haskell, Lua, Perl, R, SQL, shell and PowerShell source extensions
+- Java, Rust, Go, C#, PHP, Ruby, Dart, Kotlin, Swift, Scala, Erlang, Elixir, Haskell, Lua, Perl, R, SQL, shell and PowerShell source extensions
+- Erlang/BEAM presence is verified with the fixed read-only `erl -version` probe; it reports the emulator/ERTS version and does not evaluate project code
 - Maven, Gradle, Cargo, Go modules/workspaces, Composer, Bundler, .NET project/solution files, global.json, Pubspec, Deno, Swift Package Manager, SBT, Mix, Haskell Cabal/Stack, Rust toolchain pins, Node version pins, Docker/Compose, Terraform and Protobuf project markers
 - npm, pnpm, Yarn, and Bun package.json/lockfile correlation
 - Python requirements, pyproject, uv, and Poetry correlation

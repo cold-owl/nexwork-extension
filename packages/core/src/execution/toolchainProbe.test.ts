@@ -196,6 +196,7 @@ describe("ToolchainProbe", () => {
     expect(parseVersionOutput("lein", "Leiningen 2.11.2 on Java 21.0.5")).toBe("2.11.2");
     expect(parseVersionOutput("rebar3", "rebar 3.25.0 on Erlang/OTP 27 Erts 15.2.5")).toBe("3.25.0");
     expect(parseVersionOutput("julia", "julia version 1.11.3")).toBe("1.11.3");
+    expect(parseVersionOutput("erl", "Erlang (SMP,ASYNC_THREADS) (BEAM) emulator version 15.2.5")).toBe("15.2.5");
     expect(parseVersionOutput("zig", "0.14.0-dev.2145+abc123")).toBe("0.14.0-dev.2145+abc123");
     expect(parseVersionOutput("zig", "0.14.0-dev.2145")).toBe("0.14.0-dev.2145");
     expect(parseVersionOutput("zig", "not a compiler version")).toBeUndefined();
@@ -212,6 +213,7 @@ describe("ToolchainProbe", () => {
       clojure: { executable: "clojure", args: ["--version"] },
       lein: { executable: "lein", args: ["version"] },
       rebar3: { executable: "rebar3", args: ["version"] },
+      erl: { executable: "erl", args: ["-version"] },
       julia: { executable: "julia", args: ["--startup-file=no", "--version"] }
     };
     for (const [id, value] of Object.entries(expected)) {

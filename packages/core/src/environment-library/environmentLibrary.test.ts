@@ -40,6 +40,7 @@ describe("EnvironmentLibrary", () => {
     expect(ENVIRONMENT_CATALOG.some((entry) => entry.id === "package-manager.apk")).toBe(true);
     expect(ENVIRONMENT_CATALOG.some((entry) => entry.id === "runtime.dart")).toBe(true);
     expect(ENVIRONMENT_CATALOG.some((entry) => entry.id === "runtime.swift")).toBe(true);
+    expect(ENVIRONMENT_CATALOG.some((entry) => entry.id === "runtime.erlang")).toBe(true);
     for (const id of [
       "language.zig", "language.nim", "language.ocaml", "language.clojure",
       "language.erlang", "language.fsharp", "language.julia", "package-manager.nimble",

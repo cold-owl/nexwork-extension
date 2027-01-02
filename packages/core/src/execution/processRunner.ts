@@ -115,7 +115,8 @@ const DEFAULT_EXECUTABLE_NAMES = [
   "clj",
   "lein",
   "rebar3",
-  "julia"
+  "julia",
+  "erl"
 ] as const;
 
 const DEFAULT_ENV_ALLOWLIST = [
