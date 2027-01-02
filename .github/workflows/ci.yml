@@ -7,7 +7,8 @@ on:
 # Keep only the newest verification run for a branch or pull request.
 concurrency:
   group: nexwork-ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # PR runs are superseded freely; push verification on main must finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
