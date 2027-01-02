@@ -11,7 +11,7 @@ export const VERSION_MANAGER_DEFINITIONS: readonly VersionManagerDefinition[] = 
   { id: "mise", name: "mise", probeId: "mise", executable: "mise", listArgs: ["ls", "--installed", "--json"], description: "Installed runtimes and tools managed by mise." },
   { id: "asdf", name: "asdf", probeId: "asdf", executable: "asdf", listArgs: ["current"], platforms: ["linux", "macos"], description: "Runtime versions selected by asdf." },
   { id: "fnm", name: "Fast Node Manager", probeId: "fnm", executable: "fnm", listArgs: ["list"], description: "Installed Node.js versions managed by fnm." },
-  { id: "pyenv", name: "pyenv", probeId: "pyenv", executable: "pyenv", listArgs: ["versions", "--bare"], platforms: ["linux", "macos"], description: "Installed Python versions managed by pyenv." },
+  { id: "pyenv", name: "pyenv", probeId: "pyenv", executable: "pyenv", listArgs: ["versions"], platforms: ["linux", "macos"], description: "Installed and active Python versions managed by pyenv." },
   { id: "pyenv-win", name: "pyenv-win", probeId: "pyenv-win", executable: "pyenv", listArgs: ["versions"], platforms: ["windows"], description: "Installed Python versions and active selection managed by pyenv-win." },
   { id: "volta", name: "Volta", probeId: "volta", executable: "volta", listArgs: ["list", "all", "--format", "plain"], description: "Toolchain versions managed by Volta." },
   { id: "rustup", name: "rustup", probeId: "rustup", executable: "rustup", listArgs: ["toolchain", "list"], description: "Installed Rust toolchains managed by rustup." },
@@ -38,7 +38,9 @@ function version(v:unknown):string|undefined {
   return /^[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}$/u.test(s)?s:undefined;
 }
 function pyenvVersion(value:string):string|undefined {
-  const match=/^(\d+(?:\.\d+){1,3}(?:(?:a|b|rc)\d+|[-+][0-9A-Za-z.-]+)?)(?:\/envs\/[^/]+)?$/iu.exec(value.trim());
+  const row = value.trim().replace(/^\*\s*/u, "");
+  const candidate = row.split(/\s+/u)[0] ?? "";
+  const match=/^(\d+(?:\.\d+){1,3}(?:(?:a|b|rc)\d+|[-+][0-9A-Za-z.-]+)?)(?:\/envs\/[^/]+)?$/iu.exec(candidate);
   return match?.[1];
 }
 function tool(v:unknown):string|undefined{return typeof v==="string"?TOOL_KEYS[v.trim().toLowerCase()]:undefined;}
@@ -111,8 +113,9 @@ export function parseManagedToolVersions(id:string,output:string):ManagedToolVer
   }
   if(id==="pyenv"){
     for(const line of output.split(/\r?\n/u)){
+      const selected = line.trimStart().startsWith("*");
       const v=pyenvVersion(line);
-      if(v)add(out,seen,"python",v,"installed");
+      if(v)add(out,seen,"python",v,selected ? "selected" : "installed");
     }
     return out;
   }
@@ -213,7 +216,9 @@ function isRecognizedListingOutput(id: string, output: string): boolean {
     case "fnm":
       return lines.some((line) => /\bv?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\b/u.test(line));
     case "pyenv":
-      return lines.some((line) => pyenvVersion(line) !== undefined || /^system$/iu.test(line));
+      return lines.some((line) =>
+        pyenvVersion(line) !== undefined || /^\*?\s*system\b/iu.test(line)
+      );
     case "pyenv-win":
       return lines.some((line) => {
         if (/^no (?:python )?versions? (?:are )?installed/iu.test(line)) return true;

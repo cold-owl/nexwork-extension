@@ -129,9 +129,12 @@ describe("version manager inventory", () => {
       { tool: "node", version: "22.14.0", state: "installed" },
       { tool: "node", version: "20.18.1", state: "installed" }
     ]);
-    expect(parseManagedToolVersions("pyenv", "3.13.1\nsystem\n3.12.8")).toEqual([
+    expect(parseManagedToolVersions(
+      "pyenv",
+      "3.13.1\n* 3.12.8 (set by /home/user/.pyenv/version)\nsystem"
+    )).toEqual([
       { tool: "python", version: "3.13.1", state: "installed" },
-      { tool: "python", version: "3.12.8", state: "installed" }
+      { tool: "python", version: "3.12.8", state: "selected" }
     ]);
     expect(parseManagedToolVersions("volta", "node@22.14.0\nnpm@10.9.2")).toEqual([
       { tool: "node", version: "22.14.0", state: "installed" },
@@ -144,7 +147,7 @@ describe("version manager inventory", () => {
       "pyenv",
       [
         "3.13.1",
-        "3.13.1/envs/project-a",
+        "* 3.12.8/envs/project-a (set by /home/user/.pyenv/version)",
         "3.13.1/envs/project-b",
         "3.12.8/envs/tools",
         "system",
@@ -152,7 +155,7 @@ describe("version manager inventory", () => {
       ].join("\n")
     )).toEqual([
       { tool: "python", version: "3.13.1", state: "installed" },
-      { tool: "python", version: "3.12.8", state: "installed" }
+      { tool: "python", version: "3.12.8", state: "selected" }
     ]);
   });
 
