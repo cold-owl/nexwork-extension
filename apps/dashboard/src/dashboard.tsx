@@ -560,6 +560,50 @@ function Dashboard(): ReactElement {
                   </div>
                 </details>
               )}
+              {(environmentInventory.nativeEvidence?.length ?? 0) > 0 && (
+                <details>
+                  <summary>Native SDK and library evidence ({environmentInventory.nativeEvidence?.length ?? 0})</summary>
+                  <p className="muted-summary">
+                    Read-only file discovery only. Finding headers, libraries or package metadata does not prove that this compiler can build or link against them.
+                  </p>
+                  <div className="project-cards">
+                    {environmentInventory.nativeEvidence?.map((item) => (
+                      <article className="project-card" key={item.entryId}>
+                        <div className="workspace-overview-heading">
+                          <strong>{item.entryName}</strong>
+                          <span className="badge">{item.status.replaceAll("-", " ")}</span>
+                        </div>
+                        <p className="muted-summary">{item.summary}</p>
+                        {item.headers.length > 0 && (
+                          <p className="muted-summary">
+                            Headers ({item.headers.length}): {item.headers.slice(0, 3).join(" · ")}
+                            {item.headers.length > 3 ? ` · +${item.headers.length - 3} more` : ""}
+                          </p>
+                        )}
+                        {item.libraries.length > 0 && (
+                          <p className="muted-summary">
+                            Libraries ({item.libraries.length}): {item.libraries.slice(0, 3).join(" · ")}
+                            {item.libraries.length > 3 ? ` · +${item.libraries.length - 3} more` : ""}
+                          </p>
+                        )}
+                        {item.packageConfigs.length > 0 && (
+                          <p className="muted-summary">
+                            Package configs ({item.packageConfigs.length}): {item.packageConfigs.slice(0, 3).join(" · ")}
+                            {item.packageConfigs.length > 3 ? ` · +${item.packageConfigs.length - 3} more` : ""}
+                          </p>
+                        )}
+                        {item.versionFiles.length > 0 && (
+                          <p className="muted-summary">
+                            Version markers ({item.versionFiles.length}): {item.versionFiles.slice(0, 3).join(" · ")}
+                            {item.versionFiles.length > 3 ? ` · +${item.versionFiles.length - 3} more` : ""}
+                          </p>
+                        )}
+                        <p className="muted-summary">Build/link verification: not performed.</p>
+                      </article>
+                    ))}
+                  </div>
+                </details>
+              )}
               {environmentInventory.probes.length > 0 && (
                 <details>
                   <summary>Read-only tool checks ({environmentInventory.probes.length})</summary>

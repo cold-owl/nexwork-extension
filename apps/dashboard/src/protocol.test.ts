@@ -161,6 +161,66 @@ describe("dashboard messaging protocol", () => {
     })).toBe(false);
   });
 
+  it("accepts unverified native SDK evidence and rejects malformed or falsely verified evidence", () => {
+    const environmentInventory = {
+      generatedAt: "2027-01-02T00:00:00Z",
+      workspaceRoot: "C:\\workspace",
+      observations: [],
+      probes: [],
+      nativeEvidence: [{
+        entryId: "sdk.windows",
+        entryName: "Windows SDK",
+        status: "headers-only",
+        headers: ["C:\\Windows Kits\\Include\\10.0.26100.0\\um\\Windows.h"],
+        libraries: [],
+        packageConfigs: [],
+        versionFiles: ["C:\\Windows Kits\\Include\\10.0.26100.0\\WindowsTargetPlatformVersion.txt"],
+        summary: "Header files and an SDK version marker were found, but no matching library or package metadata was found.",
+        verified: false
+      }],
+      matches: [],
+      unmatched: [],
+      ambiguous: [],
+      warnings: [],
+      truncated: false,
+      summary: {
+        observedNames: 0,
+        recognizedObservations: 0,
+        unrecognizedObservations: 0,
+        ambiguousObservations: 0,
+        matchedEntries: 0
+      }
+    };
+
+    expect(isIncomingMessage({
+      type: "scan-result",
+      report,
+      dependencies,
+      plan,
+      environmentInventory
+    })).toBe(true);
+    expect(isIncomingMessage({
+      type: "scan-result",
+      report,
+      dependencies,
+      plan,
+      environmentInventory: {
+        ...environmentInventory,
+        nativeEvidence: [{ ...environmentInventory.nativeEvidence[0], verified: true }]
+      }
+    })).toBe(false);
+    expect(isIncomingMessage({
+      type: "scan-result",
+      report,
+      dependencies,
+      plan,
+      environmentInventory: {
+        ...environmentInventory,
+        nativeEvidence: [{ ...environmentInventory.nativeEvidence[0], status: "verified" }]
+      }
+    })).toBe(false);
+  });
+
   it("accepts a plan update", () => {
     expect(isIncomingMessage({ type: "plan-updated", plan })).toBe(true);
   });

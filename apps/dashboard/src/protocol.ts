@@ -65,6 +65,17 @@ export interface EnvironmentInventoryReport {
     summary: string;
     error?: string;
   }>;
+  nativeEvidence?: Array<{
+    entryId: string;
+    entryName: string;
+    status: "headers-and-link-metadata" | "headers-only" | "link-metadata-only" | "version-marker-only" | "not-found";
+    headers: string[];
+    libraries: string[];
+    packageConfigs: string[];
+    versionFiles: string[];
+    summary: string;
+    verified: false;
+  }>;
   matches: Array<{
     entryId: string;
     name: string;
@@ -657,6 +668,18 @@ function isEnvironmentInventoryReport(value: unknown): value is EnvironmentInven
           typeof item.version === "string" &&
           ["installed", "selected"].includes(item.state as string)
         )
+      ))) ||
+      (value.nativeEvidence !== undefined && (!Array.isArray(value.nativeEvidence) || !value.nativeEvidence.every((item) =>
+        isRecord(item) &&
+        typeof item.entryId === "string" &&
+        typeof item.entryName === "string" &&
+        ["headers-and-link-metadata", "headers-only", "link-metadata-only", "version-marker-only", "not-found"].includes(item.status as string) &&
+        isStringArray(item.headers) &&
+        isStringArray(item.libraries) &&
+        isStringArray(item.packageConfigs) &&
+        isStringArray(item.versionFiles) &&
+        typeof item.summary === "string" &&
+        item.verified === false
       ))) ||
       !Array.isArray(value.observations) || !value.observations.every(isEnvironmentObservation) ||
       !Array.isArray(value.probes) || !value.probes.every((probe) =>
