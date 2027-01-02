@@ -170,6 +170,40 @@ describe("managed runtime repair planning", () => {
     expect(plan.repair?.requirements.find((candidate) => candidate.entryId === "runtime.rust")?.resolvedManagedRuntime)
       .toMatchObject({ manager: "rustup", tool: "rust", version: "1.88.0" });
   });
+
+  it("recognizes a target-qualified Rustup toolchain as the exact requested stable version", () => {
+    const root = "/workspace/rust-app";
+    const inventory = {
+      ...makeInventory(root, [
+        { entryId: "runtime.rust", entryName: "Rust", probeId: "rustc", status: "unavailable" },
+        { entryId: "runtime.rust", entryName: "Rust", probeId: "cargo", status: "unavailable" }
+      ]),
+      observations: [{ name: "rustup", source: "executable" as const, location: "/home/user/.cargo/bin/rustup" }],
+      versionManagers: [{
+        id: "rustup", name: "rustup", probeId: "rustup", status: "available" as const,
+        version: "1.28.1", resolvedExecutable: "/home/user/.cargo/bin/rustup",
+        managedVersions: [{
+          tool: "rust", version: "1.88.0-x86_64-unknown-linux-gnu", state: "installed" as const
+        }],
+        summary: "The exact Rust toolchain is installed for the host target."
+      }]
+    };
+    const result = resolveRepairDependencies({
+      platform: "linux",
+      inventory,
+      requirements: [makeReq("runtime.rust", "Rust", {
+        versionConstraint: "1.88.0",
+        provenance: [{
+          source: "version-file", location: "rust-toolchain.toml",
+          versionConstraint: "1.88.0", detail: "Project pins Rust 1.88.0."
+        }]
+      })]
+    });
+
+    expect(result.requirements[0]?.status).toBe("manual");
+    expect(result.requirements[0]?.resolvedManagedRuntime).toBeUndefined();
+    expect(result.manualEntryIds).toContain("runtime.rust");
+  });
 });
 
 describe("managed Node.js runtime repair planning", () => {
