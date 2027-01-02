@@ -342,6 +342,7 @@ const fileChangeDefinition: OperationDefinition = {
       const expectedTemplatePath = path.resolve(workspaceRoot, ".env.example");
       if (operation.operation !== "create" ||
           path.resolve(target) !== expectedTemplatePath ||
+          typeof operation.content !== "string" ||
           !isBlankEnvironmentTemplateContent(operation.content)) {
         return blockedResult(
           "Environment-template actions may only create the root .env.example file with unique variable names and blank values."
