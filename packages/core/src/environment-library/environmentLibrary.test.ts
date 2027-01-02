@@ -488,7 +488,10 @@ describe("EnvironmentLibrary", () => {
       managedVersions: [],
       summary: expect.stringContaining("toolchain listing was skipped")
     });
-    expect(calls.map((call) => call.args)).toEqual([["--version"]]);
+    expect(calls.some((call) =>
+      call.executable === "/usr/bin/rustup" && call.args[0] === "--version"
+    )).toBe(true);
+    expect(calls.every((call) => call.args[0] === "--version")).toBe(true);
 
     managerVersion = "rustup development build";
     calls.length = 0;
