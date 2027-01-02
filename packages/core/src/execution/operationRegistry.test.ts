@@ -303,6 +303,7 @@ describe("OperationRegistry", () => {
       } else if (args.join(" ") === "--no-config ls --installed --json") {
         process.stdout.write(JSON.stringify({ node: [{ version: "22.14.0" }] }));
       } else if (args.join(" ") === "--no-config exec node@22.14.0 -- node --version") {
+        if (process.env.MISE_AUTO_INSTALL !== "0") process.exit(8);
         process.stdout.write("v22.14.0");
       } else {
         process.exit(9);
